@@ -11,4 +11,12 @@ describe("admin inventory query", () => {
     const parsed = parseAdminInventoryQuery(new URLSearchParams("filter=hidden&page=0"));
     expect(parsed).toEqual({ filter: "all", query: "", page: 1, pageSize: 25 });
   });
+
+  it.each(["2junk", "1.5", "1e3", "0x10", "-1", "Infinity", "9007199254740992"])("rejects a malformed or unsafe page %s", (page) => {
+    expect(parseAdminInventoryQuery(new URLSearchParams({ page })).page).toBe(1);
+  });
+
+  it("bounds a valid page and normalizes the same search value used by the screen", () => {
+    expect(parseAdminInventoryQuery(new URLSearchParams({ page: " 20001 ", q: `  ${"가".repeat(110)}  ` }))).toEqual({ filter: "all", page: 10000, pageSize: 25, query: "가".repeat(100) });
+  });
 });

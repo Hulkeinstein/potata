@@ -1,11 +1,11 @@
 # Potata Master Roadmap
 
-> 마지막 업데이트: 2026-10-17
+> 마지막 업데이트: 2026-10-20
 > 기준: 현재 작업 폴더와 완료된 검증 기록. 로컬 구현 완료와 운영 배포 완료를 구분한다. 최신 배포 상태를 실시간 점검한 문서는 아니다.
 
 ## 현재 결론
 
-Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국어 전환까지 구현된 상태**다. 관리자 상품 설명의 언어별 저장도 실제 로컬 화면에서 검증했다. 기존 Vercel 배포에서는 허용된 본인 Google 계정 로그인·프로필 완성을 사용자가 확인했지만, 이번 번역·상품 설명 변경은 아직 운영에 배포하지 않았다. 공개 가입은 계속 제한하며, 실제 판매·결제·법률 문서 승인·발신 도메인 인증은 대기 중이다.
+Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 가격 정정과 For You 탐색 개선까지 운영에 반영된 상태**다. 10월 17일 설명 컬럼·공유 rate-limit 테이블을 기존 데이터 보존 검증 후 운영에 적용했고, 10월 20일 상품 자동 갱신과 모바일 Try-On 보완을 배포했다. 공개 가입 제한과 승인된 본인 계정 예외는 유지한다. 다음은 실제 상품 콘텐츠 확충, 남은 실사용 QA, 공개 출시 조건 확인 순서다. 실제 판매·결제·법률 문서 승인·발신 도메인 인증은 대기 중이다.
 
 | 영역 | 상태 | 현재 의미 |
 | --- | --- | --- |
@@ -14,21 +14,23 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 | 상품·재고 운영 | 완료 | 관리자 상품 등록·수정·판매 중지, 옵션 재고·수동 품절·재고 조정 이력 사용 가능 |
 | 혜택 운영 | Pilot 완료 | 쿠폰 캠페인·발급·포인트 기록은 가능하나 checkout에는 아직 적용하지 않음 |
 | 실제 결제·매출 분석 | 보류 | 결제사·환불·정산 정책 및 실거래 시작 전까지 연결하지 않음 |
-| 고객 UI 언어 | 로컬 완료 | Footer English/한국어, 고객 화면 문구 전환, 언어 선택·미저장 입력 유지; 관리자·원문 콘텐츠·법률 전문 제외 |
-| 상품 언어별 설명 | 로컬 완료 | 관리자 등록·수정의 descriptionKo/descriptionEn, 선택 언어 → 다른 언어 → 기존 원문 순서 표시 |
-| 운영 배포 | 기존 배포 / 이번 변경 대기 | Vercel·본인 Google 로그인 확인 기록 있음. 새 설명 컬럼의 운영 적용을 승인·검증한 뒤 이번 변경 배포 필요 |
+| 고객 UI 언어 | 운영 반영 완료 | Footer English/한국어, 고객 문구·언어 선택·입력 유지; 관리자·원문 콘텐츠·법률 전문 제외 |
+| 상품 언어별 설명 | 운영 반영 완료 | nullable descriptionKo/descriptionEn 추가, 선택 언어 → 다른 언어 → 기존 원문 표시. 기존 description 보존 |
+| For You 발견 피드 | 운영 반영 완료 | 일반 격자/전체 화면 세로 몰입 전환, 실제 브랜드 카드, 기본 커서, 위치를 보존하는 상품 갱신 |
+| 고객 상품 자동 갱신 | 운영 반영 완료 | 실제 상품 소비 10개 route, visible·online에서 60초 안전 갱신; 편집·생성 중에는 보류 |
+| 운영 배포 | 최신 변경 반영 완료 | 2026-10-20 main 131cf59의 Vercel Ready·공개 smoke 기록 있음. 전체 공개 출시 승인은 아님 |
 
-### 이번 변경의 배포 전 우선순위
+### 지금부터의 우선순위
 
 | 순서 | 중요도 | 작업 | 완료 기준·안전 경계 |
 | --- | --- | --- | --- |
-| 1 | P1 / High | 브랜드 가격 표시 정정·회귀 검증 — 완료 | 임의 환산 계수 제거, 공통 formatPrice로 DB AED 값 표시. 원래 가격이 판매가보다 높을 때만 취소선; 가격 회귀 7개와 기존 링크 3개 통과, 실제 화면 EN/KO 확인 |
-| 2 | P1 / High | 번역·설명·가격 수정과 문서 커밋 | 관련 코드·테스트·additive migration만 선별, 비밀값·백업·임시 로그 제외. 푸시는 별도 |
-| 3 | P1 / High | 운영 설명 컬럼 migration 준비·승인 | 정확한 운영 대상과 최신 백업 확인, 격리 복원 검증 후 descriptionKo/descriptionEn 추가 승인. 기존 description 보존, reset/seed/db push 금지 |
-| 4 | P1 / High | 승인 후 푸시·배포와 EN/KO smoke | main 푸시 자동 배포 전에 운영 컬럼 준비. 운영 조회·로그인·설명 fallback·언어 선택·관리자 차단 확인, 공개 가입 제한 유지 |
-| 5 | P1 / High | 공개 출시 조건 | 법률 문서·운영 연락처·실재고·발신 도메인·공유 rate limit 등의 기존 release gate 확인. 유료 구매 항목은 사용자 결정 전 보류 |
+| 1 | P2 / Medium | 실제 상품 콘텐츠 확충 | 기존 관리자 등록 사용. 소유·사용 허가 이미지, 한/영 설명, 실제 가격·옵션 재고 준비. 첫 운영 목표 30~50개 권장, 강제 완료 조건 아님 |
+| 2 | P1 / High | 남은 실사용 QA | 실제 휴대폰 Safari/Android, 인증된 찜, OOTD 작성 초안·페이지 왕복을 별도 검증. 현재 Chromium 증거로 대체하지 않음 |
+| 3 | P1 / High | 공개 출시 gate 확인 | 법률 문서·운영 연락처·실재고·공유 rate-limit 운영 설정·관찰성·인증 흐름 확인. 공개 가입 제한은 승인 전 유지 |
+| 4 | P1 / High / 외부 대기 | 고객 발송·운영 외부 설정 | 발신 도메인 인증과 전달성 검증 등 구매·외부 결정이 필요한 항목은 후순위로 두되 공개 발송 전 완료 |
+| 5 | P3 / Deferred | 판매 기능 연결 | 결제·쿠폰/포인트 사용·매출 분석은 상품·물량·정책 확정 후 별도 승인 |
 
-**가장 중요한 순서**: 로컬 커밋은 가능하지만 운영 DB 컬럼 준비 없이 main에 푸시하면 자동 배포 후 상품 조회가 실패할 수 있다. 이번 요청은 운영 DB 변경·푸시·배포 승인이 아니다.
+**완료와 대기의 구분**: 번역·설명·가격 정정의 운영 migration·배포는 이미 완료됐다. 자동 반영 기능도 배포됐으므로 For You용 별도 상품 등록은 필요 없다. 이번 로드맵 최신화는 문서 작업이며 새 운영 변경·커밋·푸시·배포를 실행하지 않는다.
 
 ---
 
@@ -51,6 +53,26 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 - 공통 Footer에서 English/한국어를 선택하며 기본값은 English다. cookie와 최초 HTML lang을 맞추고 전환 시 URL·검색 조건·세션·장바구니·미저장 입력을 보존한다.
 - 탐색·검색·추천·랭킹·브랜드, 마이페이지·설정·혜택·작성물·알림·공개 프로필, 장바구니·주문, 리뷰·Q&A·OOTD·AI Studio 및 로딩/오류 안내를 번역했다. 상품명·브랜드명·사용자 콘텐츠는 원문 유지, 관리자 UI는 번역 대상이 아니다.
 - 관리자 상품 등록과 수정에서 한국어·영어 설명을 분리 입력한다. 빈 번역은 다른 언어로 대체하고 출처를 알리며, 기존 description은 언어를 추정하지 않고 원문으로 표시한다. 공식 법률 번역·이메일 템플릿·다국어 SEO는 이번 범위에서 제외한다.
+
+#### For You 일반 보기·몰입 보기와 브랜드 발견
+
+- 일반 격자와 전체 화면 세로 native scroll/snap 몰입 보기를 전환한다. 상품별 사진·현재 상품·카테고리·언어를 유지하며 일반 보기·상세 왕복을 지원한다.
+- 몰입 안에서도 언어 선택·Footer·상세·찜·링크 복사에 접근한다. 나가기·Escape·페이지 이동 때 배경 스크롤과 포커스를 복원한다.
+- 실제 활성 상품 2개 이상이 있는 브랜드만 6상품 간격의 카드 후보가 된다. 몰입에만 삽입하며 일반 격자는 상품 목록을 유지한다. 기존 브랜드명 검색을 재사용하고 가짜 로고·광고·개인화 주장을 넣지 않는다.
+- 관심 없음은 탭 세션에서 카드만 숨기고 다른 브랜드로 같은 슬롯을 채우지 않는다. 상품을 복제해 무한 반복하지 않으며 마지막에는 종료와 선택적 이어보기를 제공한다.
+- 커스텀 커서와 전역 숨김을 제거하고 기본 시스템 커서를 사용한다. PC 몰입 보기에서도 기본 커서를 유지한다.
+- 근거: [몰입 보기·실DB 검증](../../evidence/reels-immersive/verification.md), [브랜드 카드 검증](../../evidence/brand-discovery-cards/verification.md), 기본 커서 커밋 `9531ef4`.
+
+#### 전체 고객 상품 자동 갱신 — 2026-10-20 배포 완료
+
+- 대상은 `/`, `/shop`, `/brands`, `/ranking`, `/for-you`, `/liked`, `/search`, `/try-on`, `/what-to-wear`, `/product/[id]`다. 정적 `/category`에는 중복 기능을 만들지 않는다.
+- 공통 갱신기는 visible·online에서 60초 주기로 기존 DB health를 먼저 확인하고 `router.refresh`한다. 첫 진입 중복 요청·겹친 갱신을 막고 복귀에도 같은 throttle을 적용한다. 즉시 push형 실시간이나 무조건 60초 반영을 보장하지 않는다.
+- 열린 form·OOTD 작성·Try-On 생성·장바구니·직접 변경한 상품 옵션/수량 초안은 갱신을 보류한다. admin·인증·온보딩·설정·checkout 등은 대상에서 제외한다.
+- 기존 등록·수정·재고 조정 성공 시 공통 상품 캐시를 즉시 만료한다. 새 DB·등록 API·Realtime 구독을 만들지 않는다.
+- For You 새 진입은 최신 등록순이다. 열린 세션은 기존 순서·상품/사진·브랜드 위치를 유지하고 신규 상품을 뒤에 추가한다. 현재 상품이 사라지면 다음 → 이전 → 빈 상태로 이동하며 End에서는 이어보기 클릭 전 자동 이동하지 않는다.
+- 다른 화면의 기존 정렬·검색어·필터·보기 개수는 유지한다. 장바구니 snapshot은 자동으로 덮어쓰지 않고 최종 주문 시 서버가 재계산한다. 제거된 옵션은 다른 옵션으로 자동 교체하지 않고 구매를 차단한다.
+- health 성공 직후 실제 화면 조회 사이의 장애까지 완전히 막는다는 보장은 없다. 실제 Safari·인증된 찜 전체 조합·OOTD live 작성 왕복·실유료 AI 품질은 아래 후속 QA로 남긴다.
+- 근거: [확장 계획](../../plans/for-you-catalog-growth.md), [최종 검증](../../evidence/for-you-catalog-refresh/verification.md), [모바일·Try-On QA](../../evidence/for-you-catalog-refresh/qa.md).
 
 ### P2 — 콘텐츠·소셜·개인 영역
 
@@ -121,7 +143,7 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 
 - Prisma migration은 baseline 이후 additive 방식으로 관리한다. 운영 DB에는 별도 승인 없이 migrate/resolve/db push를 실행하지 않는다.
 - 관리자 페이지와 write API는 세션과 `ADMIN_EMAILS` 권한을 서버에서 다시 검증한다.
-- 프로필 이미지 업로드는 실제 decode·단일-frame·해상도 검증과 canonical 재인코딩을 수행한다. 요청 제한(가입·재발송·로그인·조회수·AI 착용·프로필 사진)은 `RATE_LIMIT_STORE=db` 일 때 인스턴스 공유 DB 카운터로 동작한다(`docs/work-plans/shared-rate-limit.md`). 미설정 기본값은 인스턴스당 메모리 한도이므로, production 공개 전 운영 DB migration 적용 → env `db` 전환을 release gate로 둔다.
+- 프로필 이미지 업로드는 실제 decode·단일-frame·해상도 검증과 canonical 재인코딩을 수행한다. 요청 제한(가입·재발송·로그인·조회수·AI 착용·프로필 사진)은 `RATE_LIMIT_STORE=db` 일 때 인스턴스 공유 DB 카운터로 동작한다([계획](shared-rate-limit.md)). RateLimitBucket 운영 migration은 10월 17일 완료했지만 당시 env 전환은 하지 않았다. 미설정 기본값은 인스턴스당 메모리 한도이므로 공개 전 실제 운영 설정 확인·필요한 별도 승인 전환을 release gate로 둔다.
 - 쿠폰·포인트·재고 변경은 actor-bound idempotency, 감사 사유, transaction, 안전한 오류 반환을 사용한다.
 - 로컬 기준 TypeScript, lint, Vitest, production build와 주요 desktop/mobile 브라우저 흐름을 반복 검증했다.
 - 현재 프로젝트 전체에 기존 lint warning 3개가 남아 있으나 오류는 없다.
@@ -147,19 +169,21 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 | 4 | **P1 / High** | 프로필 이미지 Storage 연결 | 사용자 사진이 Google 기본 이미지에 고정되지 않고 모든 화면에서 동일하게 보여야 한다. | 전용 public bucket, 새·기존 secret key 지원, upload → replace, DB 단일 URL, 이전 파일 정리, session refresh와 My Page 반영 확인 | 완료 |
 | 5 | **P1 / High** | Resend 실메일 검증 | preview 성공만으로는 실제 가입 인증 메일의 전달성을 보장할 수 없다. | sandbox 소유자 수신함 → code 인증 → 재로그인 → 프로필 저장 사용자 확인. 고객 발송은 도메인 인증 후 별도 검증 | 로컬 sandbox 완료 — 사용자 확인 |
 | 6 | **P1 / High** | 가입 법률 문서 확정 | 현재 Terms·Privacy·Marketing 본문은 명시적인 비운영 초안이라 실제 사용자 동의를 받을 수 없다. | UAE 법인·라이선스·주소, processor·retention, Arabic/English 문안 및 UAE 자격 법률 검토 승인 | 외부 결정 대기 |
-| 7 | **P1 / High** | 운영 DB 안전 검증 | schema 이력을 잘못 등록하면 운영 데이터 손상이나 drift 은폐가 발생할 수 있다. | 대상 DB 식별, timestamped backup, 격리 restore rehearsal, migration 이력에 맞는 drift 검증과 별도 write 승인 | 완료 — 기존 Supabase 최신 백업·복원 검증 후 승인된 17개 migration 적용, 원래 데이터 보존 |
+| 7 | **P1 / High** | 운영 DB 안전 검증 | schema 이력을 잘못 등록하면 운영 데이터 손상이나 drift 은폐가 발생할 수 있다. | 대상 DB 식별, timestamped backup, 격리 restore rehearsal, migration 이력에 맞는 drift 검증과 별도 write 승인 | 승인된 변경 완료 — 10월 4일 17개, 10월 17일 설명·RateLimitBucket 추가 후 19개. 상품 11/옵션 59/사용자 3 원래 데이터 보존; 새 migration마다 별도 절차 필요 |
 | 8 | **P1 / High** | 배포 환경 연결 | 로컬 성공만으로 OAuth·Storage·메일·AI가 운영 환경에서 동작한다고 볼 수 없다. | Vercel env, Supabase host/bucket, Google 운영 callback, Resend, Replicate 대상과 권한 확인 | 기존 Vercel·본인 Google 로그인 부분 확인, 전체 공개 출시 설정은 대기 |
-| 9 | **P1 / High** | 배포 smoke test | 공개 환경의 callback·cookie·DB·권한 경계를 최종 확인해야 한다. | 승인된 배포에서 signup → verify → login → 상품 탐색 → 관리자 권한 흐름 PASS | 이번 변경의 운영 migration·배포 승인 후. 공개 가입 제한을 풀지 않음. 비로그인 자동 점검 `npm run smoke -- <주소>`(7항목, `docs/work-plans/health-smoke.md`) 준비 완료, 로그인 흐름은 수동 |
-| 10 | **P2 / Medium** | 상품 실데이터 입력 | 현재 외부 이미지와 치수 누락은 고객 신뢰와 Size Guide 노출을 제한한다. | 사용 권한이 있는 대표 이미지와 권위 있는 상품별 cm 치수 입력; 없는 경우 CTA 숨김 유지 | 데이터 대기 |
+| 9 | **P1 / High** | 배포 smoke test | 공개 환경의 callback·cookie·DB·권한 경계를 최종 확인해야 한다. | 승인된 배포의 공개 조회·권한 차단과 별도 인증 흐름 확인 | 10월 20일 최신 배포 비로그인 7/7 PASS·공개 모바일 Try-On/For You 확인. 공개 가입·전체 인증·유료 AI 운영 검증은 아님; 가입 제한 유지 |
+| 10 | **P2 / Medium — 다음 실행 추천** | 상품 실데이터 입력 | 실제 상품 다양성과 신뢰할 수 있는 정보가 탐색 품질을 높인다. | 기존 관리자에서 소유 이미지·한/영 설명·실제 가격·옵션 재고 입력. 30~50개 권장, 임의 복제 금지. 권위 있는 cm 치수 없으면 Size Guide 숨김 유지 | 실제 콘텐츠 대기; 자동 반영 개발은 완료 |
 | 11 | **P2 / Medium** | 운영 관찰성·정책 보완 | 운영 어시스턴트는 감지·안내만 하므로 실서비스 장애 대응 기준이 별도로 필요하다. | 오류·메일·재고·문의 모니터링, 감사 로그 보존, 담당자와 대응 기준 문서화 | 출시 전 계획 — DB 포함 상태 확인 `GET /api/health`(200/503) 추가, uptime 모니터 연결·오류 모니터링(Sentry 등)은 미정 |
 | 12 | **P3 / Deferred** | 결제·혜택 사용·매출 분석 | 실거래 정책 없이 연결하면 주문·재고·환불·정산 불일치 위험이 크다. | 상품·물량, provider, 통화·세금, webhook, 환불·정산 정책 확정 후 별도 계획 승인 | 보류 |
+| 13 | **P1 / High — 남은 QA** | 실제 기기·인증 상태·작성 초안 | Chromium·자동 테스트만으로 실제 휴대폰과 모든 로그인 상태를 보장할 수 없다. | 실제 Safari/Android, 인증된 찜 조합, OOTD live 작성·왕복 확인. 실유료 AI 품질은 호출 승인·비용 경계 확정 후 별도 | 모바일 Chromium 상품 갱신·Try-On 초안/busy 보류는 완료, 나머지 미검증 |
+| 14 | **P1 / High — 공개 전** | 공유 rate-limit 운영 설정 | 테이블만 있어도 env가 미설정이면 인스턴스별 메모리 한도로 동작한다. | 운영 RATE_LIMIT_STORE 확인, 필요한 경우 승인 후 db 전환·공유 한도 smoke | 운영 테이블 완료, 10월 17일 env 전환 미수행; 현재 값 별도 확인 필요 |
 
-### 공개 출시를 위한 기존 대기 작업 (위 배포 전 우선순위 이후)
+### 공개 출시를 위한 남은 조건
 
 1. Resend sandbox 실메일 검증은 완료했다. 공개 발송 전에 발신 도메인을 인증하고 발신 주소를 변경한다.
 2. UAE 법인·라이선스·주소와 Arabic/English 약관 문안을 확정하고 자격 있는 법률 검토를 받는다.
-3. 기존 Supabase 운영 DB의 최신 백업·격리 복원·구조 비교 후 승인된 migration 적용을 2026-10-04 완료한 기록이 있다. 당시 사용자 3명·상품 11개의 원래 데이터 보존을 확인했다. 일반 절차는 [ADR-009](../adr/adr-009-prisma-migration-baseline.md), 상세 로컬 기록은 `evidence/supabase-rehearsal/remote-apply-2026-10-04.md`에 있다(이번 선별 커밋에서는 해당 과거 미추적 산출물 제외). 이는 새 설명 migration의 운영 적용 증거가 아니다. 로컬 앱은 계속 개발 PostgreSQL을 사용하며 새 옵션 59개의 실제 재고 입력, 법률 문서 확정, 배포 인증/권한 smoke는 공개 전 필요하다.
-4. 기존 Vercel·Google 로그인 확인을 바탕으로 새 변경의 운영 migration·재배포를 별도 승인하고 전체 release smoke를 수행한다. 기존 본인 로그인 성공을 공개 가입·Storage·Resend·AI 전체 운영 검증으로 간주하지 않는다.
+3. 운영 DB는 10월 4일 17개 migration 이후 10월 17일 승인된 설명·RateLimitBucket migration까지 19개 적용됐다. 최신 백업·격리 복원·구조 비교와 상품 11/옵션 59/사용자 3 보존 증거는 [운영 반영 기록](../../evidence/bilingual-production-release/2026-10-17.md)에 있다. 이는 public schema 검증이며 Supabase auth/storage 객체까지 포함한 전체 재해 복구 증명은 아니다. 일반 절차는 [ADR-009](../adr/adr-009-prisma-migration-baseline.md)를 따른다. 로컬 개발 DB와 운영 DB는 구분하며 운영 옵션의 실제 판매 재고는 공개 전 확인한다.
+4. 번역·설명·가격과 최신 For You·상품 갱신 배포는 완료됐다. 다음은 남은 인증·권한·외부 연동과 공유 rate-limit 설정을 공개 출시 기준으로 확인하는 일이다. 기존 본인 로그인 성공·비로그인 smoke를 공개 가입·Storage·Resend·AI 전체 운영 검증으로 간주하지 않는다.
 5. 실제 상품·판매 정책이 확정되기 전까지 결제·혜택 사용·매출 분석은 보류한다.
 
 **OAuth 확인 기록**: 2026-09-12에 Google provider·CSRF·client ID·정확한 localhost callback·PKCE challenge·scope, DB query와 온보딩 API를 확인했다. 이전 실패의 직접 원인은 Google API key가 아니라 Docker stale socket으로 인한 개발 DB 중단이었으며, 기존 데이터 볼륨을 유지한 복구 후 다른 Google 계정 로그인이 성공했다.
@@ -168,11 +192,13 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 
 ### 브랜드 가격 정정·커밋 전 검증 — 2026-10-17
 
+아래는 당시 로컬 커밋 전 기록이다. 당시 운영 미반영·DB 불가 제한은 이후 운영 반영 증거로 보완됐으며 현재 대기 상태를 뜻하지 않는다.
+
 - Brands 전용 0.003/0.004 환산을 제거했다. 공통 formatPrice로 DB의 AED 판매가를 그대로 표시하며 originalPrice가 판매가보다 클 때만 실제 원가를 취소선으로 표시한다.
 - 가격 회귀 7개에서 수정 전 실패를 확인했고 수정 후 기존 링크 3개와 함께 10개 통과했다. 전체 회귀는 124 files / 685 tests 통과, 5 files / 11 guarded skips다. TypeScript 통과, lint 오류 0 / 기존 경고 3, build exit 0 / 62개 페이지 통과.
 - 실제 로컬 `/brands`에서 EN/KO 모두 판매가 AED 719·원가 AED 779, 원가 없는 상품 AED 685 단독 표시를 확인했다. 당시 Docker 개발 DB 엔진 연결은 복구되지 않아 페이지는 기존 상품 캐시를 사용했다. 빌드의 DB 재조회 경고를 숨기지 않으며 새 DB 조회·로그인 검증 완료로 간주하지 않는다.
-- 이번 저장 대상은 고객 번역·상품 설명 분리·가격 정정과 관련 테스트/문서/migration이다. 기존 ADR 수정·이전 운영 실사 산출물·비밀값·DB 백업·임시 로그·스크린샷은 제외하고 보존한다. 운영 DB 변경·푸시·배포는 수행하지 않는다.
-- 가격 상세 증거: [회귀 검증](../../evidence/brand-price-fix/verification.md). 다음 실행은 기존 개발 DB 재가동을 확인한 뒤 별도 승인된 운영 설명 migration·배포 절차다.
+- 당시 저장 대상은 고객 번역·상품 설명 분리·가격 정정과 관련 테스트/문서/migration이었다. 기존 ADR 수정·비밀값·DB 백업·임시 로그·스크린샷은 제외했다. 이후 별도 사용자 승인으로 운영 DB 적용·푸시·배포를 완료했다.
+- 가격 상세 증거: [회귀 검증](../../evidence/brand-price-fix/verification.md). 후속 [운영 반영 증거](../../evidence/bilingual-production-release/2026-10-17.md)에서 실제 DB·EN/KO 가격·설명 fallback을 검증했다.
 
 ### 고객 번역·상품 설명 검증 기록 — 2026-10-13
 
@@ -181,7 +207,7 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 - 로컬 상품 9개 / 옵션 40개 / 총 재고 200 / 각 옵션 5 / 수동 품절 0 확인. 일반 상품 조회 기록과 수정 시각은 앱의 기존 동작으로 갱신될 수 있으므로 DB 전체 무변경을 주장하지 않는다.
 - 실제 데스크톱·390×844 모바일에서 언어 전환, 검색어 유지, 미저장 선호 사이즈·질문 입력 유지, 빈 목록 및 Footer 표시를 확인했다. 주문·게시·외부 업로드·AI 생성은 실행하지 않았다.
 - 날짜는 locale별 표기와 명시적 UTC 기준을 사용한다. 법률 본문은 한국어 초안·버전을 유지한다. root cookie 읽기로 request-time 렌더링되며 데이터 캐시 정책은 유지한다.
-- 기존 For You의 Sarah·12개 조회 데모 표현은 실제 개인화가 아니며 이번 번역에서 제품화하지 않았다. 실제 개인화 연결 또는 데모 표시 정정은 후속 품질 과제다.
+- 당시 For You의 Sarah·12개 조회 데모 표현은 실제 개인화가 아니며 번역 당시 제품화하지 않았다. 이후 일반/몰입 발견 피드로 개편했지만 추천 알고리즘·실제 개인화가 완성됐다는 의미는 아니다.
 - 증거: [고객 번역 검증](../../evidence/customer-translation/verification.md), [로컬 설명 검증](../../evidence/bilingual-product-description/local-db-2026-10-13.md), [실행 계획](../../plans/footer-language-switch.md).
 
 ### 이전 로컬 확인 — 2026-10-03
@@ -273,7 +299,7 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 아래 항목은 계정·비밀값·운영 환경 접근·명시적 승인 전까지 수행하지 않는다.
 
 1. Resend sandbox 검증 이후의 고객 발송용 도메인 인증·발신 주소 설정과 전달성 검증
-2. 운영 PostgreSQL의 새 변경용 최신 backup/restore·read-only drift 확인·migration 별도 승인(기존 17개 이력의 baseline을 재등록하지 않음)
+2. 운영 PostgreSQL의 향후 변경마다 최신 backup/restore·read-only drift 확인·migration 별도 승인(현재 19개 이력의 baseline을 재등록하지 않음)
 3. 기존 Vercel 배포의 새 변경 환경 변수·deployment 대상 재확인
 4. Supabase Storage bucket, Google OAuth 운영 callback, Replicate 접근 확인
 5. 배포 승인 후 signup → verify → login → 상품 탐색 → 관리자 권한 smoke test
@@ -293,6 +319,23 @@ Potata는 **로컬 개발·운영 관리 기능과 고객 화면 English/한국�
 | 운영자 대시보드 | 실제 운영 수치, 상품·재고·혜택 진입, 분석 지표 연결 대기 |
 | 재고 UX 보완 | 지연 이력 조회, 더 보기, 입력 피드백, 필터 초기화, 상품 식별 영역 |
 | 관리자 Q&A inbox | 미답변 우선 탐색, 검색·페이지네이션, 기존 안전한 답변 작성·수정 흐름 |
+| 운영 어시스턴트 | 자동 변경 없이 운영 이슈·우선순위·기존 해결 화면 안내 |
+| 고객 EN/KO·상품 설명·가격 | 10월 17일 운영 migration·데이터 보존·배포와 가격/언어 smoke 완료 |
+| For You 일반/릴스형 몰입 | 9370433 — native 세로 snap, 일반 보기 복귀·사진/상품 위치·Footer 유지 |
+| 실제 브랜드 발견 카드 | 7a6cfec — 몰입의 실제 상품 기반 브랜드 카드·검색·관심 없음 |
+| 기본 시스템 커서 | 9531ef4 — 커스텀 커서 제거, PC 몰입 보기 기본 커서 복원 |
+| 전체 고객 상품 자동 갱신 | 131cf59 — 10개 소비 route 안전 갱신·입력 보호·For You 위치 유지·모바일 Try-On 보완, 10월 20일 배포 완료 |
+
+### 최신 검증·배포 기록 — 2026-10-20
+
+- 전체 141 files / 825 tests PASS, 6 files / 14 guarded skips. TypeScript PASS, 프로젝트 소스 lint 오류 0/기존 경고 3, production build 62/62 routes·DB 오류 0. 이는 해당 릴리스 실행 기록이며 이 문서 수정 중 다시 실행한 결과가 아니다.
+- 실제 모바일 Chromium 390×844에서 정상 60초 갱신 뒤 For You 상품·사진·브랜드 위치와 End를 유지했다. 신규 상품은 뒤에 추가되고 이어보기 클릭으로만 진입했다.
+- Try-On 합성 이미지·카테고리·선택 상품이 실제 갱신 후 유지됐다. 생성 중 보류/완료 후 재개는 요청을 가로챈 sandbox로 검증했으며 실유료 AI나 recent DB 쓰기는 실행하지 않았다. 모바일 CTA 겹침은 최소 수정 후 정상 클릭·desktop/mobile overflow 없음으로 확인했다.
+- 로컬 disposable 상품은 정확한 대상 확인 후 정리했다. 원래 로컬 9개 상품 metadata hash는 전후 동일했다. 운영 DB·외부 저장소는 이번 기능 릴리스에서 변경하지 않았다.
+- main 커밋 `131cf5940acd389a59dfcb9dd0dd23f294996a29` push 후 로컬/원격 0/0. Vercel `HLu3wokAuQfzuWVsUhXZ1ARTFQk4`가 같은 SHA의 Ready·Production·`potata.vercel.app`임을 확인했다. 공개 HTTP smoke 7/7 PASS, 공개 For You 오류 0, 모바일 Try-On 상의 정상 클릭·가로 overflow 없음.
+- 물리 Safari/Android, 인증된 찜 전체 조합, OOTD live 작성 왕복, 실유료 AI 결과 품질은 미검증으로 남는다. 일부 브라우저 증거를 전체 32개 수동 시나리오 통과로 확대하지 않는다.
+- 배포 상태는 당시 확인 기록이지 실시간 감시 결과가 아니다. 상세: [검증 기록](../../evidence/for-you-catalog-refresh/verification.md), [독립 QA](../../evidence/for-you-catalog-refresh/qa.md).
+
 ### 통합 가입·온보딩 — 로컬 구현 완료, 운영 법률 검토 대기
 
 - Email and Google now converge on `/onboarding/profile`; name and unique handle are required after authentication.
