@@ -1,135 +1,165 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useWishlistStore } from "@/store/wishlist-store";
 import { useCartStore } from "@/store/cart-store";
 import { useStudioStore } from "@/store/studio-store";
-import type { ApiResponse, WishlistGetData, CartGetData, CartSyncLine, RecentsGetData } from "@/types";
+import { mergeGuestCart } from "@/lib/merge-guest-cart";
+import type { ApiResponse, WishlistGetData, CartGetData, RecentsGetData } from "@/types";
 
-/**
- * 로그인/로그아웃 시 클라이언트 store(wishlist·cart)를 서버 DB와 동기화하는 전역 컴포넌트.
- * AuthProvider(SessionProvider) 내부에 1곳만 마운트(페이지별 분산 금지 — race 방지).
- *
- * - 로그인: 각 store를 서버 값으로 1회 로드(useRef 가드).
- * - 로그아웃: store + localStorage 클리어 → 다음 계정에 이전 데이터 잔존 방지(보안).
- * - cart 변경: 디바운스 PUT(전체 동기화, fire-and-forget). 초기 로드/rehydrate는
- *   `cartSyncEnabledRef`로 막아 echo PUT을 방지.
- */
+/** Account-owned caches never become anonymous carts. Transfers persist a replacement
+ * snapshot before PUT, so retrying an ambiguous network failure cannot add twice. */
 export function StoreSync() {
-    const { status } = useSession();
-    const loadWishlist = useWishlistStore((s) => s.loadFromServer);
-    const loadCart = useCartStore((s) => s.loadFromServer);
-    const loadRecents = useStudioStore((s) => s.loadRecentsFromServer);
+    const { status, data: session } = useSession();
+    const userId = status === "authenticated" ? session?.user?.id : undefined;
+    const identity = status === "loading" ? "loading" : userId ?? "guest";
+    const [retry, setRetry] = useState(0);
 
-    const wlLoadedRef = useRef(false);
-    const cartLoadedRef = useRef(false);
-    const recentsLoadedRef = useRef(false);
-    const cartSyncEnabledRef = useRef(false); // 초기 로드 완료 후에만 PUT 허용(echo 방지)
-
-    // 로그인/로그아웃 → 초기 로드 / 클리어
     useEffect(() => {
-        if (status === "authenticated") {
-            // wishlist 로드(1회)
-            if (!wlLoadedRef.current) {
-                wlLoadedRef.current = true;
-                (async () => {
-                    try {
-                        const res = await fetch("/api/wishlist");
-                        if (!res.ok) {
-                            wlLoadedRef.current = false;
-                            return;
-                        }
-                        const json = (await res.json()) as ApiResponse<WishlistGetData>;
-                        if (json.success && json.data) loadWishlist(json.data.productIds);
-                    } catch {
-                        wlLoadedRef.current = false;
-                    }
-                })();
-            }
-            // cart 로드(1회): 로컬 rehydrate → 서버 GET으로 덮어씀 → 동기화 활성화
-            if (!cartLoadedRef.current) {
-                cartLoadedRef.current = true;
-                useCartStore.persist.rehydrate(); // skipHydration 대응(로컬 먼저)
-                (async () => {
-                    try {
-                        const res = await fetch("/api/cart");
-                        if (res.ok) {
-                            const json = (await res.json()) as ApiResponse<CartGetData>;
-                            if (json.success && json.data) loadCart(json.data.items);
-                        }
-                    } catch {
-                        // 네트워크 실패 — 로컬 유지(조용히)
-                    } finally {
-                        // 로드(및 rehydrate) 완료 후에만 사용자 변경을 서버에 PUT
-                        cartSyncEnabledRef.current = true;
-                    }
-                })();
-            }
-            // AI Studio Recents 로드(1회)
-            if (!recentsLoadedRef.current) {
-                recentsLoadedRef.current = true;
-                (async () => {
-                    try {
-                        const res = await fetch("/api/recents");
-                        if (!res.ok) {
-                            recentsLoadedRef.current = false;
-                            return;
-                        }
-                        const json = (await res.json()) as ApiResponse<RecentsGetData>;
-                        if (json.success && json.data) loadRecents(json.data.productIds);
-                    } catch {
-                        recentsLoadedRef.current = false;
-                    }
-                })();
-            }
-        } else if (status === "unauthenticated") {
-            // 로그아웃: 다음 사용자에게 잔존하지 않게 클리어
-            loadWishlist([]);
-            loadCart([]);
-            loadRecents([]); // gallery는 유지(범위 밖) — recents만 비움(persist가 studio-storage에 반영)
+        const retrySync = () => setRetry((value) => value + 1);
+        window.addEventListener("online", retrySync);
+        return () => window.removeEventListener("online", retrySync);
+    }, []);
+
+    useEffect(() => {
+        if (status === "loading") return;
+        const controller = new AbortController();
+        const active = () => !controller.signal.aborted;
+        let ready = false;
+        let writing = false;
+        let applyingServer = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const options = { signal: controller.signal };
+        const readCart = async () => {
+            const res = await fetch("/api/cart", options);
+            if (!res.ok) throw new Error("Cart load failed");
+            const json = await res.json() as ApiResponse<CartGetData>;
+            if (!json.success || !json.data) throw new Error("Cart load failed");
+            return json.data.items;
+        };
+        const saveCart = async () => {
+            if (writing) return;
+            writing = true;
             try {
-                localStorage.removeItem("wishlist-storage");
-                localStorage.removeItem("cart-storage");
-            } catch {
-                // localStorage 불가 환경 — 무시
+                // Bound retries under continuous editing. A pending snapshot survives reload/online.
+                for (let attempt = 0; attempt < 3 && active(); attempt++) {
+                    const state = useCartStore.getState();
+                    if (state.ownerId !== userId) return;
+                    const snapshot = state.items;
+                    state.setOwnership(userId!, snapshot, "replace");
+                    const res = await fetch("/api/cart", {
+                        ...options, method: "PUT", headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ items: snapshot.map((item) => ({
+                            productId: item.product.id, size: item.size ?? "", color: item.color ?? "", quantity: item.quantity,
+                        })) }),
+                    });
+                    if (!res.ok) throw new Error("Cart save failed");
+                    const result = await res.json() as ApiResponse<unknown>;
+                    if (!result.success) throw new Error("Cart save failed");
+                    if (!active()) return;
+                    const normalized = await readCart();
+                    if (!active()) return;
+                    const latest = useCartStore.getState();
+                    if (latest.ownerId !== userId) return;
+                    if (latest.items !== snapshot) continue;
+                    applyingServer = true;
+                    latest.setOwnership(userId!, normalized);
+                    applyingServer = false;
+                    return;
+                }
+            } finally {
+                writing = false;
             }
-            wlLoadedRef.current = false;
-            cartLoadedRef.current = false;
-            recentsLoadedRef.current = false;
-            cartSyncEnabledRef.current = false;
-        }
-    }, [status, loadWishlist, loadCart, loadRecents]);
-
-    // cart 변경 → 디바운스 PUT(전체 동기화). 로그인 + 초기 로드 완료 시에만.
-    useEffect(() => {
-        if (status !== "authenticated") return;
-        let timer: ReturnType<typeof setTimeout> | null = null;
-
-        const unsub = useCartStore.subscribe((state, prev) => {
-            if (state.items === prev.items) return; // items 변경만 반응
-            if (!cartSyncEnabledRef.current) return; // 초기 로드/rehydrate echo 방지
+        };
+        const unsubscribe = useCartStore.subscribe((state, previous) => {
+            if (applyingServer || !ready || !userId || !active() || state.ownerId !== userId || state.items === previous.items) return;
+            state.setOwnership(userId, state.items, "replace");
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => {
-                const lines: CartSyncLine[] = useCartStore.getState().items.map((i) => ({
-                    productId: i.product.id,
-                    size: i.size ?? "",
-                    color: i.color ?? "",
-                    quantity: i.quantity,
-                }));
-                void fetch("/api/cart", {
-                    method: "PUT",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ items: lines }),
-                }).catch((err) => console.warn("[StoreSync] cart 동기화 실패:", err));
+                void saveCart().catch(() => {
+                    if (active()) console.warn("[StoreSync] Cart sync pending; retry on reconnect or reload.");
+                });
             }, 600);
         });
 
+        void (async () => {
+            if (!useCartStore.getState().hasHydrated) await useCartStore.persist.rehydrate();
+            if (!active()) return;
+            const cart = useCartStore.getState();
+            if (!userId) {
+                if (cart.ownerId !== null) cart.setOwnership(null, []);
+                useWishlistStore.getState().loadFromServer([]);
+                useStudioStore.getState().loadRecentsFromServer([]);
+                try { localStorage.removeItem("wishlist-storage"); } catch { /* Storage unavailable. */ }
+                return;
+            }
+            // Claim the anonymous cart before network I/O. Failure binds it to this
+            // account; signing out or switching accounts discards it, never re-merges it.
+            if (cart.ownerId === null) {
+                cart.setOwnership(userId, cart.items, cart.items.length ? "merge" : "none");
+            } else if (cart.ownerId !== userId) {
+                cart.setOwnership(userId, []);
+                useWishlistStore.getState().loadFromServer([]);
+                useStudioStore.getState().loadRecentsFromServer([]);
+            }
+            void (async () => {
+                try {
+                    const res = await fetch("/api/wishlist", options);
+                    const json = await res.json() as ApiResponse<WishlistGetData>;
+                    if (active() && res.ok && json.success && json.data) useWishlistStore.getState().loadFromServer(json.data.productIds);
+                } catch { /* Reload/reconnect retries. */ }
+            })();
+            void (async () => {
+                try {
+                    const res = await fetch("/api/recents", options);
+                    const json = await res.json() as ApiResponse<RecentsGetData>;
+                    if (active() && res.ok && json.success && json.data) useStudioStore.getState().loadRecentsFromServer(json.data.productIds);
+                } catch { /* Reload/reconnect retries. */ }
+            })();
+            try {
+                const beforeLoad = useCartStore.getState().items;
+                const server = await readCart();
+                if (!active()) return;
+                const current = useCartStore.getState();
+                if (current.transfer === "merge") {
+                    current.setOwnership(userId, mergeGuestCart(server, current.items), "replace");
+                    await saveCart();
+                } else if (current.transfer === "replace") {
+                    await saveCart();
+                } else {
+                    if (current.items !== beforeLoad) {
+                        // Preserve edits made while the initial GET was in flight.
+                        const itemKey = (item: typeof server[number]) => JSON.stringify([item.product.id, item.size ?? "", item.color ?? ""]);
+                        const next = new Map(server.map((item) => [itemKey(item), item]));
+                        const before = new Map(beforeLoad.map((item) => [itemKey(item), item]));
+                        const edited = new Map(current.items.map((item) => [itemKey(item), item]));
+                        for (const [key, item] of before) {
+                            if (!edited.has(key)) next.delete(key);
+                            else if (edited.get(key)!.quantity !== item.quantity) next.set(key, edited.get(key)!);
+                        }
+                        for (const [key, item] of edited) {
+                            if (!before.has(key)) {
+                                const existing = next.get(key);
+                                next.set(key, existing ? { ...existing, quantity: existing.quantity + item.quantity } : item);
+                            }
+                        }
+                        current.setOwnership(userId, [...next.values()], "replace");
+                        await saveCart();
+                    } else current.setOwnership(userId, server);
+                }
+                if (active()) ready = true;
+            } catch {
+                if (active()) console.warn("[StoreSync] Cart sync pending; retry on reconnect or reload.");
+            }
+        })();
+
         return () => {
+            controller.abort();
             if (timer) clearTimeout(timer);
-            unsub();
+            unsubscribe();
         };
-    }, [status]);
+    }, [status, userId, identity, retry]);
 
     return null;
 }

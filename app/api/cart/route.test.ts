@@ -160,6 +160,30 @@ describe("/api/cart", () => {
     expect(ciCreateMany).not.toHaveBeenCalled(); // 유효 라인 0 → createMany 미호출
   });
 
+  it("GET은 재고 감소 후 기존 cart 수량을 현재 옵션 재고로 제한한다", async () => {
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    ciFindMany.mockResolvedValue([{ productId: "1", quantity: 8, size: "M", color: "Black" }]);
+    getProductByIdMock.mockResolvedValue({ ...product, variants: [{ size: "M", color: "Black", stock: 3, isManuallySoldOut: false }] });
+    const json = await (await GET()).json();
+    expect(json.data.items[0].quantity).toBe(3);
+  });
+
+  it("PUT은 병합된 옵션 수량을 서버 재고로 제한하고 품절·없는 옵션을 제외한다", async () => {
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    productFindMany.mockResolvedValue([{ id: "1", variants: [
+      { size: "M", color: "Black", stock: 3, isManuallySoldOut: false },
+      { size: "S", color: "Black", stock: 4, isManuallySoldOut: true },
+    ] }]);
+    const res = await PUT(makeReq("PUT", { items: [
+      { productId: "1", size: "M", color: "Black", quantity: 2 },
+      { productId: "1", size: "M", color: "Black", quantity: 4 },
+      { productId: "1", size: "S", color: "Black", quantity: 1 },
+      { productId: "1", size: "XL", color: "Black", quantity: 1 },
+    ] }));
+    expect(res.status).toBe(200);
+    expect(ciCreateMany).toHaveBeenCalledWith({ data: [{ userId: "u1", productId: "1", size: "M", color: "Black", quantity: 3 }] });
+  });
+
   it("DB 오류는 500 공통 문구로만 응답하고 내부 오류 내용은 내보내지 않는다", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     authMock.mockResolvedValue({ user: { id: "u1" } });
