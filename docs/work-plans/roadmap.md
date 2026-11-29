@@ -1,14 +1,22 @@
 # Potata Master Roadmap
 
 > 마지막 업데이트: 2026-11-29
-> 기준: main `5318ca5`의 코드·기존 검증 기록·11월 8일 인계와 이번 로컬 검증. 공백 경로 Vitest 수정은 미커밋 상태다. 구현 완료·과거 운영 확인·이번 로컬 검증을 구분하며 현재 운영을 실시간 점검한 문서는 아니다.
+> 기준: main `f95c1db`(PR #70), 원격 CI 및 11월 29일 운영 DB 복구·재배포 후 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+
+## 11월 29일 운영 DB 복구·재배포 완료
+
+- PR #70 main `f95c1db`의 원격 CI가 통과했다. Node22/Linux/PostgreSQL16에서 tests 1004 PASS·26 guarded skips와 build 54페이지 생성을 확인했다. 로컬 998 tests·별도 DB 32 tests·build 63페이지와 환경별 수치를 구분한다.
+- 운영 런타임의 tenant/user not found 오류와 Supabase 복원 중 오프라인 상태를 확인했다. 코드·환경변수·비밀번호 변경 없이 복원 후 health가 503 → 200으로 회복돼 복원 상태와 관련된 장애로 판단한다.
+- 사용자 인증 후 Production 재배포 `dpl_A6ZHigva3dvc5ncyTtryL8RXGE3K`가 Ready / Current이며 최신 main과 `potata.vercel.app` 할당을 확인했다.
+- 2026-11-29 21:25 Asia/Dubai 기준 배포 후 운영 smoke **7/7 PASS**, DB health **200 / ok**. 실제 로그인·주문·메일·Storage·AI 전체 검증이나 공개 출시 승인을 뜻하지 않는다.
+- [운영 복구·재배포 증빙](../../evidence/production-smoke-2026-11-29/recovery.md). 다음은 실제 상품 콘텐츠 확충, 남은 실사용·외부 연동 QA, 공개 출시 조건 확정이다.
 
 ## 11월 29일 Prisma 7 잔여 보안 수정 완료
 
 - 사용자 승인으로 Prisma/Client/pg adapter 7.10.1 전환과 config 경로 Effect 3.22.5 override를 적용했다. 전체·production npm 감사 모두 **0건**이며 아래 첫 업데이트의 high 4건 대기는 해소됐다.
 - CLI URL/seed를 prisma.config.ts로 이동하고 ESM·CI 명령을 맞췄다. 새 adapter의 비UTC timestamp 회귀를 UTC 연결 세션으로 해결했다. 모델·migration SQL·운영 DB는 변경하지 않았다.
 - 전체 998 tests·실DB 통합 전체 32 tests·타입/lint(0 errors, 기존 경고 3)·build 63/63·production local smoke 7/7 PASS. 기존 public 30개 테이블 행 수/지문 동일, 빈 로컬 DB의 19개 migration/seed도 검증했다.
-- 운영 TLS/pooler·서버리스 연결 수, 실제 외부 연동·실기기/로그인 QA 및 배포는 여전히 별도다. [Prisma 7 검증 기록](../../evidence/prisma7-upgrade-2026-11-29/verification.md) 참조.
+- 운영 재배포·DB health는 위 최신 기록에서 확인했다. TLS 설정 세부 대조·서버리스 부하/연결 수, 실제 외부 연동·실기기/로그인 QA는 남아 있다. [Prisma 7 검증 기록](../../evidence/prisma7-upgrade-2026-11-29/verification.md) 참조.
 
 ## 11월 29일 첫 로컬 보안 업데이트 (Prisma 전환 전)
 
@@ -31,8 +39,8 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 | 상품 언어별 설명 | 운영 반영 완료 | nullable descriptionKo/descriptionEn 추가, 선택 언어 → 다른 언어 → 기존 원문 표시. 기존 description 보존 |
 | For You 발견 피드 | 운영 반영 완료 | 일반 격자/전체 화면 세로 몰입 전환, 실제 브랜드 카드, 기본 커서, 위치를 보존하는 상품 갱신 |
 | 고객 상품 자동 갱신 | 운영 반영 완료 | 실제 상품 소비 10개 route, visible·online에서 60초 안전 갱신; 편집·생성 중에는 보류 |
-| 최근 관리자 개선 | 코드·기존 로컬 검증 완료 | 작업 홈·이미지 교체·누락 관리·일괄 상태 변경·저장한 보기·DB 재고 페이지 조회. 개별 운영 배포 SHA는 이번에 미확인 |
-| 운영 배포 | 과거 확인 기록 있음 | 10월 20일 131cf59 배포·공개 smoke, 11월 3일 Vercel Ready·상품 정리 확인 인계. 현재 배포 SHA·상태는 미조회 |
+| 최근 관리자 개선 | 최신 main 운영 반영 | 해당 코드를 포함한 f95c1db 운영 배포 확인. 개별 관리자 기능의 실로그인 QA는 별도 |
+| 운영 배포 | 11월 29일 재배포 확인 | f95c1db / Production Current Ready, 배포 후 smoke 7/7·DB health 200 |
 
 ### 11월 8일 최신화 요약
 
@@ -221,13 +229,13 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 - 감사 영향 1차 분류 완료: 전체 25, production 9 package nodes. Next critical은 로컬 sharp 0.35.5 완화 조건과 use cache 미사용을 구분했으며 운영 artifact는 미확인이다. Next/eslint-config-next 16.4.5 로컬 갱신안을 준비했다. 의존성 변경은 아직 하지 않았다.
 - 구체적인 자료 입력 계약·남은 QA·보안 변경 범위는 [후속 실행 계획](launch-readiness-followup-2026-11-08.md), 상세 분석은 [검증 기록](../../evidence/roadmap-followup-2026-11-08/verification.md)을 따른다.
 
-### 11월 8일 추가 확인 백로그
+### 11월 8일 추가 확인 백로그 (11월 29일 상태 보완)
 
 | 우선순위 | 항목 | 확인된 사실·완료 기준 |
 | --- | --- | --- |
-| P1 / 공개 전 영향 분석 | 의존성 취약점 검토 | npm ci 감사에서 25건(low 4/moderate 11/high 9/critical 1) 보고. 개별 advisory·운영 도달성은 미분석이며 건수만으로 악용 가능성을 확정하지 않는다. 런타임/개발 의존성을 구분해 영향·조치·재검증 범위를 결정한다. 자동 버전 변경은 미수행 |
+| P1 / 공개 전 영향 분석 | 의존성 취약점 검토 | npm ci 감사에서 25건(low 4/moderate 11/high 9/critical 1) 보고. 개별 advisory·운영 도달성은 미분석이며 건수만으로 악용 가능성을 확정하지 않는다. 런타임/개발 의존성을 구분해 영향·조치·재검증 범위를 결정한다. 11월 29일 보안·Prisma 7 갱신으로 전체/production 감사 0건 확인, 완료 |
 | P3 / 판매 연결 전 | 배송비·통화 정책 확인 | 주문 API·checkout·cart의 배송비는 AED 3,000, 무료 기준은 AED 50,000 초과이며 formatPrice는 AED 그대로 표시한다. 의도한 정책·단위를 확정하고 서버/화면/문구를 함께 검증한다. 임의 수정 미수행 |
-| P1 / 출시 상태 확인 | 배포 SHA와 운영 설정 대조 | 최근 관리자 개선이 현재 운영에 포함됐는지 정확한 배포 SHA로 확인한다. 11월 3일 Ready 기록만으로 모든 기능·외부 연동 완료를 주장하지 않는다 |
+| P1 / 출시 상태 확인 | 배포 SHA와 운영 설정 대조 | 11월 29일 f95c1db 운영 배포 SHA·대상·도메인 대조 완료. Secret 설정 전체 대조와 실로그인/외부 연동 QA는 별도 |
 
 ### 공개 출시를 위한 남은 조건
 

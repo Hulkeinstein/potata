@@ -1,0 +1,12 @@
+> potata@0.1.0 smoke
+> node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke.ts https://potata.vercel.app
+
+PASS  홈 200 + 보안 헤더            /                      status 200
+PASS  Shop 200                 /shop                  status 200
+FAIL  상태 확인(DB 포함)             /api/health            status 503 (기대 200)
+PASS  로그인 공급자(Google·이메일)      /api/auth/providers    status 200
+PASS  장바구니 API 비로그인 차단         /api/cart              status 401
+PASS  관리자 화면 비로그인 redirect     /admin                 status 307
+PASS  마이페이지 비로그인 redirect      /mypage                status 307
+
+7개 중 1개 실패
