@@ -60,6 +60,8 @@ export function QASection({ productId }: QASectionProps) {
   }, [productId]);
 
   useEffect(() => {
+    // Synchronize this product with the remote Q&A list.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadQuestions();
   }, [loadQuestions]);
 

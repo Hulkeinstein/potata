@@ -47,6 +47,8 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
   // files 변경 시 objectURL 생성/해제
   useEffect(() => {
     const urls = files.map((f) => URL.createObjectURL(f));
+    // Publish browser object URLs created here; cleanup revokes these exact URLs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreviews(urls);
     return () => {
       urls.forEach((u) => URL.revokeObjectURL(u));
@@ -98,6 +100,8 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
   }, [productId]);
 
   useEffect(() => {
+    // Synchronize this product with its remote reviews.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadReviews();
   }, [loadReviews]);
 

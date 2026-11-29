@@ -1,6 +1,4 @@
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { prisma } from "../lib/prisma";
 
 // seed 전용 상품 데이터 (data/dummy.ts PRODUCTS에서 인라인 복사)
 const PRODUCTS = [

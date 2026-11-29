@@ -1,0 +1,15 @@
+> potata@0.1.0 lint
+> eslint
+
+
+<project-root>/app/api/users/me/handle/route.ts
+  92:27  warning  '_req' is defined but never used  @typescript-eslint/no-unused-vars
+
+<project-root>/components/ootd/ProductTagPicker.tsx
+  49:9  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/set-state-in-effect')
+
+<project-root>/types/next-auth.d.ts
+  1:8  warning  'NextAuth' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 3 problems (0 errors, 3 warnings)
+  0 errors and 1 warning potentially fixable with the `--fix` option.

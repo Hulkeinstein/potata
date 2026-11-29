@@ -65,6 +65,8 @@ export function MyPostsClient({ handle }: { readonly handle: string | null }) {
     setItems([]);
     setNextCursor(null);
   }, [urlTab]);
+  // Synchronize the selected tab with its remote list.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(tab); }, [load, tab]);
 
   const selectTab = (next: Tab) => {

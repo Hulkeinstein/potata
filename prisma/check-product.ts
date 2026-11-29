@@ -5,13 +5,18 @@
  *
  * 왜 이렇게 실행하나:
  *  - `.env`를 직접 로드(`--env-file`) — Prisma CLI 밖이라 자동 로드 안 됨
- *  - 일회성 스크립트는 DIRECT_URL(비-pooled) 사용 — pooled(pgBouncer) 연결은
- *    "prepared statement already exists" 충돌을 일으킴
+ *  - 일회성 진단은 DIRECT_URL(비-pooled)을 우선 사용한다.
+ *  - Prisma 7 pg adapter를 사용하고 세션 timezone은 UTC로 고정한다.
  */
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 const prisma = new PrismaClient({
-  datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
+  adapter: new PrismaPg({
+    connectionString: process.env.DIRECT_URL || process.env.DATABASE_URL,
+    options: "-c timezone=UTC",
+    connectionTimeoutMillis: 5000,
+  }),
 });
 
 const id = process.argv[2];

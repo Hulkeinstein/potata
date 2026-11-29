@@ -37,8 +37,12 @@ export function AdminBenefitsClient({ initialData }: { readonly initialData: Adm
   useEffect(() => {
     const stepUp = new URLSearchParams(window.location.search).get("stepUp");
     // proof 값 자체는 httpOnly 쿠키에 있고 여기엔 성공 여부만 온다 — 화면은 "재인증 됨" 표시만 한다.
+    // Synchronize UI-only feedback with the browser OAuth callback URL.
+    // The actual proof remains in the server-validated HttpOnly cookie.
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (stepUp === "done") setGoogleProof("ready");
     if (stepUp === "failed") setMessage("Google 재인증에 실패했습니다. 다시 시도하세요.");
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   async function request(body: Readonly<Record<string, unknown>>) {

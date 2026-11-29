@@ -1,0 +1,113 @@
+> potata@0.1.0 build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 32ms
+
+⚠ The "middleware" file convention is deprecated. Please use "proxy" instead.
+
+  To migrate automatically, run:
+  npx @next/codemod@canary middleware-to-proxy .
+
+  Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
+  Creating an optimized production build ...
+(node:9787) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✓ Compiled successfully in 848ms
+  Running TypeScript ...
+  Finished TypeScript in 2.8s ...
+  Collecting page data using 17 workers ...
+  Generating static pages using 17 workers (0/63) ...
+  Generating static pages using 17 workers (15/63)
+  Generating static pages using 17 workers (31/63)
+(node:9889) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  Generating static pages using 17 workers (47/63)
+✓ Generating static pages using 17 workers (63/63) in 155ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin
+├ ƒ /admin/benefits
+├ ƒ /admin/inventory
+├ ƒ /admin/operations
+├ ƒ /admin/products
+├ ƒ /admin/products/[id]/edit
+├ ƒ /admin/products/new
+├ ƒ /admin/questions
+├ ƒ /api/admin/benefits
+├ ƒ /api/admin/benefits/reauth/google/complete
+├ ƒ /api/admin/benefits/reauth/google/start
+├ ƒ /api/admin/catalog
+├ ƒ /api/admin/catalog/[id]
+├ ƒ /api/admin/catalog/[id]/image
+├ ƒ /api/admin/catalog/[id]/status
+├ ƒ /api/admin/catalog/status
+├ ƒ /api/admin/inventory-adjustments
+├ ƒ /api/admin/products
+├ ƒ /api/admin/questions
+├ ƒ /api/auth/[...nextauth]
+├ ƒ /api/auth/handle/check
+├ ƒ /api/auth/resend
+├ ƒ /api/auth/signup
+├ ƒ /api/auth/verify
+├ ƒ /api/cart
+├ ƒ /api/health
+├ ƒ /api/notifications
+├ ƒ /api/notifications/read-all
+├ ƒ /api/ootd
+├ ƒ /api/ootd/[id]
+├ ƒ /api/ootd/[id]/comments
+├ ƒ /api/ootd/[id]/comments/[commentId]
+├ ƒ /api/ootd/[id]/like
+├ ƒ /api/orders
+├ ƒ /api/products/[id]/questions
+├ ƒ /api/products/[id]/questions/[questionId]
+├ ƒ /api/products/[id]/questions/[questionId]/answers
+├ ƒ /api/products/[id]/questions/[questionId]/answers/[answerId]
+├ ƒ /api/products/[id]/reviews
+├ ƒ /api/products/[id]/view
+├ ƒ /api/recents
+├ ƒ /api/try-on
+├ ƒ /api/users/[id]/follow
+├ ƒ /api/users/me/avatar
+├ ƒ /api/users/me/benefits
+├ ƒ /api/users/me/handle
+├ ƒ /api/users/me/onboarding
+├ ƒ /api/users/me/posts
+├ ƒ /api/users/me/settings
+├ ƒ /api/wishlist
+├ ƒ /brands
+├ ƒ /category
+├ ƒ /checkout
+├ ƒ /for-you
+├ ƒ /legal/marketing
+├ ƒ /legal/privacy
+├ ƒ /legal/terms
+├ ƒ /liked
+├ ƒ /login
+├ ƒ /mypage
+├ ƒ /mypage/benefits
+├ ƒ /mypage/orders
+├ ƒ /mypage/posts
+├ ƒ /mypage/settings
+├ ƒ /notifications
+├ ƒ /onboarding/handle
+├ ƒ /onboarding/profile
+├ ƒ /product/[id]
+├ ƒ /profile/[handle]
+├ ƒ /ranking
+├ ƒ /search
+├ ƒ /shop
+├ ƒ /signup
+├ ƒ /try-on
+├ ƒ /verify-email
+└ ƒ /what-to-wear
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand

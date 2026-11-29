@@ -6,7 +6,11 @@
 
 배포된 사이트가 정상인지 한 줄 명령으로 확인하고, 외부 uptime 모니터가 DB 연결까지 볼 수 있는 상태 확인 주소를 만든다.
 
-## Evidence
+## 최신 검증 연결
+
+상태 확인 API와 smoke 스크립트는 현재 구현돼 있다. 10월 20일 [운영 검증](../../evidence/for-you-catalog-refresh/verification.md)에 공개 smoke 7/7, 11월 8일 [새 로컬 검증](../../evidence/local-setup-2026-11-08/verification.md)에 localhost smoke 7/7 기록이 있다. 로그인 E2E·실기기 QA를 포함하지 않는다. 외부 uptime·오류 모니터링 연결은 여전히 별도 과제다. 아래 Evidence는 구현 전 착수 당시 상황이다.
+
+## Evidence (2026-10-14 착수 당시)
 
 - 상태 확인 route 없음(`app/api/` 에 health 없음). 배포 smoke 는 로드맵에서 "배포 후" 수동 절차로만 정의돼 있다.
 - middleware matcher 는 `/mypage` `/liked` `/notifications` `/admin` 만 본다 → `/api/health` 는 로그인 없이 열린다.

@@ -1,27 +1,29 @@
 # potata 세션 컨텍스트
 
-> 시점 주의: 작성자 관점 표현 금지. 독자(작업 재개 시점) 관점으로 기술.
+> 업데이트: 2026-11-08. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)과 [최신 인계](../../docs/work-plans/handoff-2026-11-08.md)를 먼저 확인한다.
 
----
+## 제품과 현재 단계
 
-## 북극성 골
+한국→UAE 패션 커머스·SNS. 상품 탐색·For You·AI Try-On·OOTD·소셜·리뷰/Q&A·장바구니·PENDING 주문과 관리자 상품/재고/문의 운영을 구현했다. For You는 발견 피드이며 개인화 추천 학습 완료를 뜻하지 않는다. 공개 가입은 법률 gate를 유지하고 실결제·쿠폰/포인트 사용·매출 분석은 보류한다.
 
-potata = 한국→UAE 패션 커머스·SNS. 인증·커머스 MVP·카탈로그·리뷰·Q&A·검색·OOTD·소셜 그래프·My Posts·팔로우 알림까지 정착 완료. 운영 배포·실유저 가동은 External waitlist에서 별도 관리한다.
+## 현재 코드와 다음 작업
 
----
+기준 main `5318ca5`. 최근에는 관리자 작업 홈, 사진 업로드·교체, 설명/사진 누락 관리, 일괄 노출 변경, 계정별 브라우저 저장 보기, 재고 DB 필터·25개 페이지 조회까지 포함됐다. 다음 순서는 실제 상품 콘텐츠 확충 → 남은 실사용 QA → 공개 출시 조건·외부 설정 확인이다. 결제 gateway를 다음 즉시 구현 과제로 취급하지 않는다.
 
-## 지금 작업
+## 최신 로컬 검증
 
-**My Posts·Navbar unread badge·팔로우 알림 완료** 상태. 로컬 배포 준비는 완료됐고, 도메인/Resend 실발송·운영 DB baseline 승인·Vercel/Supabase/Google/Replicate 설정·실제 배포는 owner 접근/설정 및 별도 승인 대기의 External waitlist로 분리했다.
+2026-11-08 새 PostgreSQL 18.6 개발 DB에 migration 19개·seed 9상품·시연 옵션 40개를 준비했다. 기존 개발/운영 DB 복원본이 아니다. 공백 경로의 Vitest alias 수정 상태에서 165 files/998 tests PASS·10 files/32 tests skip, TypeScript PASS, lint 0 errors/기존 경고 3, build 63/63, 로컬 smoke 7/7 PASS. 이번에는 로그인 E2E·실메일·실제 업로드·유료 AI·실기기 UI를 재검증하지 않았다. 상세: [검증 기록](../../evidence/local-setup-2026-11-08/verification.md).
 
-**현재 기준선**: TypeScript 통과, lint 0 errors(기존 경고 3), Vitest 359 passed/6 skipped. 로컬 `potata_dev`에서 production build 47/47 route generation이 통과한다.
+## 운영 기록과 경계
 
-**진행**: OOTD 댓글·좋아요·팔로우 알림, 마이페이지 알림 목록·전체 읽음, Navbar unread badge, `/mypage/posts`의 OOTD·Reviews·Q&A 모아보기/수정/삭제가 완료됐다. 다음 제품 후보는 결제 gateway 연동이며, 외부 계정·비밀값·운영 DB·실제 배포는 접근 정보와 각각의 별도 승인 전까지 변경 금지.
+운영 baseline은 10월 4일 완료됐고, 10월 17일 설명·RateLimitBucket까지 19개 migration 적용 기록이 있다. baseline 재등록 금지. 10월 20일 상품 갱신 배포·공개 smoke, 11월 3일 승인된 상품 정리 후 9상품/40옵션·Vercel Ready 확인이 인계에 있다. 이는 과거 기록이며 현재 배포 SHA·외부 설정을 재확인한 결과가 아니다.
 
-**외부 대기**: 운영 DB는 ADR-009에 따라 backup/restore와 read-only drift/history를 먼저 증명하고 별도 승인 후 baseline 이력만 등록한다. Resend 실메일과 운영 배포 smoke는 도메인·대상 프로젝트·비밀값·승인이 제공된 뒤 수행한다.
+운영 RATE_LIMIT_STORE 값, 고객 메일 도메인·전달성, 공개 인증·Storage·AI, 법률 문서·운영 연락처·실재고·모니터링과 실기기 QA는 남아 있다. 운영 DB 변경은 [ADR-009](../../docs/adr/adr-009-prisma-migration-baseline.md)의 대상 식별·backup/restore·drift 검증과 별도 승인을 따른다. 비밀값·DB 볼륨·백업·임시 도구는 Git으로 이전되지 않는다.
 
----
+## 2026-11-29 보안 갱신 후 기준
 
-## 최근 완료 (참고)
+사용자 승인으로 Next/eslint-config-next 16.4.6, Vitest 4.1.12 및 기존 범위 전이 보안 수정 적용. Node 26 테스트 setup·기존 effect 7곳 좁은 lint 예외 포함. 전체 998 tests·로컬 DB 통합 21 tests·타입·lint(기존 경고 3)·build 63/63·production local smoke 7/7 PASS. 감사 critical 0, Prisma CLI/config 경로 high 4 남음. Prisma 7·운영 배포는 미수행. [최신 검증](../../evidence/security-update-2026-11-29/verification.md)을 우선 참조한다.
 
-인증 복구 · 워크플로우 인프라 · try-on 보안 · 커머스 MVP · 카탈로그 DB화 · product-detail 스킬 · Google OAuth · 좋아요/장바구니/Recents 영속화 · OOTD 피드·태그 피커 · CI 비용 절감 · **관리자 상품 등록**(권한 env allowlist·Storage `product-images`·등록 API·`/admin/products/new` 폼, ADR-008) · **가격 자동(정가+할인율) + 배지 3종 자동화**(NEW 등록일·BEST 별점/리뷰·HOT 조회수) · middleware Edge `node:crypto` 회귀 수정. 상세 인덱스: `docs/work-plans/roadmap.md`.
+## 2026-11-29 Prisma 7 후속 완료 — 최신 기준
+
+Prisma/Client/adapter-pg 7.10.1, config 경로 effect 3.22.5 override로 전체/production 감사 0건. ESM·prisma.config.ts(DIRECT_URL/seed)·pg runtime(DATABASE_URL/UTC 세션)·CI CLI 수정. 기존 모델과 migration SQL 유지. 전체 998 tests, DB 통합 전체 32 tests, type/lint, build 63/63, production local smoke 7/7 PASS. public 30개 테이블 데이터 지문 보존. 이전 high4 대기는 해소됨. 운영 배포/외부 TLS·pooler·연결 수 QA는 별도. [최신 증거](../../evidence/prisma7-upgrade-2026-11-29/verification.md).

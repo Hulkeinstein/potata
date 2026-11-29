@@ -5,7 +5,7 @@
 ## Stack
 
 - Next.js 16 / React 19 / TypeScript
-- Prisma / PostgreSQL (Supabase)
+- Prisma 7 / PostgreSQL (Supabase) / @prisma/adapter-pg
 - Auth.js (`next-auth` v5) / Google OAuth / Credentials
 - Supabase Storage / Resend / Replicate
 - Vitest / Testing Library / GitHub Actions
@@ -13,48 +13,66 @@
 ## Local setup
 
 ```bash
+# Node.js 22 (CI 기준), npm 필요
 npm ci
 cp .env.example .env.local
 # Windows PowerShell: Copy-Item .env.example .env.local
 npx prisma generate
+# prisma.config.ts가 .env.local → .env를 로드합니다.
+# DATABASE_URL(앱) / DIRECT_URL(CLI)을 개발 DB로 설정합니다.
 npm run db:migrate:deploy
+# 새 개발 DB에 예시 상품이 필요한 경우에만: npx prisma db seed
 npm run dev
 ```
 
-`.env.local`의 placeholder를 실제 개발용 값으로 교체해야 DB 조회, 로그인, 이메일, 업로드, AI try-on이 동작합니다. 비밀값은 commit하지 않습니다.
+`.env.local`의 placeholder를 개발용 값으로 교체합니다. 앱 실행에는 개발 DB와 인증 secret이 필요하고, Google OAuth·실메일·업로드·AI는 각 서비스 설정이 추가로 필요합니다. 로컬 메일은 `EMAIL_DELIVERY_MODE=preview`로 검증할 수 있습니다. 비밀값은 commit하지 않습니다.
+
+빈 DB에서 migration 후 seed를 실행하면 현재 seed는 상품만 만들며 옵션 재고는 만들지 않습니다. 상품 조회와 옵션 구매 가능 상태를 구분하고, 개발용 옵션은 별도로 준비합니다. 운영 DB에 seed를 실행하지 않습니다. 이 컴퓨터의 실행 경로·로컬 DB와 검증 범위는 [11월 8일 인계](docs/work-plans/handoff-2026-11-08.md)를 참고합니다.
 
 ## Quality gates
 
 ```bash
 npx prisma generate
+npx next typegen
 npx tsc --noEmit
 npm run lint
 npm run test
 npm run build
 ```
 
-`npm run build`는 카탈로그 페이지를 prerender하면서 DB를 조회하므로 유효한 `DATABASE_URL`이 필요합니다. DB 통합테스트는 CI 또는 `RUN_INTEGRATION=1`과 테스트 DB에서 실행합니다.
+품질 검증에는 유효한 개발 DB를 준비하고, DB 통합테스트는 각 파일의 실행 조건과 로컬 대상 보호 조건을 확인합니다. CI에서 `RUN_INTEGRATION=1`을 전체 활성화하지 않으므로 기본 테스트 통과를 모든 DB 통합테스트 통과로 해석하지 않습니다.
 
 ## Database migrations
 
 - 신규·빈 DB/CI: `npm run db:migrate:deploy`
 - 기존 운영 DB: baseline SQL을 실행하지 않습니다. CI의 migration/schema parity가 통과한 상태에서 backup/restore를 확인하고 `DIRECT_URL` 기준 schema drift를 읽기 전용으로 비교합니다.
-- drift가 0일 때만 별도 승인 후 `npx prisma migrate resolve --applied 00000000000000_baseline`로 이력만 등록합니다.
+- migration 이력이 없는 기존 DB에서 baseline과 구조가 일치할 때만 별도 승인 후 `npx prisma migrate resolve --applied 00000000000000_baseline`로 이력만 등록합니다. 기존 운영 DB는 이미 19개 이력이 등록된 기록이 있으므로 baseline을 재등록하지 않습니다.
 - drift가 있으면 resolve·deploy를 중단하고 실제 DB 차이를 보존 migration으로 먼저 조정합니다.
 - seed는 migration과 분리하며 운영 DB에 자동 실행하지 않습니다.
 
 ## Deployment readiness
 
-> 로컬 준비는 완료되었고 기능 개발은 계속 진행합니다. 도메인/Resend 실발송, 운영 DB baseline 승인, Vercel·Supabase·Google·Replicate 설정과 실제 배포는 owner 접근·설정 및 별도 승인 대기 상태입니다. 현재 목록은 [Master roadmap의 External waitlist](docs/work-plans/roadmap.md)를 따르며, 운영 DB 절차는 아래 ADR-009가 계속 권위 있는 SSoT입니다.
+> 공개 출시 전 단계입니다. 기존 운영에는 10월 4일 baseline과 후속 migration, 10월 17일 설명·공유 rate-limit migration까지 19개가 적용됐고, 10월 20일 고객 상품 갱신 배포 기록이 있습니다. 11월 8일 인계에는 11월 3일 운영 상품 정리·Vercel Ready 확인이 추가돼 있습니다. 이는 과거 확인 기록이며 현재 운영을 다시 조회한 결과는 아닙니다. 최근 관리자 개선은 현재 코드에 포함돼 있지만 개별 운영 배포 SHA는 이번에 검증하지 않았습니다. 공개 가입·판매 승인은 별도이며 [Master roadmap](docs/work-plans/roadmap.md)과 [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 따릅니다.
 
-### Locally verified
+### Latest security update — 2026-11-29
 
-- 개발 전용 PostgreSQL에서 baseline migration과 seed 적용
-- signup → preview verification → credentials login E2E 확인(실제 이메일 미발송)
-- typecheck, lint, unit tests, DB-backed production build 실행
-- CI가 ephemeral PostgreSQL에서 deploy → status → schema parity → build를 수행하도록 구성
+Next.js·eslint-config-next를 16.4.6으로 갱신하고 기존 범위 내 보안 수정을 적용했습니다. 전체 998 tests·로컬 DB 통합 21 tests·타입 검사·lint(오류 0/기존 경고 3)·production build 63/63·로컬 production smoke 7/7을 확인했습니다. 첫 감사는 critical 포함 21건에서 Prisma 경로 high 4건으로 줄었습니다. 이후 승인된 Prisma 7 전환으로 전체·production 감사 모두 0건을 확인했습니다. 운영 배포는 별도 작업입니다. Node 26 테스트 storage setup과 좁은 lint 예외를 포함한 변경·제한은 [보안 검증 기록](evidence/security-update-2026-11-29/verification.md)을 참고합니다.
 
-### Values the operator must provide
+### Prisma 7 verification — 2026-11-29
+
+Prisma/Client/adapter-pg를 7.10.1로 고정했습니다. config의 Effect 의존성은 수정 버전 3.22.5로 좁게 override했습니다. 전체 998 tests·DB 통합 32 tests·타입/lint·build 63/63·production local smoke 7/7이 통과했고, 기존 DB 30개 테이블 행 수·지문은 그대로입니다. 빈 로컬 DB의 19개 migration·seed도 확인했습니다. [전환 검증 기록](evidence/prisma7-upgrade-2026-11-29/verification.md)을 참고합니다.
+
+CLI는 prisma.config.ts의 DIRECT_URL, 런타임 pg adapter는 DATABASE_URL을 사용합니다. CLI는 앱 pooler URL로 자동 fallback하지 않습니다. pg 세션은 UTC이고 connection timeout은 5초, idle timeout은 5분입니다. 운영 TLS 인증서·pooler/연결 수 설정은 대상 환경에서 별도 검증해야 하며 인증서 검증을 끄지 않았습니다.
+
+### Previous local verification — 2026-11-08
+
+- `main` 기준 `5318ca5`와 공백 경로의 Vitest 설정 수정 상태에서 확인했습니다.
+- 새 PostgreSQL 18.6 개발 DB에 migration 19개, 예시 상품 9개·개발 옵션 40개를 준비했습니다. CI는 PostgreSQL 16이며 기존 개발·운영 DB 복원본은 아닙니다.
+- typegen·TypeScript PASS, lint 오류 0/기존 경고 3, Vitest 165 files/998 tests PASS·10 files/32 tests skip, build 63/63, 로컬 HTTP smoke 7/7 PASS.
+- 이번에는 로그인 E2E·실제 업로드·실메일·유료 AI·실기기 UI를 검증하지 않았습니다. 이전 검증을 재실행한 것으로 보지 않습니다.
+- 자세한 범위·발견 사항: [로컬 검증 기록](evidence/local-setup-2026-11-08/verification.md).
+
+### 운영 환경에서 제공·재확인할 설정
 
 - Vercel Production/Preview/Development별 `NEXT_PUBLIC_BASE_URL`과 `NEXTAUTH_URL`의 정확한 HTTPS origin
 - 충분히 긴 `NEXTAUTH_SECRET`, Google OAuth client ID/secret, 운영 callback URL
@@ -82,13 +100,15 @@ npm run build
 
 ### Profile image storage
 
-프로필 사진 업로드는 서버 전용 `SUPABASE_SERVICE_ROLE_KEY`와 `SUPABASE_PROFILE_BUCKET`을 사용합니다. Supabase에서 별도 public bucket을 만든 뒤(권장 이름 `profile-images`) 정확한 bucket 이름을 환경 변수에 넣고, 공개 URL이 Next Image 허용 hostname과 일치하는지 확인합니다. 업로드 경로는 로그인 사용자 ID 아래로 제한되며 교체·삭제 시에도 같은 origin, bucket, 사용자 prefix가 확인된 파일만 정리합니다. 설정이 없거나 일치하지 않으면 임의 bucket으로 fallback하지 않고 업로드가 실패합니다. 실제 외부 bucket 생성과 운영 검증은 별도 승인 후 진행합니다.
+프로필 사진 업로드는 서버 전용 `SUPABASE_SERVICE_ROLE_KEY`와 `SUPABASE_PROFILE_BUCKET`을 사용합니다. Supabase에서 별도 public bucket을 만든 뒤(권장 이름 `profile-images`) 정확한 bucket 이름을 환경 변수에 넣고, 공개 URL이 Next Image 허용 hostname과 일치하는지 확인합니다. 업로드 경로는 로그인 사용자 ID 아래로 제한되며 교체·삭제 시에도 같은 origin, bucket, 사용자 prefix가 확인된 파일만 정리합니다. 설정이 없거나 일치하지 않으면 임의 bucket으로 fallback하지 않고 업로드가 실패합니다. 기존 로드맵에는 전용 bucket의 업로드·교체 검증 완료 기록이 있습니다. 이번 컴퓨터에서는 키 미설정으로 재검증하지 않았으며 새로운 외부 bucket 생성·설정 변경은 별도 승인 범위입니다.
 
-서버는 업로드를 실제 decode하고 단일-frame 이미지와 해상도를 검증한 뒤 JPEG/PNG/WebP로 다시 인코딩합니다. 현재 사용자별 메모리 기반 rate limit은 local/pre-launch 보호선이므로, 다중 인스턴스 production 공개 전에는 Redis·gateway 같은 shared/upstream rate limit을 별도 release gate로 적용해야 합니다.
+서버는 업로드를 실제 decode하고 단일-frame 이미지와 해상도를 검증한 뒤 JPEG/PNG/WebP로 다시 인코딩합니다. 요청 제한은 `RATE_LIMIT_STORE=db`일 때 공유 PostgreSQL 카운터를 사용하며, `memory` 또는 미설정이면 인스턴스별 메모리 한도입니다. 공유 테이블의 운영 migration은 10월 17일 완료됐지만 당시 env 전환은 하지 않았습니다. 공개 전 실제 운영 env와 공유 한도 동작을 확인해야 합니다.
 
 ## Project docs
 
 - [Master roadmap](docs/work-plans/roadmap.md)
+- [Latest handoff](docs/work-plans/handoff-2026-11-08.md)
+- [Latest local verification](evidence/local-setup-2026-11-08/verification.md)
 - [Architecture decisions](docs/adr)
 - [Migration baseline decision](docs/adr/adr-009-prisma-migration-baseline.md)
 - [Work plans](docs/work-plans)
