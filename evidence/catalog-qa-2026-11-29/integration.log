@@ -1,0 +1,11 @@
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+(node:28470) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.12 <project-root>
+
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  21:52:22
+   Duration  732ms (transform 34ms, setup 17ms, import 94ms, tests 316ms, environment 0ms)

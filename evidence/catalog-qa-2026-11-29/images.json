@@ -1,0 +1,47 @@
+[
+  {
+    "id": "1",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "2",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "3",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "4",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "5",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "6",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "7",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "8",
+    "status": 200,
+    "type": "image/png"
+  },
+  {
+    "id": "9",
+    "status": 200,
+    "type": "image/png"
+  }
+]

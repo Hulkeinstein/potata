@@ -2,17 +2,27 @@
 
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { authMessages } from "@/lib/i18n/auth-messages";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, ArrowRight, X } from "lucide-react";
 import { signIn, useSession } from "next-auth/react";
+import { parseSafeReturnTo } from "@/lib/onboarding";
 
 export default function LoginPage() {
+    return <Suspense><LoginContent /></Suspense>;
+}
+
+function LoginContent() {
     const { locale } = useLanguage(); const t = authMessages[locale];
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const requestedReturnTo = searchParams.get("callbackUrl");
+    const loginDestination = requestedReturnTo
+        ? `/onboarding/profile?returnTo=${encodeURIComponent(parseSafeReturnTo(requestedReturnTo))}`
+        : "/onboarding/profile";
     const { status } = useSession();
     const [showEmailForm, setShowEmailForm] = useState(false);
     const [email, setEmail] = useState("");
@@ -22,9 +32,9 @@ export default function LoginPage() {
 
     useEffect(() => {
         if (status === "authenticated") {
-            router.replace("/onboarding/profile");
+            router.replace(loginDestination);
         }
-    }, [router, status]);
+    }, [router, status, loginDestination]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -44,7 +54,7 @@ export default function LoginPage() {
             return;
         }
 
-        router.push("/onboarding/profile");
+        router.push(loginDestination);
         router.refresh();
     };
 
@@ -107,7 +117,7 @@ export default function LoginPage() {
                                 <button
                                     onClick={() => signIn(
                                         "google",
-                                        { callbackUrl: "/onboarding/profile" },
+                                        { callbackUrl: loginDestination },
                                         { prompt: "select_account" },
                                     )}
                                     className="w-full h-12 bg-white text-black font-bold rounded-lg flex items-center justify-center gap-2 border border-zinc-200 transition-transform hover:scale-[1.02]"
