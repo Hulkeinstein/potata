@@ -8,7 +8,7 @@
 
 - Next.js 16 (App Router) + React 19, TypeScript strict
 - Tailwind CSS v4, Zustand, Framer Motion
-- Supabase Postgres + Prisma 6 + NextAuth v5 beta (JWT)
+- Supabase Postgres + Prisma 7 (@prisma/adapter-pg) + NextAuth v5 beta (JWT)
 - bcryptjs (비밀번호 해시), Resend (이메일), Replicate (AI try-on)
 - Vitest + @testing-library/react + jsdom
 

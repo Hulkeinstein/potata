@@ -1,9 +1,16 @@
 # ADR-009: Prisma migration baseline
 
-- 상태: Accepted (로컬 기반만 준비)
+- 상태: Accepted (운영 baseline 2026-10-04 완료, 후속 migration 2026-10-17까지 적용 기록)
 - 날짜: 2026-08-21
 
-## Context
+## 현재 적용 상태 — 2026-11-08 문서 대조
+
+- 10월 4일 승인된 운영 baseline 등록·후속 16개 migration 적용은 아래 실행 기록에 보존돼 있다. 10월 17일 설명·RateLimitBucket까지 총 19개 적용과 데이터 보존·구조 비교를 확인한 [후속 운영 기록](../../evidence/bilingual-production-release/2026-10-17.md)이 있다.
+- 이미 이력이 있는 기존 운영 DB에 baseline을 다시 등록하거나 baseline SQL을 실행하지 않는다. 아래 최초 baseline 절차는 이력이 없는 대상에만 적용하며 향후 변경은 최신 대상·backup/restore·history/drift와 별도 승인을 다시 확인한다.
+- [11월 8일 인계](../work-plans/handoff-2026-11-08.md)의 11월 3일 상품 정리 후 운영 수치는 9상품/40옵션이다. 아래 11상품/59옵션은 과거 적용 당시 수치다. 이번에는 운영 상태를 다시 조회하지 않았다.
+- 이번 새 로컬 DB의 19개 migration 적용은 [로컬 검증](../../evidence/local-setup-2026-11-08/verification.md)에 있으며 운영 복구·외부 연동 검증을 대신하지 않는다. 아래 날짜별 미실행·대기 표현은 당시 기록으로 읽는다.
+
+## Context (결정 당시)
 
 Potata는 기능별 schema 변경을 개발 DB와 CI의 `prisma db push`로 반영해 왔다. 현재 `schema.prisma`에는 운영 데이터를 가진 DB가 존재할 수 있지만 migration 이력이 없다. 현재 schema 전체를 기존 DB에 initial migration으로 실행하면 이미 존재하는 enum·table·index와 충돌하므로 데이터 안전성을 보장할 수 없다.
 
@@ -17,6 +24,10 @@ Potata는 기능별 schema 변경을 개발 DB와 CI의 `prisma db push`로 반�
 - drift가 없을 때만 별도 사용자 승인 후 baseline을 `migrate resolve --applied`로 기록한다.
 - drift가 있으면 resolve/deploy를 중단하고 차이를 보존하는 migration 또는 backfill을 별도로 설계한다.
 - seed는 migration과 분리하며 운영 DB에 자동 실행하지 않는다.
+
+## Prisma 7 CLI 보완 — 2026-11-29
+
+Prisma 7 전환은 config/adapter 변경이며 모델과 migration SQL을 바꾸지 않는다. prisma.config.ts는 환경변수를 로드하고 명시적 DIRECT_URL을 migration용으로 사용한다. 아래 현재 절차의 diff 명령은 Prisma 7 옵션으로 갱신했다. 날짜별 과거 실행 기록의 옛 CLI 표기는 당시 증거로 보존한다. [전환 검증](../../evidence/prisma7-upgrade-2026-11-29/verification.md)에서 기존 개발 DB parity와 새 빈 검증 DB의 19개 migration을 확인했으며 운영 작업은 하지 않았다.
 
 ## Existing database approval procedure
 
@@ -46,7 +57,7 @@ Potata는 기능별 schema 변경을 개발 DB와 CI의 `prisma db push`로 반�
 5. **읽기 전용 schema 비교**:
 
    ```bash
-   npx prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+   npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
    ```
 
    exit `0`과 empty diff만 통과다. exit `2`, 명령 오류, 또는 SQL 차이가 있으면

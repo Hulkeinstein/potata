@@ -2,11 +2,15 @@
 
 > 상태: 완료(2026-10-14) · 승인(기본값 memory) · 작성 2026-10-14 · 브랜치 `feat/shared-rate-limit` · 로드맵 "품질·보안 기준선 — production 공개 전 shared rate limit 적용(release gate)"
 
+## 현재 상태 — 2026-11-08 문서 대조
+
+공유 DB 저장소 구현은 완료됐고 10월 17일 운영 RateLimitBucket migration·RLS·구조 검증도 완료된 [기록](../../evidence/bilingual-production-release/2026-10-17.md)이 있다. 당시 RATE_LIMIT_STORE env 전환은 하지 않았다. 현재 운영 값은 이번에 조회하지 않았으므로 공개 전 실제 설정·공유 한도 smoke가 남아 있다. migration을 재생성하거나 baseline을 재등록하지 않는다. 아래 Evidence·운영 적용 순서는 10월 14일 계획 당시 상황이며, 현재는 운영 이력 확인 후 필요한 env 전환·배포·검증을 별도 승인 범위로 정한다.
+
 ## Objective
 
 가입·인증 메일 재발송·로그인·상품 조회수·AI 착용의 요청 제한이 서버 인스턴스 수와 상관없이 하나의 한도로 동작하게 한다.
 
-## Evidence
+## Evidence (2026-10-14 착수 당시)
 
 - `lib/rate-limit.ts` 는 프로세스 메모리 `Map` 기반이다(파일 NOTE: "인스턴스가 여러 개면 인스턴스당 한도"). Vercel 서버리스는 인스턴스가 여러 개라 실제 한도가 배수로 늘어난다.
 - 호출 5곳: `app/api/auth/signup`(email·IP) · `app/api/auth/resend`(email·IP) · `lib/auth-providers.ts` 로그인(email) · `app/api/products/[id]/view`(상품·IP) · `app/api/try-on`(user).

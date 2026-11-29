@@ -1,0 +1,12 @@
+{
+  "counts": {
+    "products": 9,
+    "variants": 0,
+    "migrations": 19
+  },
+  "migrationDeploy": "PASS",
+  "migrationStatus": "PASS",
+  "schemaDiff": "empty",
+  "seed": "PASS",
+  "fixtureCleaned": true
+}

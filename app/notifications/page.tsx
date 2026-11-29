@@ -58,6 +58,8 @@ export default function NotificationsPage() {
     }
   }, [markAllRead]);
 
+  // Synchronize the list with the remote API when this view mounts.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   return (

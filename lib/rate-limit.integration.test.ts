@@ -7,11 +7,15 @@ import { createDbRateLimitStore, rateLimitStorageKey } from "./rate-limit";
 const runIntegration = process.env.RUN_INTEGRATION === "1";
 const prefix = `it-rate-limit:${crypto.randomUUID()}:`;
 const usedKeys: string[] = [];
+const expiredPrefixes: string[] = [];
 
 afterEach(async () => {
-  if (!runIntegration || usedKeys.length === 0) return;
+  if (!runIntegration) return;
   const stored = await Promise.all(usedKeys.splice(0).map((key) => rateLimitStorageKey(key)));
   await prisma.rateLimitBucket.deleteMany({ where: { key: { in: stored } } });
+  for (const tag of expiredPrefixes.splice(0)) {
+    await prisma.rateLimitBucket.deleteMany({ where: { key: { startsWith: tag } } });
+  }
 });
 
 describe.skipIf(!runIntegration)("RateLimitBucket 공유 카운터", () => {
@@ -36,6 +40,7 @@ describe.skipIf(!runIntegration)("RateLimitBucket 공유 카운터", () => {
 
   it("만료 행 정리는 1000행씩 지우고, 꽉 차면 다음 호출에서 나머지를 지운다", async () => {
     const tag = `${prefix}expired`;
+    expiredPrefixes.push(tag);
     await prisma.$executeRaw`
       INSERT INTO "RateLimitBucket" ("key", "windowStart", "count", "expiresAt")
       SELECT ${tag} || g::text, now() - interval '2 hours', 1, now() - interval '1 hour' FROM generate_series(1, 1500) g`;

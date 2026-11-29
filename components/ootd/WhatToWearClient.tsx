@@ -50,6 +50,8 @@ export function WhatToWearClient({ products }: { products: Product[] }) {
 
   useEffect(() => {
     // tab 변경 또는 마운트 시 피드 로드.
+    // Loading state belongs to the remote feed synchronization.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadFeed();
   }, [loadFeed]);
 
