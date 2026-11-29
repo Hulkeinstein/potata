@@ -41,3 +41,9 @@
 - [첫 Next 보안 갱신 검증](../../evidence/security-update-2026-11-29/verification.md)
 - [Prisma 전환 계획](prisma7-upgrade-2026-11-29.md)
 - [최신 로드맵](roadmap.md)
+
+## 후속 원격 CI·운영 결과
+
+PR #70은 main `f95c1db`로 병합됐고 원격 CI(Node22/Linux/PostgreSQL16)는 tests 1004 PASS·26 guarded skips 및 build 54페이지 생성으로 통과했다. 위 로컬 검증의 환경·수치와 구분한다.
+
+운영에서 tenant/user not found 오류와 Supabase 복원 중 오프라인 상태를 확인했다. 코드·환경변수 변경 없이 복원 후 DB 연결이 회복됐다. 사용자 인증 후 최신 main을 Production에 재배포했고 새 배포 `dpl_A6ZHigva3dvc5ncyTtryL8RXGE3K`의 Ready / Current 및 운영 도메인 할당을 확인했다. 21:25 Asia/Dubai 배포 후 smoke 7/7·DB health 200이다. [복구·재배포 증빙](../../evidence/production-smoke-2026-11-29/recovery.md)을 따른다. 실로그인·주문·외부 연동 전체 QA는 미실행이다.

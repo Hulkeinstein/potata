@@ -52,11 +52,11 @@ npm run build
 
 ## Deployment readiness
 
-> 공개 출시 전 단계입니다. 기존 운영에는 10월 4일 baseline과 후속 migration, 10월 17일 설명·공유 rate-limit migration까지 19개가 적용됐고, 10월 20일 고객 상품 갱신 배포 기록이 있습니다. 11월 8일 인계에는 11월 3일 운영 상품 정리·Vercel Ready 확인이 추가돼 있습니다. 이는 과거 확인 기록이며 현재 운영을 다시 조회한 결과는 아닙니다. 최근 관리자 개선은 현재 코드에 포함돼 있지만 개별 운영 배포 SHA는 이번에 검증하지 않았습니다. 공개 가입·판매 승인은 별도이며 [Master roadmap](docs/work-plans/roadmap.md)과 [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 따릅니다.
+> 공개 출시 전 단계입니다. 2026-11-29 최신 main `f95c1db`의 Vercel Production 재배포와 운영 도메인 반영을 확인했습니다. Supabase 복원 후 DB health 200, 배포 후 읽기 전용 smoke 7/7이 통과했습니다. 실제 로그인·주문·외부 연동 QA와 공개 가입·판매 승인은 별도입니다. [운영 복구·재배포 증빙](evidence/production-smoke-2026-11-29/recovery.md), [Master roadmap](docs/work-plans/roadmap.md), [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 참고합니다.
 
 ### Latest security update — 2026-11-29
 
-Next.js·eslint-config-next를 16.4.6으로 갱신하고 기존 범위 내 보안 수정을 적용했습니다. 전체 998 tests·로컬 DB 통합 21 tests·타입 검사·lint(오류 0/기존 경고 3)·production build 63/63·로컬 production smoke 7/7을 확인했습니다. 첫 감사는 critical 포함 21건에서 Prisma 경로 high 4건으로 줄었습니다. 이후 승인된 Prisma 7 전환으로 전체·production 감사 모두 0건을 확인했습니다. 운영 배포는 별도 작업입니다. Node 26 테스트 storage setup과 좁은 lint 예외를 포함한 변경·제한은 [보안 검증 기록](evidence/security-update-2026-11-29/verification.md)을 참고합니다.
+Next.js·eslint-config-next를 16.4.6으로 갱신하고 기존 범위 내 보안 수정을 적용했습니다. 전체 998 tests·로컬 DB 통합 21 tests·타입 검사·lint(오류 0/기존 경고 3)·production build 63/63·로컬 production smoke 7/7을 확인했습니다. 첫 감사는 critical 포함 21건에서 Prisma 경로 high 4건으로 줄었습니다. 이후 승인된 Prisma 7 전환으로 전체·production 감사 모두 0건을 확인했습니다. 운영 재배포 결과는 위 최신 운영 증빙을 참고합니다. Node 26 테스트 storage setup과 좁은 lint 예외를 포함한 변경·제한은 [보안 검증 기록](evidence/security-update-2026-11-29/verification.md)을 참고합니다.
 
 ### Prisma 7 verification — 2026-11-29
 

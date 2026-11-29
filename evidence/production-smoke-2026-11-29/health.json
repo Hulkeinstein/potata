@@ -1,0 +1,9 @@
+{
+  "checkedAt": "2026-11-29T16:22:37.011Z",
+  "url": "https://potata.vercel.app/api/health",
+  "status": 503,
+  "body": {
+    "ok": false,
+    "db": "error"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "source": "Vercel deployment dashboard observed after user verification",
+  "deploymentId": "dpl_A6ZHigva3dvc5ncyTtryL8RXGE3K",
+  "url": "https://vercel.com/jangkamwoo-5912s-projects/potata/A6ZHigva3dvc5ncyTtryL8RXGE3K",
+  "sha": "f95c1dbf4682f7bc9385774c7d0e52fd3df99994",
+  "branch": "main",
+  "environment": "Production",
+  "status": "Ready",
+  "current": true,
+  "domains": [
+    "potata.vercel.app",
+    "potata-git-main-jangkamwoo-5912s-projects.vercel.app"
+  ],
+  "deploymentUrl": "https://potata-9jm8vkoyp-jangkamwoo-5912s-projects.vercel.app",
+  "completedAt": "2026-11-29T21:23:18+04:00",
+  "durationSeconds": 73
+}

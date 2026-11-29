@@ -1,0 +1,9 @@
+{
+  "checkedAt": "2026-11-29T17:25:15.779Z",
+  "deploymentId": "dpl_A6ZHigva3dvc5ncyTtryL8RXGE3K",
+  "status": 200,
+  "body": {
+    "ok": true,
+    "db": "ok"
+  }
+}
