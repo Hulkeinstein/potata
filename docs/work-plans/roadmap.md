@@ -1,13 +1,20 @@
 # Potata Master Roadmap
 
 > 마지막 업데이트: 2026-11-29
-> 기준: main `f95c1db`(PR #70), 원격 CI 및 11월 29일 운영 DB 복구·재배포 후 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+> 기준: main `0117ed8`(PR #72), 원격 CI 및 11월 29일 구매 흐름 운영 배포·도메인 직접 대조. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+
+## 11월 29일 구매 흐름 운영 반영·도메인 최종 확인
+
+- PR #72의 CI 전체와 Vercel 검사가 통과했고 main `0117ed8`로 squash 병합했다.
+- Production 배포 `dpl_EHXhNwsSAdVDdzqwkGwDrCmMfjEz`의 소스 SHA와 Ready / Latest / Production / Current를 Vercel 상세에서 직접 대조했다. 같은 Domains 목록에서 `potata.vercel.app`과 main 도메인 할당을 확인했다.
+- 배포 후 운영 smoke **7/7 PASS**, 22:04:16 Asia/Dubai no-cache DB health **200 / ok**. 화면 지연으로 남았던 도메인 직접 확인도 완료됐다.
+- [최종 릴리스 증빙](../../evidence/catalog-qa-release-2026-11-29/verification.md). 운영 로그인·주문 쓰기/실결제 검증은 별도이며 아래 실제 주문 QA는 로컬 결과다.
 
 ## 11월 29일 상품 콘텐츠·구매 QA
 
 - 로컬 9상품 모두 한/영 설명·실측 누락. 대표 이미지 9개 HTTP 200, legacy fallback 정상. 실제 문안·실측·이미지 권한·판매 재고 원본 확보 후 입력한다.
 - 반복 담기/장바구니 재고 상한과 로그인 후 checkout 복귀 유실을 수정했다. 전체 1007 tests·관리자 DB 통합 11 tests·타입/lint·build 63/63·local smoke 7/7 통과. 로컬 실제 로그인·주문 생성·재고 차감·관리자 누락 조회를 확인하고 QA 데이터를 정리했다.
-- 비회원 cart 로그인 이관 정책, 배송비 AED 3,000 정책 확정은 후속 작업이다. [QA 증빙](../../evidence/catalog-qa-2026-11-29/verification.md). 운영 반영은 아직 하지 않았다.
+- 비회원 cart 로그인 이관 정책, 배송비 AED 3,000 정책 확정은 후속 작업이다. [QA 증빙](../../evidence/catalog-qa-2026-11-29/verification.md). PR #72로 main `0117ed8`에 병합하고 운영 배포를 완료했다.
 
 ## 11월 29일 운영 DB 복구·재배포 완료
 

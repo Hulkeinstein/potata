@@ -1,0 +1,22 @@
+{
+  "sha": "0117ed80b35c3b0d2434abfed724764918853138",
+  "pr": 72,
+  "ciRun": 46292601306,
+  "ci": "success",
+  "githubDeployment": 8149120006,
+  "deploymentId": "dpl_EHXhNwsSAdVDdzqwkGwDrCmMfjEz",
+  "environment": "Production",
+  "state": "success",
+  "completedAt": "2026-11-29T18:02:31Z",
+  "deploymentUrl": "https://potata-jypc3bova-jangkamwoo-5912s-projects.vercel.app",
+  "dashboardUrl": "https://vercel.com/jangkamwoo-5912s-projects/potata/EHXhNwsSAdVDdzqwkGwDrCmMfjEz",
+  "uiDirectComparison": true,
+  "uiStatus": "Ready",
+  "latest": true,
+  "current": true,
+  "domains": [
+    "potata.vercel.app",
+    "potata-git-main-jangkamwoo-5912s-projects.vercel.app",
+    "potata-jypc3bova-jangkamwoo-5912s-projects.vercel.app"
+  ]
+}

@@ -54,6 +54,10 @@ npm run build
 
 > 공개 출시 전 단계입니다. 2026-11-29 최신 main `f95c1db`의 Vercel Production 재배포와 운영 도메인 반영을 확인했습니다. Supabase 복원 후 DB health 200, 배포 후 읽기 전용 smoke 7/7이 통과했습니다. 실제 로그인·주문·외부 연동 QA와 공개 가입·판매 승인은 별도입니다. [운영 복구·재배포 증빙](evidence/production-smoke-2026-11-29/recovery.md), [Master roadmap](docs/work-plans/roadmap.md), [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 참고합니다.
 
+### Purchase flow production release — 2026-11-29
+
+PR #72 main `0117ed8`의 구매 수량 재고 제한과 로그인 후 checkout 복귀 수정을 운영에 반영했습니다. Vercel 상세에서 소스 SHA, Ready / Latest / Production / Current와 `potata.vercel.app` 할당을 직접 대조했습니다. 배포 후 smoke 7/7·DB health 200을 확인했습니다. [최종 릴리스 증빙](evidence/catalog-qa-release-2026-11-29/verification.md)을 참고합니다. 실제 로그인·주문 QA는 로컬에서 수행했으며 운영 실결제·외부 연동 검증과 구분합니다.
+
 ### Latest security update — 2026-11-29
 
 Next.js·eslint-config-next를 16.4.6으로 갱신하고 기존 범위 내 보안 수정을 적용했습니다. 전체 998 tests·로컬 DB 통합 21 tests·타입 검사·lint(오류 0/기존 경고 3)·production build 63/63·로컬 production smoke 7/7을 확인했습니다. 첫 감사는 critical 포함 21건에서 Prisma 경로 high 4건으로 줄었습니다. 이후 승인된 Prisma 7 전환으로 전체·production 감사 모두 0건을 확인했습니다. 운영 재배포 결과는 위 최신 운영 증빙을 참고합니다. Node 26 테스트 storage setup과 좁은 lint 예외를 포함한 변경·제한은 [보안 검증 기록](evidence/security-update-2026-11-29/verification.md)을 참고합니다.
