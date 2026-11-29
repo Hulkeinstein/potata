@@ -52,7 +52,7 @@ npm run build
 
 ## Deployment readiness
 
-> 공개 출시 전 단계입니다. 2026-11-29 최신 main `f95c1db`의 Vercel Production 재배포와 운영 도메인 반영을 확인했습니다. Supabase 복원 후 DB health 200, 배포 후 읽기 전용 smoke 7/7이 통과했습니다. 실제 로그인·주문·외부 연동 QA와 공개 가입·판매 승인은 별도입니다. [운영 복구·재배포 증빙](evidence/production-smoke-2026-11-29/recovery.md), [Master roadmap](docs/work-plans/roadmap.md), [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 참고합니다.
+> 공개 출시 전 단계입니다. 2026-11-29 main `cf84aa6`(PR #71)의 Vercel Ready / Latest / Production / Current와 운영 도메인 `potata.vercel.app` 할당을 직접 대조했습니다. Supabase 복원 후 DB health 200, 배포 후 읽기 전용 smoke 7/7이 통과했습니다. 실제 로그인·주문·외부 연동 QA와 공개 가입·판매 승인은 별도입니다. [최종 배포·도메인 증빙](evidence/production-main-cf84aa6-2026-11-29/verification.md), [운영 복구 이력](evidence/production-smoke-2026-11-29/recovery.md), [Master roadmap](docs/work-plans/roadmap.md), [ADR-009](docs/adr/adr-009-prisma-migration-baseline.md)를 참고합니다.
 
 ### Latest security update — 2026-11-29
 

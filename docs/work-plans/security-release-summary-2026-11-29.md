@@ -47,3 +47,5 @@
 PR #70은 main `f95c1db`로 병합됐고 원격 CI(Node22/Linux/PostgreSQL16)는 tests 1004 PASS·26 guarded skips 및 build 54페이지 생성으로 통과했다. 위 로컬 검증의 환경·수치와 구분한다.
 
 운영에서 tenant/user not found 오류와 Supabase 복원 중 오프라인 상태를 확인했다. 코드·환경변수 변경 없이 복원 후 DB 연결이 회복됐다. 사용자 인증 후 최신 main을 Production에 재배포했고 새 배포 `dpl_A6ZHigva3dvc5ncyTtryL8RXGE3K`의 Ready / Current 및 운영 도메인 할당을 확인했다. 21:25 Asia/Dubai 배포 후 smoke 7/7·DB health 200이다. [복구·재배포 증빙](../../evidence/production-smoke-2026-11-29/recovery.md)을 따른다. 실로그인·주문·외부 연동 전체 QA는 미실행이다.
+
+후속 PR #71 main `cf84aa6`의 운영 배포도 완료됐다. Vercel 상세에서 Ready / Latest / Production / Current와 `potata.vercel.app` 도메인 할당을 직접 대조했고 운영 smoke 7/7·DB health 200을 재확인했다. [최종 배포·도메인 증빙](../../evidence/production-main-cf84aa6-2026-11-29/verification.md)을 따른다.

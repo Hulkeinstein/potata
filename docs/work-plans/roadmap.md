@@ -1,7 +1,13 @@
 # Potata Master Roadmap
 
 > 마지막 업데이트: 2026-11-29
-> 기준: main `f95c1db`(PR #70), 원격 CI 및 11월 29일 운영 DB 복구·재배포 후 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+> 기준: main `cf84aa6`(PR #71), 원격 CI 및 11월 29일 최종 운영 배포·도메인 직접 대조. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+
+## 11월 29일 최종 운영 도메인 대조 완료
+
+- PR #71 main `cf84aa6`의 Production 배포 `dpl_GYW8fGhUchS3k6PZBuvy2PfBArfT`를 직접 확인했다. Ready / Latest / Production / Current이며 Domains에 `potata.vercel.app`과 main 도메인이 할당돼 있다.
+- 배포 완료 후 운영 smoke **7/7 PASS**, 21:40:59 Asia/Dubai no-cache DB health **200 / ok**. 앞선 화면 로딩 지연으로 남았던 도메인 확인은 해소됐다.
+- [최종 배포·도메인 검증 증빙](../../evidence/production-main-cf84aa6-2026-11-29/verification.md). 아래 f95c1db 복구 기록은 이전 배포 이력으로 보존한다. 실제 로그인·주문·외부 연동 전체 QA와 공개 출시 조건은 계속 별도다.
 
 ## 11월 29일 운영 DB 복구·재배포 완료
 
