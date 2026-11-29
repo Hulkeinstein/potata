@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CartItem, CartState } from '@/types';
 
-interface CartStore extends CartState {
+export interface CartStore extends CartState {
+    ownerId: string | null; // null is an anonymous cart, never an account cache
+    transfer: "none" | "merge" | "replace";
+    setOwnership: (ownerId: string | null, items: CartItem[], transfer?: "none" | "merge" | "replace") => void;
     isOpen: boolean;
     hasHydrated: boolean;
     toggleCart: () => void;
@@ -14,13 +17,16 @@ interface CartStore extends CartState {
 
 const isSameCartItem = (left: CartItem, right: CartItem) =>
     left.product.id === right.product.id &&
-    left.size === right.size &&
-    left.color === right.color;
+    (left.size ?? "") === (right.size ?? "") &&
+    (left.color ?? "") === (right.color ?? "");
 
 export const useCartStore = create<CartStore>()(
     persist(
         (set, get) => ({
             items: [],
+            ownerId: null,
+            transfer: "none",
+            setOwnership: (ownerId, items, transfer = "none") => set({ ownerId, items, transfer }),
             isOpen: false,
             hasHydrated: false,
             setHasHydrated: (v) => set({ hasHydrated: v }),
@@ -61,6 +67,10 @@ export const useCartStore = create<CartStore>()(
         }),
         {
             name: 'cart-storage',
+            version: 1,
+            // Old caches have no owner; they may contain a previous account's cart.
+            migrate: (): Pick<CartStore, "items" | "ownerId" | "transfer"> => ({ items: [], ownerId: null, transfer: 'none' }),
+            partialize: ({ items, ownerId, transfer }) => ({ items, ownerId, transfer }),
             skipHydration: true, // Handle hydration manually if needed, or default behavior
             onRehydrateStorage: () => (state) => {
                 state?.setHasHydrated(true);

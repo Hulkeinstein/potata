@@ -26,10 +26,12 @@ export async function GET() {
     const items: CartItem[] = [];
     for (const row of rows) {
       const product = await getProductById(row.productId); // 서버 재조회값만 신뢰
-      if (!product || (product.variants !== undefined && !findPurchasableVariant(product.variants, row))) continue;
+      if (!product) continue;
+      const variant = product.variants === undefined ? undefined : findPurchasableVariant(product.variants, { ...row, quantity: 1 });
+      if (product.variants !== undefined && !variant) continue;
       items.push({
         product,
-        quantity: row.quantity,
+        quantity: variant ? Math.min(row.quantity, variant.stock) : row.quantity,
         size: row.size || undefined, // "" → undefined (앱 CartItem 타입 정합)
         color: row.color || undefined,
       });
@@ -81,7 +83,7 @@ export async function PUT(req: NextRequest) {
           { status: 400 }
         );
       }
-      const key = `${productId}|${size}|${color}`;
+      const key = JSON.stringify([productId, size, color]);
       const prev = merged.get(key);
       merged.set(key, { productId, size, color, quantity: (prev?.quantity ?? 0) + quantity });
     }
@@ -96,9 +98,12 @@ export async function PUT(req: NextRequest) {
         include: { variants: true },
       });
       const products = new Map(existing.map((product) => [product.id, product]));
-      lines = lines.filter((line) => {
+      lines = lines.flatMap((line) => {
         const product = products.get(line.productId);
-        return product ? (product.variants === undefined || Boolean(findPurchasableVariant(product.variants, line))) : false;
+        if (!product) return [];
+        if (product.variants === undefined) return [line];
+        const variant = findPurchasableVariant(product.variants, { ...line, quantity: 1 });
+        return variant ? [{ ...line, quantity: Math.min(line.quantity, variant.stock) }] : [];
       });
     }
 
