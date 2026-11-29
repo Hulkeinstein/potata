@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPurchaseActions } from "./ProductPurchaseActions";
 
 const addItem = vi.fn();
+const cartState = vi.hoisted(() => ({ items: [] as { product: { id: string }; quantity: number; size: string; color: string }[] }));
 const sessionState = vi.hoisted(() => ({ status: "authenticated" }));
 const language = vi.hoisted(() => ({ locale: "en" as "en" | "ko" }));
 vi.mock("@/components/providers/LanguageProvider", () => ({ useLanguage: () => language }));
-vi.mock("@/store/cart-store", () => ({ useCartStore: () => ({ addItem }) }));
+vi.mock("@/store/cart-store", () => ({ useCartStore: () => ({ addItem, items: cartState.items }) }));
 vi.mock("@/components/common/HeartButton", () => ({ HeartButton: () => <button aria-label="Like">Like</button> }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ status: sessionState.status }) }));
 
@@ -26,6 +27,7 @@ describe("ProductPurchaseActions", () => {
     language.locale = "en";
     sessionState.status = "authenticated";
     addItem.mockReset();
+    cartState.items = [];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ success: true, data: { preferredSize: null, aiCoordinatorEnabled: true } }),
@@ -44,6 +46,23 @@ describe("ProductPurchaseActions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Increase quantity" }));
     fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
     expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ quantity: 2, size: "M", color: "Black" }));
+  });
+
+  it("이미 담긴 동일 옵션 수량을 합산해 재고 초과 추가를 차단한다", () => {
+    cartState.items = [{ product: { id: "p1" }, quantity: 2, size: "S", color: "Black" }];
+    render(<ProductPurchaseActions product={{ ...product, variants: [{ id: "v1", size: "S", color: "Black", stock: 2, isManuallySoldOut: false }] } as never} imageUrl="/jacket.jpg" />);
+    fireEvent.click(screen.getByRole("button", { name: "S" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
+    expect(addItem).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("Current stock: 2.");
+  });
+
+  it("다른 옵션의 담긴 수량은 현재 옵션 재고에서 빼지 않는다", () => {
+    cartState.items = [{ product: { id: "p1" }, quantity: 2, size: "M", color: "Black" }];
+    render(<ProductPurchaseActions product={{ ...product, variants: [{ id: "v1", size: "S", color: "Black", stock: 2, isManuallySoldOut: false }] } as never} imageUrl="/jacket.jpg" />);
+    fireEvent.click(screen.getByRole("button", { name: "S" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
+    expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ quantity: 1, size: "S" }));
   });
 
   it("수동 품절 옵션은 재고가 남아도 장바구니에 담지 않는다", () => {

@@ -3,6 +3,12 @@
 > 마지막 업데이트: 2026-11-29
 > 기준: main `f95c1db`(PR #70), 원격 CI 및 11월 29일 운영 DB 복구·재배포 후 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
 
+## 11월 29일 상품 콘텐츠·구매 QA
+
+- 로컬 9상품 모두 한/영 설명·실측 누락. 대표 이미지 9개 HTTP 200, legacy fallback 정상. 실제 문안·실측·이미지 권한·판매 재고 원본 확보 후 입력한다.
+- 반복 담기/장바구니 재고 상한과 로그인 후 checkout 복귀 유실을 수정했다. 전체 1007 tests·관리자 DB 통합 11 tests·타입/lint·build 63/63·local smoke 7/7 통과. 로컬 실제 로그인·주문 생성·재고 차감·관리자 누락 조회를 확인하고 QA 데이터를 정리했다.
+- 비회원 cart 로그인 이관 정책, 배송비 AED 3,000 정책 확정은 후속 작업이다. [QA 증빙](../../evidence/catalog-qa-2026-11-29/verification.md). 운영 반영은 아직 하지 않았다.
+
 ## 11월 29일 운영 DB 복구·재배포 완료
 
 - PR #70 main `f95c1db`의 원격 CI가 통과했다. Node22/Linux/PostgreSQL16에서 tests 1004 PASS·26 guarded skips와 build 54페이지 생성을 확인했다. 로컬 998 tests·별도 DB 32 tests·build 63페이지와 환경별 수치를 구분한다.

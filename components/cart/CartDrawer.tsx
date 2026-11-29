@@ -8,8 +8,16 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Minus, Plus, ShoppingBag, ArrowRight } from "lucide-react";
 import { useCartStore } from "@/store/cart-store";
 import { formatPrice } from "@/lib/utils";
+import { getInventoryStatus } from "@/lib/inventory";
+import type { CartItem } from "@/types";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { getCommerceMessages, removeCartLabel } from "@/lib/i18n/commerce-messages";
+
+function canIncreaseQuantity(item: CartItem) {
+    if (item.product.variants === undefined) return true;
+    const variant = item.product.variants.find((value) => value.size === item.size && value.color === item.color);
+    return Boolean(variant && getInventoryStatus(variant) === "ON_SALE" && item.quantity < variant.stock);
+}
 
 export function CartDrawer() {
     const { locale } = useLanguage();
@@ -137,6 +145,7 @@ export function CartDrawer() {
                                                     <span className="text-xs font-medium w-4 text-center text-white">{item.quantity}</span>
                                                     <button
                                                         onClick={() => updateQuantity(item, 1)}
+                                                        disabled={!canIncreaseQuantity(item)}
                                                         aria-label={text.increase}
                                                         className="p-1 hover:text-white text-zinc-400 transition-colors"
                                                     >

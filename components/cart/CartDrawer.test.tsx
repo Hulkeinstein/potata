@@ -1,13 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CartDrawer } from "./CartDrawer";
 import { LanguageProvider } from "@/components/providers/LanguageProvider";
 
 const closeCart = vi.hoisted(() => vi.fn());
+const cartItems = vi.hoisted(() => ({ items: [] as import("@/types").CartItem[] }));
 
 vi.mock("@/store/cart-store", () => ({
   useCartStore: () => ({
-    items: [],
+    items: cartItems.items,
     isOpen: true,
     closeCart,
     updateQuantity: vi.fn(),
@@ -27,6 +28,14 @@ vi.mock("framer-motion", () => ({
 }));
 
 describe("CartDrawer empty state", () => {
+  beforeEach(() => { cartItems.items = []; closeCart.mockClear(); });
+
+  it("이미 재고 수량만큼 담긴 옵션은 drawer에서 더 늘릴 수 없다", () => {
+    cartItems.items = [{ product: { id: "p1", name: "Jacket", brand: "Potata", price: 120, imageUrl: "/jacket.jpg", category: "Outer", variants: [{ id: "v1", size: "S", color: "Black", stock: 2, isManuallySoldOut: false }] }, quantity: 2, size: "S", color: "Black" } as import("@/types").CartItem];
+    render(<CartDrawer />);
+    expect(screen.getByRole("button", { name: "Increase quantity" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Decrease quantity" }).hasAttribute("disabled")).toBe(false);
+  });
   it("shows Korean cart actions when Korean is selected", () => {
     render(<LanguageProvider initialLocale="ko"><CartDrawer /></LanguageProvider>);
     expect(screen.getByRole("heading", { name: "장바구니" })).toBeTruthy();

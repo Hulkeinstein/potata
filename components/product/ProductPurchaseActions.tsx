@@ -32,7 +32,7 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
   const [edited, setEdited] = useState(false);
   const userChoice = useRef(false);
   const sizeGuideTriggerRef = useRef<HTMLButtonElement>(null);
-  const { addItem } = useCartStore();
+  const { addItem, items = [] } = useCartStore();
   const { status: sessionStatus, data: session } = useSession();
   const selectedVariant = product.variants?.find((variant) => variant.size === (selectedSize ?? sizes[0]) && variant.color === selectedColor);
   const hasInventory = product.variants !== undefined;
@@ -51,7 +51,8 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
       setCopyStatus({ key: selectedStatus === "MANUAL_SOLD_OUT" ? "manualUnavailable" : "unavailable" });
       return;
     }
-    if (selectedVariant && quantity > selectedVariant.stock) {
+    const alreadyInCart = items.filter((item) => item.product.id === product.id && item.size === size && item.color === selectedColor).reduce((count, item) => count + item.quantity, 0);
+    if (selectedVariant && quantity + alreadyInCart > selectedVariant.stock) {
       setCopyStatus({ key: "stockRemaining", count: selectedVariant.stock });
       return;
     }

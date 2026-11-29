@@ -2,16 +2,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 
-const { signInMock } = vi.hoisted(() => ({ signInMock: vi.fn() }));
+const { signInMock, pushMock, replaceMock, navigation } = vi.hoisted(() => ({ signInMock: vi.fn(), pushMock: vi.fn(), replaceMock: vi.fn(), navigation: { query: "", status: "unauthenticated" } }));
 const language = vi.hoisted(() => ({ locale: "ko" }));
 vi.mock("@/components/providers/LanguageProvider", () => ({ useLanguage: () => language }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: replaceMock, push: pushMock, refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(navigation.query),
 }));
 vi.mock("next-auth/react", () => ({
   signIn: signInMock,
-  useSession: () => ({ status: "unauthenticated" }),
+  useSession: () => ({ status: navigation.status }),
 }));
 vi.mock("next/image", () => ({
   default: ({ alt }: { readonly alt: string }) => <span role="img" aria-label={alt} />,
@@ -29,7 +30,7 @@ vi.mock("framer-motion", () => ({
 }));
 
 describe("LoginPage", () => {
-  beforeEach(() => { signInMock.mockReset(); language.locale = "ko"; });
+  beforeEach(() => { signInMock.mockReset(); pushMock.mockClear(); replaceMock.mockClear(); navigation.query = ""; navigation.status = "unauthenticated"; language.locale = "ko"; });
 
   it("translates the login screen when English is selected", () => {
     // Given
@@ -66,6 +67,29 @@ describe("LoginPage", () => {
     render(<LoginPage />);
 
     expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href")).toBe("/signup");
+  });
+
+  it("credentials 로그인 성공 후 checkout 복귀 경로를 온보딩에 전달한다", async () => {
+    navigation.query = "callbackUrl=%2Fcheckout";
+    signInMock.mockResolvedValue({ ok: true, error: null });
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: "이메일로 로그인" }));
+    fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout"));
+  });
+
+  it("이미 로그인된 사용자도 안전한 구매 복귀 경로를 유지한다", () => {
+    navigation.query = "callbackUrl=%2Fcheckout";
+    navigation.status = "authenticated";
+    render(<LoginPage />);
+    expect(replaceMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout");
+  });
+
+  it.each(["https://evil.example", "//evil.example", "/\\evil.example", "/login"])('외부 또는 로그인 순환 callbackUrl %s는 홈으로 제한한다', (callbackUrl) => {
+    navigation.query = new URLSearchParams({ callbackUrl }).toString();
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Google로 계속하기/ }));
+    expect(signInMock).toHaveBeenCalledWith("google", { callbackUrl: "/onboarding/profile?returnTo=%2F" }, { prompt: "select_account" });
   });
 
   it("Google 로그인 시 계정 선택 화면을 요청한다", () => {
