@@ -1,19 +1,20 @@
 # Potata Master Roadmap
 
 > 마지막 업데이트: 2026-11-30
-> 기준: main `f95c1db`(PR #70), 원격 CI 및 11월 29일 운영 DB 복구·재배포 후 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
+> 기준: main `767b0d8`(PR #74), 배송비 정책 CI·운영 배포·도메인 직접 대조와 배포 후 HTTP 검증. 아래 과거 기록은 당시 범위이며 현재 결과는 최신 섹션을 따른다.
 
-## 11월 30일 배송비 정책 — 로컬 수정 완료
+## 11월 30일 배송비 정책 — 운영 반영 완료
 
 - 사용자 확정으로 **배송비 AED 30 / 상품 합계 AED 500 이상 무료**를 적용했다. 장바구니·checkout·주문 서버 계산과 한·영 안내를 공통 정책으로 통합했다. 과거 AED 3,000/50,000 정책 대기는 해소됐다.
-- 499/500/501 경계·서버 가격 재계산과 실제 DB 저장 검증 포함 전체 1036 tests, 별도 DB 통합6개·타입/lint·build63/63 통과. [증빙](../../evidence/shipping-policy-2026-11-30/verification.md). 운영 반영은 아직 하지 않았다.
-- 다음은 실제 상품 콘텐츠 원본 확보와 외부 연동·실기기 QA다. 아래 이전 정책 값은 당시 이력이다.
+- 499/500/501 경계·서버 가격 재계산과 실제 DB 저장 검증 포함 전체 1036 tests, 별도 DB 통합6개·타입/lint·build63/63 통과. [로컬 증빙](../../evidence/shipping-policy-2026-11-30/verification.md). PR #74 CI 통과 후 main `767b0d8`로 병합했다.
+- Vercel 배포 `dpl_Gnn4nhKDSfcFZvSQfmEvGhzEMLGS`의 소스 SHA·Ready / Latest / Production / Current와 `potata.vercel.app` 할당을 직접 확인했다. 운영 smoke **7/7 PASS**, 22:38:12 Asia/Dubai no-cache DB health **200 / ok**. [최종 운영 증빙](../../evidence/shipping-release-2026-11-30/verification.md).
+- 다음은 실제 상품 콘텐츠 원본 확보와 외부 연동·실기기 QA다. 운영 상품9는 품절이라 실제 담기 후 배송비 표시는 미검증이며 계산 경계는 로컬 UI·서버·DB 테스트로 확인했다. 아래 이전 정책 값은 당시 이력이다.
 
-## 11월 29일 비회원 장바구니 이관 — 로컬 구현 완료
+## 11월 29일 비회원 장바구니 이관 — 운영 반영 완료
 
 - 로그인 시 guest 항목을 계정 cart에 한 번 병합하며, 계정 소유권·실패 후 재시도·로그아웃 격리와 서버 재고 제한을 적용했다.
 - 실제 비회원 담기/새로고침/로그인/checkout 유지/로그아웃 격리와 전체 1022 tests·타입/lint·build 63/63·local smoke 7/7 통과. [증빙](../../evidence/guest-cart-transfer-2026-11-29/verification.md).
-- 운영 반영 전이다. 다음 제품 결정은 배송비 정책과 실제 상품 원본 확보이며 외부 연동 QA는 별도다.
+- PR #73 main `a1f0d80` 운영 반영과 도메인 대조·smoke 7/7 완료. [운영 증빙](../../evidence/guest-cart-release-2026-11-29/verification.md). 배송비 결정도 위 11월 30일 작업으로 완료됐고 실제 상품 원본·외부 연동 QA는 남아 있다.
 
 ## 11월 29일 상품 콘텐츠·구매 QA
 
