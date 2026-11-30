@@ -1,5 +1,7 @@
 "use client";
 
+import { calculateOrderTotals } from "@/lib/shipping";
+
 import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -36,8 +38,7 @@ export function CartDrawer() {
     }, [isOpen]);
 
     const subtotal = items.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-    const shipping = subtotal > 50000 ? 0 : 3000;
-    const total = subtotal + shipping;
+    const { shipping, total } = calculateOrderTotals(subtotal);
 
     return (
         <AnimatePresence>
@@ -171,6 +172,7 @@ export function CartDrawer() {
                                         <span>{text.shipping}</span>
                                         <span>{shipping === 0 ? text.free : formatPrice(shipping)}</span>
                                     </div>
+                                    <p className="text-xs text-zinc-400">{text.shippingHint}</p>
                                     <div className="flex justify-between text-base font-bold text-white pt-2 border-t border-white/5">
                                         <span>{text.total}</span>
                                         <span>{formatPrice(total)}</span>

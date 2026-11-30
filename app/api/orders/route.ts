@@ -1,3 +1,4 @@
+import { calculateOrderTotals } from "@/lib/shipping";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -7,9 +8,6 @@ import type { Prisma } from "@prisma/client";
 import { findPurchasableVariant, getVariantLabel } from "@/lib/product-variants";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 
-// 무료 배송 임계값(AED) — 서버 단일 진실 원천, 클라이언트 입력 불신
-const FREE_SHIPPING_THRESHOLD = 50000;
-const SHIPPING_FEE = 3000;
 
 type OrderLine = {
   readonly productId: string;
@@ -105,8 +103,7 @@ export async function POST(req: NextRequest) {
         snapshots.push({ productId: product.id, name: product.name, brand: product.brand, price: product.price, imageUrl: product.imageUrl, size: line.size, color: line.color, quantity: line.quantity });
       }
       const subtotal = snapshots.reduce((sum, snapshot) => sum + snapshot.price * snapshot.quantity, 0);
-      const shipping = subtotal > FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-      const total = subtotal + shipping;
+      const { shipping, total } = calculateOrderTotals(subtotal);
       return tx.order.create({
         data: {
           userId: session.user.id,
