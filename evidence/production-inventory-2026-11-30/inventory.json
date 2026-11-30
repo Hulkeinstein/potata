@@ -1,0 +1,339 @@
+{
+  "observedDate": "2026-11-30",
+  "source": "Authenticated Supabase main PRODUCTION SQL Editor, SELECT in BEGIN READ ONLY / ROLLBACK; manually transcribed result",
+  "summary": {
+    "products": 9,
+    "activeProducts": 9,
+    "variants": 40,
+    "stockTotal": 0,
+    "purchasableOptions": 0,
+    "zeroStockOptions": 40,
+    "manualSoldOutOptions": 0,
+    "negativeStockOptions": 0,
+    "inventoryAdjustments": 0,
+    "variantCreatedAndUpdatedAtUtc": "2026-10-04T14:58:55.837Z"
+  },
+  "products": [
+    {
+      "id": "1",
+      "name": "Kalix T Jacket Black - 26SS",
+      "priceAed": 719,
+      "active": true,
+      "variantCount": 5,
+      "variants": [
+        {
+          "size": "S",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "M",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "L",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XL",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XXL",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "name": "Therma-Fit ADV Lunar Lake Loose Hooded Jacket",
+      "priceAed": 685,
+      "active": true,
+      "variantCount": 10,
+      "variants": [
+        {
+          "size": "90",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "95",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "100",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "105",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "110",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "90",
+          "color": "Summit White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "95",
+          "color": "Summit White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "100",
+          "color": "Summit White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "105",
+          "color": "Summit White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "110",
+          "color": "Summit White",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Fur Hoodie Zip Up Gray",
+      "priceAed": 179,
+      "active": true,
+      "variantCount": 1,
+      "variants": [
+        {
+          "size": "Free",
+          "color": "Gray",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "25 Hoodie Light Gray Navy",
+      "priceAed": 369,
+      "active": true,
+      "variantCount": 4,
+      "variants": [
+        {
+          "size": "S",
+          "color": "Light Gray Navy",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "M",
+          "color": "Light Gray Navy",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "L",
+          "color": "Light Gray Navy",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XL",
+          "color": "Light Gray Navy",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "name": "Molly One Tuck Sweat Pants Gray",
+      "priceAed": 95,
+      "active": true,
+      "variantCount": 1,
+      "variants": [
+        {
+          "size": "Free",
+          "color": "Gray",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "name": "Dri-Fit Challenger Woven Pants Black",
+      "priceAed": 99,
+      "active": true,
+      "variantCount": 4,
+      "variants": [
+        {
+          "size": "S",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "M",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "L",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XL",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "name": "LTP-V007L-7B1",
+      "priceAed": 69,
+      "active": true,
+      "variantCount": 1,
+      "variants": [
+        {
+          "size": "One Size",
+          "color": "Silver",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "name": "Air Force 1 '07 Low White",
+      "priceAed": 279,
+      "active": true,
+      "variantCount": 6,
+      "variants": [
+        {
+          "size": "230",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "240",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "250",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "260",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "270",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "280",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "name": "MOZCLUB Signature Series Overfit T-Shirt",
+      "priceAed": 80,
+      "active": true,
+      "variantCount": 8,
+      "variants": [
+        {
+          "size": "S",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "M",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "L",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XL",
+          "color": "Black",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "S",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "M",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "L",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        },
+        {
+          "size": "XL",
+          "color": "White",
+          "stock": 0,
+          "manualSoldOut": false
+        }
+      ]
+    }
+  ]
+}
