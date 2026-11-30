@@ -36,6 +36,15 @@ describe("CartDrawer empty state", () => {
     expect(screen.getByRole("button", { name: "Increase quantity" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Decrease quantity" }).hasAttribute("disabled")).toBe(false);
   });
+  it.each([[499, "AED 529", "AED 30"], [500, "AED 500", "Free"], [501, "AED 501", "Free"]])(
+    "shows the inclusive shipping boundary for subtotal %s", (price, total, shipping) => {
+      cartItems.items = [{ product: { id: "p1", name: "Jacket", brand: "Potata", price, imageUrl: "/jacket.jpg", category: "Outer" }, quantity: 1 } as import("@/types").CartItem];
+      render(<CartDrawer />);
+      expect(screen.getAllByText(total).length).toBeGreaterThan(0);
+      expect(screen.getByText(shipping)).toBeTruthy();
+      expect(screen.getByText(/Free shipping on orders of AED 500 or more/)).toBeTruthy();
+    },
+  );
   it("shows Korean cart actions when Korean is selected", () => {
     render(<LanguageProvider initialLocale="ko"><CartDrawer /></LanguageProvider>);
     expect(screen.getByRole("heading", { name: "장바구니" })).toBeTruthy();

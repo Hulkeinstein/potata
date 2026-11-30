@@ -1,5 +1,7 @@
 "use client";
 
+import { calculateOrderTotals } from "@/lib/shipping";
+
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -44,8 +46,7 @@ export default function CheckoutPage() {
     }
 
     const subtotal = items.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-    const shipping = subtotal > 50000 ? 0 : 3000;
-    const total = subtotal + shipping;
+    const { shipping, total } = calculateOrderTotals(subtotal);
 
     const handleOrder = async () => {
         if (items.length === 0 || isSubmitting) return;

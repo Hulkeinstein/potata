@@ -2,8 +2,8 @@
  * /api/orders 통합 테스트 — 실 Postgres 사용
  *
  * 전제: DATABASE_URL / DIRECT_URL 환경 변수가 실제 DB를 가리켜야 함.
- * (CI: postgres:16 컨테이너 / 로컬: .env.local의 Supabase)
- * DATABASE_URL 없으면 테스트 실패가 맞음 — silent skip 없음.
+ * (CI: postgres:16 컨테이너 / 로컬: 명시적으로 설정한 격리 개발 DB)
+ * CI 또는 RUN_INTEGRATION 설정 시에만 실행한다. 운영 DB를 대상으로 실행하지 않는다.
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 
@@ -83,7 +83,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!RUN_INTEGRATION) return;
-  await prisma.order.deleteMany({ where: { userId } });
+  if (userId) await prisma.order.deleteMany({ where: { userId } });
   await prisma.user.deleteMany({ where: { email: TEST_EMAIL } });
   await prisma.product.deleteMany({ where: { id: TEST_PRODUCT.id } });
   await prisma.$disconnect();
@@ -93,8 +93,8 @@ describe.skipIf(!RUN_INTEGRATION)("POST /api/orders (통합 — 실 DB)", () => 
   it("테스트 1 (생성): 주문이 DB에 올바른 값으로 생성된다", async () => {
     const quantity = 2;
     const expectedSubtotal = TEST_PRODUCT.price * quantity; // 719 * 2 = 1438
-    const expectedShipping = expectedSubtotal > 50000 ? 0 : 3000; // 3000
-    const expectedTotal = expectedSubtotal + expectedShipping; // 4438
+    const expectedShipping = 0; // AED 500 이상은 무료배송
+    const expectedTotal = expectedSubtotal + expectedShipping; // 1438
 
     const res = await POST(
       makeReq("POST", {
@@ -162,5 +162,32 @@ describe.skipIf(!RUN_INTEGRATION)("GET /api/orders (통합 — 실 DB)", () => {
     // 모든 반환된 주문이 본인 것이어야 함 (IDOR 방지)
     const allBelongToUser = json.data.every((o) => o.userId === userId);
     expect(allBelongToUser).toBe(true);
+  });
+});
+
+describe.skipIf(!RUN_INTEGRATION)("POST /api/orders 배송비 경계 (실 DB)", () => {
+  it.each([
+    { subtotal: 499, shipping: 30, total: 529 },
+    { subtotal: 500, shipping: 0, total: 500 },
+    { subtotal: 501, shipping: 0, total: 501 },
+  ])("서버 DB 가격 AED $subtotal로 배송비·총계를 저장한다", async ({ subtotal, shipping, total }) => {
+    await prisma.product.update({ where: { id: TEST_PRODUCT.id }, data: { price: subtotal } });
+    const idempotencyKey = `itest-shipping-${subtotal}`;
+    try {
+      const res = await POST(makeReq("POST", {
+        items: [{ productId: TEST_PRODUCT.id, quantity: 1, price: 1 }],
+        subtotal: 1,
+        shipping: 999,
+        total: 1,
+        idempotencyKey,
+      }));
+      expect(res.status).toBe(200);
+      const order = await prisma.order.findFirst({ where: { userId, idempotencyKey } });
+      expect(order).toMatchObject({ subtotal, shipping, total });
+      const items = order!.items as Array<{ price: number }>;
+      expect(items[0].price).toBe(subtotal);
+    } finally {
+      await prisma.product.update({ where: { id: TEST_PRODUCT.id }, data: { price: TEST_PRODUCT.price } });
+    }
   });
 });

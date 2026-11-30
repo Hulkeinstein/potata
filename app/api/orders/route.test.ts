@@ -96,8 +96,8 @@ describe("POST /api/orders", () => {
     expect(json.success).toBe(true);
 
     const expectedSubtotal = p.price * quantity; // 719 * 2 = 1438
-    const expectedShipping = expectedSubtotal > 50000 ? 0 : 3000; // 3000
-    const expectedTotal = expectedSubtotal + expectedShipping; // 4438
+    const expectedShipping = 0; // AED 500 이상은 무료배송
+    const expectedTotal = expectedSubtotal + expectedShipping; // 1438
 
     expect(txOrderCreate).toHaveBeenCalledTimes(1);
     const callArg = txOrderCreate.mock.calls[0][0] as {
@@ -137,7 +137,7 @@ describe("POST /api/orders", () => {
     };
     // 서버 가격 기준
     expect(callArg.data.items[0].price).toBe(p.price);
-    expect(callArg.data.total).toBe(p.price + 3000);
+    expect(callArg.data.total).toBe(p.price);
   });
 
   // 5. 없는 productId → 400, create 미호출
@@ -180,47 +180,28 @@ describe("POST /api/orders", () => {
     expect(txOrderCreate).not.toHaveBeenCalled();
   });
 
-  // 7. 무료배송 경계 — subtotal > 50000 이면 shipping 0
-  it("subtotal이 50000 초과이면 배송비 0(무료배송)", async () => {
+  it.each([
+    { subtotal: 499, shipping: 30, total: 529 },
+    { subtotal: 500, shipping: 0, total: 500 },
+    { subtotal: 501, shipping: 0, total: 501 },
+  ])("서버 소계 AED $subtotal의 배송비·총계를 재계산한다", async ({ subtotal, shipping, total }) => {
     authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(p);
-    txOrderCreate.mockResolvedValue({ id: "order3" });
+    productFindUnique.mockResolvedValue({ ...p, price: subtotal });
+    txOrderCreate.mockResolvedValue({ id: `shipping-${subtotal}` });
 
-    // p.price=719, 70개 → 50330 > 50000
-    const quantityForFreeShipping = Math.ceil(50001 / p.price);
-    const subtotal = p.price * quantityForFreeShipping;
-    expect(subtotal).toBeGreaterThan(50000); // 전제 조건 확인
-
-    const res = await POST(
-      makeReq("POST", {
-        items: [{ productId: p.id, quantity: quantityForFreeShipping }],
-      })
-    );
+    const res = await POST(makeReq("POST", {
+      items: [{ productId: p.id, quantity: 1, price: 1 }],
+      subtotal: 1,
+      shipping: 999,
+      total: 1,
+    }));
 
     expect(res.status).toBe(200);
     const callArg = txOrderCreate.mock.calls[0][0] as {
-      data: { shipping: number; total: number; subtotal: number };
+      data: { subtotal: number; shipping: number; total: number; items: Array<{ price: number }> };
     };
-    expect(callArg.data.shipping).toBe(0);
-    expect(callArg.data.total).toBe(subtotal);
-  });
-
-  // 7b. subtotal <= 50000 이면 배송비 3000
-  it("subtotal이 50000 이하이면 배송비 3000", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(p);
-    txOrderCreate.mockResolvedValue({ id: "order4" });
-
-    // 1개 → 719 < 50000
-    const res = await POST(
-      makeReq("POST", { items: [{ productId: p.id, quantity: 1 }] })
-    );
-
-    expect(res.status).toBe(200);
-    const callArg = txOrderCreate.mock.calls[0][0] as {
-      data: { shipping: number };
-    };
-    expect(callArg.data.shipping).toBe(3000);
+    expect(callArg.data).toMatchObject({ subtotal, shipping, total });
+    expect(callArg.data.items[0].price).toBe(subtotal);
   });
 
   // 8. 멱등성 — idempotencyKey가 기존 주문과 일치하면 create 없이 기존 주문 반환
