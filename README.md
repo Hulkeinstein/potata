@@ -54,6 +54,10 @@ npm run build
 
 > 공개 출시 전 단계입니다. 2026-11-30 main `767b0d8`(PR #74)의 배송비 AED 30 / 상품 합계 AED 500 이상 무료 정책을 운영에 반영했습니다. Vercel Ready / Latest / Production / Current와 `potata.vercel.app` 할당을 직접 확인했고, 배포 후 smoke 7/7·DB health 200을 확인했습니다. [최종 운영 증빙](evidence/shipping-release-2026-11-30/verification.md), [Master roadmap](docs/work-plans/roadmap.md)을 참고합니다. 실제 운영 주문·결제·외부 연동 QA와 공개 가입·판매 승인은 별도입니다.
 
+### Production inventory readiness — 2026-11-30
+
+운영 읽기 전용 조회 결과 상품9개는 모두 활성이나 옵션40개 전부 재고0이며 구매 가능 옵션은 없습니다. 수동품절·재고조정 이력은0건입니다. 확인된 실재고와 정확한 입력 승인, QA 계정·옵션·수량 및 주문 정리 범위를 확보한 후 운영 구매 QA를 진행해야 합니다. 로컬 시연 재고는 운영 실재고가 아닙니다. [운영 재고 점검·구매 QA 조건](evidence/production-inventory-2026-11-30/verification.md)을 참고합니다. 이번 점검은 운영 데이터를 변경하지 않았습니다.
+
 ### Latest security update — 2026-11-29
 
 Next.js·eslint-config-next를 16.4.6으로 갱신하고 기존 범위 내 보안 수정을 적용했습니다. 전체 998 tests·로컬 DB 통합 21 tests·타입 검사·lint(오류 0/기존 경고 3)·production build 63/63·로컬 production smoke 7/7을 확인했습니다. 첫 감사는 critical 포함 21건에서 Prisma 경로 high 4건으로 줄었습니다. 이후 승인된 Prisma 7 전환으로 전체·production 감사 모두 0건을 확인했습니다. 운영 재배포 결과는 위 최신 운영 증빙을 참고합니다. Node 26 테스트 storage setup과 좁은 lint 예외를 포함한 변경·제한은 [보안 검증 기록](evidence/security-update-2026-11-29/verification.md)을 참고합니다.
