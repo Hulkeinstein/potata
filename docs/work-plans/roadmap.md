@@ -1,7 +1,29 @@
 # Potata Master Roadmap
 
 > 마지막 업데이트: 2026-12-01
-> 기준: 조사 기준 main `8ed2a6d`와 아래 로컬 작업. 마지막 기능 배포 검증은 `767b0d8`(PR #74)이며 이번 주문 gate는 아직 운영 반영 전이다. 아래 과거 기록은 당시 범위다.
+> 기준: main `3cb5aa4`(PR #77)와 아래 로컬 migration 보호·백업 검증. main3cb5aa4의 기능 배포는 확인했지만 신규 거래 DB migration과 판매 활성화는 운영 미적용이다. 아래 과거 기록은 당시 범위다.
+
+## 12월 1일 신규3개 migration transaction 보호 — 로컬 검증
+
+- 신규3파일에 BEGIN/COMMIT, SET LOCAL lock_timeout5초·statement_timeout30초를 추가했다. 기존 SQL 본문과 적용19개 파일은 보존했다.
+- 최신 운영 백업의 별도 PG17.12 복제본에서 실제 Prisma7.10.1 정상 적용, 파일별 고의 실패3건·잠금 timeout3건의 rollback 및 기존 데이터 보존을 검증했다. 성공22개/신규4테이블RLS·schema parity, 실패 후 재시도 차단도 확인했다.
+- 전체 비DB1210개·별도 합성DB 통합42개, 타입·lint(오류0/기존경고3)·Webpack build58/58 통과. 기본 Turbopack은 포트 바인딩 EPERM 환경 제한이며 원격 CI는 대기다.
+- 파일 단위 보호이며 이전 파일까지 배치 rollback하지 않는다. 실패 시 unfinished history가 남아 별도 복구 확인이 필요하다. [검증·제한](../../evidence/migration-transactions-2026-12-01/verification.md).
+- 판매 차단·운영 DB 미적용 유지. 다음은 변경 PR/CI와 별도 운영 적용 계획·승인이다.
+
+## 12월 1일 최신 운영 public 백업·격리 복원 — 완료
+
+- 21:54:34 GST 운영 READ ONLY snapshot을 다운로드·암호화하고 별도 PG17.12/55441 DB에 복원했다. 30테이블78행과 원본 migration19건·행 해시·구조8종이 일치하며 독립 연결 재검증도 통과했다.
+- auth/storage 파일·플랫폼/role/ACL 전체 복구 및 off-site·보존 정책은 남는다. [백업·복원 증빙과 비공개 보관 범위](../../evidence/production-backup-restore-2026-12-01/verification.md).
+- 판매 차단 유지. 운영 migration·기존 데이터·환경값을 변경하지 않았다. 후속 로컬 transaction 보호·복원본 리허설은 위 항목에서 완료했고 PR/원격 CI·운영 승인이 남는다.
+
+## 12월 1일 운영 migration 사전 점검 — 적용 보류
+
+- main3cb5aa4/PR77은 병합·운영 배포·도메인/smoke 확인 완료다. 아래 PR 준비 기록은 이전 단계다.
+- 운영 PG17.6·19개 이력 정상, 신규3개 미적용. public 구조502정의와 부가 policy/trigger/function 지문은 기존19개 기준과 일치했다. checksum2개는CRLF 차이로 설명됐다.
+- **P0 차단:** 현재 Free 플랜의 사용자 scheduled backup/PITR 없음. 최신 운영 public 백업 격리 복원은 완료했지만 전체 플랫폼 DR 검증은 미완료. 보호 전 SQL의 부분 적용 위험은 후속 transaction 보호로 로컬 검증했으며 PR/CI·운영 복구 계획과 승인이 남는다.
+- 합성 PG17.12 백업/복원·새3개 적용·기존29테이블 행보존·보호후보 rollback은 통과했다. 운영 데이터 복원 증거를 대신하지 않는다.
+- 판매/schema 플래그는 기본 닫힘 유지. 운영 migration·환경값·상품/재고/주문은 변경하지 않았다. [점검 보고서와 다음 순서](commerce-migration-preflight-2026-12-01.md).
 
 ## 12월 1일 판매 기반 묶음 PR 준비
 

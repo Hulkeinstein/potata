@@ -1,0 +1,22 @@
+Loaded Prisma config from ../../../../private/tmp/potata-migration-preflight/prisma.config.ts.
+
+Prisma schema loaded from ../../../../private/tmp/potata-migration-preflight/schema.prisma.
+Datasource "db": PostgreSQL database "potata_preflight_restore17", schema "public" at "127.0.0.1:55440"
+
+22 migrations found in prisma/migrations
+
+Applying migration `20261201120000_order_reservations`
+Applying migration `20261201130000_payment_ledger`
+Applying migration `20261201140000_payment_reviews`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261201120000_order_reservations/
+    └─ migration.sql
+  └─ 20261201130000_payment_ledger/
+    └─ migration.sql
+  └─ 20261201140000_payment_reviews/
+    └─ migration.sql
+
+All migrations have been successfully applied.

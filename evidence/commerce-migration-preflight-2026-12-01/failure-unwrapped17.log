@@ -1,0 +1,23 @@
+Loaded Prisma config from ../../../../private/tmp/potata-migration-preflight/prisma.config.ts.
+
+Prisma schema loaded from ../../../../private/tmp/potata-migration-preflight/schema.prisma.
+Datasource "db": PostgreSQL database "potata_preflight_failure17", schema "public" at "127.0.0.1:55440"
+
+23 migrations found in prisma/migrations
+
+Applying migration `20261201120000_order_reservations`
+Applying migration `20261201130000_payment_ledger`
+Applying migration `20261201140000_payment_reviews`
+Applying migration `20261201990000_atomicity_probe`
+Error: P3018
+
+A migration failed to apply. New migrations cannot be applied before the error is recovered from. Read more about how to resolve migration issues in a production database: https://pris.ly/d/migrate-resolve
+
+Migration name: 20261201990000_atomicity_probe
+
+Database error code: 22012
+
+Database error:
+ERROR: division by zero
+
+DbError { severity: "ERROR", parsed_severity: Some(Error), code: SqlState(E22012), message: "division by zero", detail: None, hint: None, position: None, where_: None, schema: None, table: None, column: None, datatype: None, constraint: None, file: Some("int.c"), line: Some(872), routine: Some("int4div") }

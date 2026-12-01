@@ -1,3 +1,8 @@
+-- File-scoped atomic DDL; earlier migrations remain committed on failure.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+
 -- Provider-neutral ledger only; no historical orders or inventory are rewritten.
 CREATE TYPE "PaymentAttemptStatus" AS ENUM ('CREATED', 'PENDING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'REQUIRES_REVIEW');
 CREATE TYPE "PaymentEventKind" AS ENUM ('SUCCEEDED', 'FAILED', 'CANCELLED');
@@ -39,3 +44,5 @@ ALTER TABLE "PaymentEvent" ADD CONSTRAINT "PaymentEvent_attemptId_fkey" FOREIGN 
 -- Same fail-closed Supabase Data API policy as all private application tables.
 ALTER TABLE "PaymentAttempt" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "PaymentEvent" ENABLE ROW LEVEL SECURITY;
+
+COMMIT;

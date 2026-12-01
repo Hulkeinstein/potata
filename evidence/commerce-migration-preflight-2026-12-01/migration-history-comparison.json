@@ -1,0 +1,143 @@
+{
+  "localAppliedBaselineCount": 19,
+  "localChecksumDigest": "b7012aea84297cf0c25b99f1236f5bb5",
+  "productionChecksumDigest": "ecf419e6c3998087ed2b3882f9529c74",
+  "baseline": [
+    {
+      "name": "00000000000000_baseline",
+      "checksum": "ca2832254588aae8f6b024749f90e55e7be817024201849e2271d95d0cd8e882",
+      "productionChecksum": "ca2832254588aae8f6b024749f90e55e7be817024201849e2271d95d0cd8e882",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260821120000_ootd_comments_notifications",
+      "checksum": "35d7b299cb5fdb7be8a1f06380848838da3135d540e3259d458158973a5fe80e",
+      "productionChecksum": "35d7b299cb5fdb7be8a1f06380848838da3135d540e3259d458158973a5fe80e",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260822130000_follow_notifications",
+      "checksum": "6ff53d8f345dc32a4f4ab415d454f4918e9f74dab30c7d07dbe0e58d94911502",
+      "productionChecksum": "6ff53d8f345dc32a4f4ab415d454f4918e9f74dab30c7d07dbe0e58d94911502",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260822130100_follow_notification_invariant",
+      "checksum": "b8dbb901d09a54ba9b1fd70b961c128d36bff133a3a92755056dea41abd0ea94",
+      "productionChecksum": "b8dbb901d09a54ba9b1fd70b961c128d36bff133a3a92755056dea41abd0ea94",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260824133000_user_settings_size_guide",
+      "checksum": "ea08cf19589c9adca70b28fc3d366d341dea2866dc3517d4e664ebbf863bec8c",
+      "productionChecksum": "ea08cf19589c9adca70b28fc3d366d341dea2866dc3517d4e664ebbf863bec8c",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260824151000_coupon_points_pilot",
+      "checksum": "311331bd056cc6ee8a55828b0cef4eeb475e0a90eccbdba3a21ad9dd561305a6",
+      "productionChecksum": "311331bd056cc6ee8a55828b0cef4eeb475e0a90eccbdba3a21ad9dd561305a6",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260824154000_benefit_invariants",
+      "checksum": "f66ae79ff243e606f998afbc1c407fcc0da9ccdf9044651fa7c918f189a71685",
+      "productionChecksum": "f66ae79ff243e606f998afbc1c407fcc0da9ccdf9044651fa7c918f189a71685",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260824160000_benefit_admin_audit",
+      "checksum": "45d817a606c123a882710b8fff6e619c861fff65d873c9780ff7964337339564",
+      "productionChecksum": "45d817a606c123a882710b8fff6e619c861fff65d873c9780ff7964337339564",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260824163000_benefit_request_fingerprints",
+      "checksum": "0175dd3658661421cbe796812b30e5c810d85632e804cc801b3c2c78d5775c8f",
+      "productionChecksum": "0175dd3658661421cbe796812b30e5c810d85632e804cc801b3c2c78d5775c8f",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260825120000_coupon_minimum_order_google_stepup",
+      "checksum": "8e99825af996a391efba406a58eec245ebf1ad83a85ca386ac7b14f4b59ae232",
+      "productionChecksum": "8e99825af996a391efba406a58eec245ebf1ad83a85ca386ac7b14f4b59ae232",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260825183000_product_active_catalog",
+      "checksum": "d3474c732a3d8a66af0ac442feb5b8668a067812790f316ac5e35f4ca590a587",
+      "productionChecksum": "d3474c732a3d8a66af0ac442feb5b8668a067812790f316ac5e35f4ca590a587",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260826110000_product_variant_inventory",
+      "checksum": "1b0c75ea725891a948fa5fbfd9275ef41111f277189e051ace705b20c287821b",
+      "productionChecksum": "1b0c75ea725891a948fa5fbfd9275ef41111f277189e051ace705b20c287821b",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260826120000_product_variant_default_stock_five",
+      "checksum": "e8f264b196d0542db017c05539aa96d24f45f875c877a34e27dae4045918ee6b",
+      "productionChecksum": "e8f264b196d0542db017c05539aa96d24f45f875c877a34e27dae4045918ee6b",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260826133000_inventory_adjustments",
+      "checksum": "84b21da74375b5ef1da0be43c3ed6ec2f66620cd1f89c12cefb9a914b94dc262",
+      "productionChecksum": "84b21da74375b5ef1da0be43c3ed6ec2f66620cd1f89c12cefb9a914b94dc262",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260901173000_unified_signup_onboarding",
+      "checksum": "7424ee785bef34353a448f86be9f7c7363ed3e4ccf942f647241e7a7d47a84cf",
+      "productionChecksum": "7424ee785bef34353a448f86be9f7c7363ed3e4ccf942f647241e7a7d47a84cf",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260901180000_user_fit_measurements",
+      "checksum": "7d904ed1f837c7282a5d872158b4ca6c7d4ef4cadece2e1e6e63a6a12ece9ced",
+      "productionChecksum": "7d904ed1f837c7282a5d872158b4ca6c7d4ef4cadece2e1e6e63a6a12ece9ced",
+      "byteIdentical": true
+    },
+    {
+      "name": "20260918120000_enable_rls_public_tables",
+      "checksum": "fc48e286ee883da2a77a978afe2e7fd12290bd17cc523eae9ff54b207b5303fe",
+      "productionChecksum": "bfd548137c2e12c75916b44c22546710dc621c06b83d73f11a9327d541e8c45b",
+      "byteIdentical": false,
+      "matchesLf": false,
+      "matchesCrlf": true
+    },
+    {
+      "name": "20261012000000_product_bilingual_descriptions",
+      "checksum": "a734746ee89cb941fbaaf6b1f23d60a6f2550c09f132376952e671c63278bbf8",
+      "productionChecksum": "a734746ee89cb941fbaaf6b1f23d60a6f2550c09f132376952e671c63278bbf8",
+      "byteIdentical": true
+    },
+    {
+      "name": "20261014120000_rate_limit_bucket",
+      "checksum": "87986458e83e9dca72e5b451c9a570af24755ac903fc26c1e96b485adef75521",
+      "productionChecksum": "49e63a1d59b0d23b87c1ce35d188b63697e9170a2fc3aa409992e07ccde40e96",
+      "byteIdentical": false,
+      "matchesLf": false,
+      "matchesCrlf": true
+    }
+  ],
+  "pending": [
+    {
+      "name": "20261201120000_order_reservations",
+      "checksum": "d0bd871321c0e4139bd99de3616816f2672dbc62fe74b6cd0787c9a7e89a2487"
+    },
+    {
+      "name": "20261201130000_payment_ledger",
+      "checksum": "a7777632c90e6380e48c5acfb6172a4205b4389e962a5a93f9d659645552686b"
+    },
+    {
+      "name": "20261201140000_payment_reviews",
+      "checksum": "4490757b68a84b4ced1f7f127bc61722e1ab8abb0df4cf9a31bffaa951b34ae0"
+    }
+  ],
+  "byteMismatchCount": 2,
+  "normalizedLineEndingsMatch": true,
+  "byteMismatchExplanation": "2 files match production exactly when LF is converted to CRLF; no SQL text edit or remote history mutation performed",
+  "byteChecksumDigestMatch": false
+}

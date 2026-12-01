@@ -1,3 +1,8 @@
+-- File-scoped atomic DDL; earlier migrations remain committed on failure.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+
 -- Administrative observations only. Never changes payment/order/inventory state.
 CREATE TYPE "PaymentReviewStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'REVIEWED');
 ALTER TABLE "PaymentAttempt" ADD COLUMN "reviewStatus" "PaymentReviewStatus" NOT NULL DEFAULT 'OPEN',
@@ -27,3 +32,5 @@ CREATE INDEX "PaymentReviewRecord_attemptId_createdAt_id_idx" ON "PaymentReviewR
 ALTER TABLE "PaymentReviewRecord" ADD CONSTRAINT "PaymentReviewRecord_attemptId_fkey" FOREIGN KEY ("attemptId") REFERENCES "PaymentAttempt"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "PaymentReviewRecord" ADD CONSTRAINT "PaymentReviewRecord_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "PaymentReviewRecord" ENABLE ROW LEVEL SECURITY;
+
+COMMIT;

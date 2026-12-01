@@ -1,0 +1,35 @@
+{
+  "projectRef": "ptosrqkdatrygksyuvpm",
+  "branch": "main Production",
+  "organization": "thenanum707's Org",
+  "plan": "Free",
+  "compute": "Nano",
+  "region": "ap-south-1",
+  "scheduledBackups": {
+    "available": false,
+    "uiMessage": "Free Plan does not include project backups."
+  },
+  "pitr": {
+    "enabled": false,
+    "uiMessage": "Point in Time Recovery is a Pro Plan add-on"
+  },
+  "legacyBackupArtifact": {
+    "documentedDate": "2026-10-03",
+    "path": "state/db-backups/potata-public-20261003.dump",
+    "presentInCurrentWorkspace": false
+  },
+  "salesFlags": {
+    "vercelProject": "potata",
+    "projectVariableSearch": "COMMERCE",
+    "projectResults": 0,
+    "sharedResults": 0,
+    "revealedSecretValues": false,
+    "codeDefaults": {
+      "COMMERCE_ORDERS_ENABLED": false,
+      "COMMERCE_SCHEMA_READY": false
+    },
+    "changed": false
+  },
+  "productionDataChanged": false,
+  "source": "Authenticated Supabase and Vercel UI read-only observations 2026-12-01 Asia/Dubai"
+}

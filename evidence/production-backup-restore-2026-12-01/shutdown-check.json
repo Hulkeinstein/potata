@@ -1,0 +1,8 @@
+{
+  "status": "STOPPED",
+  "host": "127.0.0.1",
+  "port": 55441,
+  "check": "TCP connection refused after graceful SIGTERM",
+  "dataDirectoryPreserved": true,
+  "checkedAt": "2026-12-01T17:59:11.584Z"
+}

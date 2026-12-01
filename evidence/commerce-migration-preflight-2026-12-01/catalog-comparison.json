@@ -1,0 +1,66 @@
+[
+  {
+    "category": "columns",
+    "baselineCount": 248,
+    "productionCount": 248,
+    "match": true,
+    "baselineDigest": "9dc048787ea7c0bc37864ad0e1815d08",
+    "productionDigest": "9dc048787ea7c0bc37864ad0e1815d08"
+  },
+  {
+    "category": "constraints",
+    "baselineCount": 99,
+    "productionCount": 99,
+    "match": true,
+    "baselineDigest": "d58912aa02e3927f479b581c79bfac87",
+    "productionDigest": "d58912aa02e3927f479b581c79bfac87"
+  },
+  {
+    "category": "enums",
+    "baselineCount": 25,
+    "productionCount": 25,
+    "match": true,
+    "baselineDigest": "7bcabcc7815df7ba34fd9a8f6c19788d",
+    "productionDigest": "7bcabcc7815df7ba34fd9a8f6c19788d"
+  },
+  {
+    "category": "functions",
+    "baselineCount": 0,
+    "productionCount": 0,
+    "match": true,
+    "baselineDigest": "d41d8cd98f00b204e9800998ecf8427e",
+    "productionDigest": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "category": "indexes",
+    "baselineCount": 100,
+    "productionCount": 100,
+    "match": true,
+    "baselineDigest": "e8657ebf852ad0682e7a05faad308fce",
+    "productionDigest": "e8657ebf852ad0682e7a05faad308fce"
+  },
+  {
+    "category": "policies",
+    "baselineCount": 0,
+    "productionCount": 0,
+    "match": true,
+    "baselineDigest": "d41d8cd98f00b204e9800998ecf8427e",
+    "productionDigest": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "category": "rls",
+    "baselineCount": 30,
+    "productionCount": 30,
+    "match": true,
+    "baselineDigest": "f35d2cea80411c71d4fd2b74b7657d46",
+    "productionDigest": "f35d2cea80411c71d4fd2b74b7657d46"
+  },
+  {
+    "category": "triggers",
+    "baselineCount": 0,
+    "productionCount": 0,
+    "match": true,
+    "baselineDigest": "d41d8cd98f00b204e9800998ecf8427e",
+    "productionDigest": "d41d8cd98f00b204e9800998ecf8427e"
+  }
+]

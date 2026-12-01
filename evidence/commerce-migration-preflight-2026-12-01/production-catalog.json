@@ -1,0 +1,81 @@
+{
+  "projectRef": "ptosrqkdatrygksyuvpm",
+  "database": "postgres",
+  "version": "17.6",
+  "readOnly": "on",
+  "fingerprints": [
+    {
+      "category": "columns",
+      "definitions": 248,
+      "digest": "9dc048787ea7c0bc37864ad0e1815d08"
+    },
+    {
+      "category": "constraints",
+      "definitions": 99,
+      "digest": "d58912aa02e3927f479b581c79bfac87"
+    },
+    {
+      "category": "enums",
+      "definitions": 25,
+      "digest": "7bcabcc7815df7ba34fd9a8f6c19788d"
+    },
+    {
+      "category": "functions",
+      "definitions": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "category": "indexes",
+      "definitions": 100,
+      "digest": "e8657ebf852ad0682e7a05faad308fce"
+    },
+    {
+      "category": "policies",
+      "definitions": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "category": "rls",
+      "definitions": 30,
+      "digest": "f35d2cea80411c71d4fd2b74b7657d46"
+    },
+    {
+      "category": "triggers",
+      "definitions": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  ],
+  "history": {
+    "applied": 19,
+    "unfinished": 0,
+    "rolledBack": 0,
+    "latest": "20261014120000_rate_limit_bucket"
+  },
+  "orders": {
+    "count": 0,
+    "pending": 0,
+    "duplicateUserKeys": 0
+  },
+  "legacyIndex": {
+    "valid": true,
+    "unique": true,
+    "constraintOwned": false
+  },
+  "newTables": {
+    "reservation": null,
+    "attempt": null,
+    "event": null,
+    "review": null
+  },
+  "affectedBytes": {
+    "User": 81920,
+    "Order": 65536,
+    "ProductVariant": 65536
+  },
+  "activity": {
+    "active": 0,
+    "idleInTransaction": 0,
+    "oldestTransactionSeconds": 0
+  },
+  "source": "Supabase SQL Editor BEGIN READ ONLY, metadata and aggregate SELECT only; manually transcribed results"
+}
