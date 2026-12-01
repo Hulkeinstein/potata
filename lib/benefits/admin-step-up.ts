@@ -12,18 +12,18 @@ export function createStepUpToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export async function startGoogleStepUp(actorId: string): Promise<string> {
+export async function startGoogleStepUp(actorId: string, scope = BENEFITS_WRITE_SCOPE): Promise<string> {
   const token = createStepUpToken();
-  await prisma.adminStepUpProof.create({ data: { actorId, tokenHash: tokenHash(token), scope: BENEFITS_WRITE_SCOPE, expiresAt: new Date(Date.now() + PROOF_TTL_MS) } });
+  await prisma.adminStepUpProof.create({ data: { actorId, tokenHash: tokenHash(token), scope, expiresAt: new Date(Date.now() + PROOF_TTL_MS) } });
   return token;
 }
 
-export async function verifyGoogleStepUp(actorId: string, token: string): Promise<boolean> {
-  const result = await prisma.adminStepUpProof.updateMany({ where: { actorId, tokenHash: tokenHash(token), scope: BENEFITS_WRITE_SCOPE, expiresAt: { gt: new Date() }, verifiedAt: null, consumedAt: null }, data: { verifiedAt: new Date() } });
+export async function verifyGoogleStepUp(actorId: string, token: string, scope = BENEFITS_WRITE_SCOPE): Promise<boolean> {
+  const result = await prisma.adminStepUpProof.updateMany({ where: { actorId, tokenHash: tokenHash(token), scope, expiresAt: { gt: new Date() }, verifiedAt: null, consumedAt: null }, data: { verifiedAt: new Date() } });
   return result.count === 1;
 }
 
-export async function consumeGoogleStepUp(actorId: string, token: string): Promise<boolean> {
-  const result = await prisma.adminStepUpProof.updateMany({ where: { actorId, tokenHash: tokenHash(token), scope: BENEFITS_WRITE_SCOPE, expiresAt: { gt: new Date() }, verifiedAt: { not: null }, consumedAt: null }, data: { consumedAt: new Date() } });
+export async function consumeGoogleStepUp(actorId: string, token: string, scope = BENEFITS_WRITE_SCOPE): Promise<boolean> {
+  const result = await prisma.adminStepUpProof.updateMany({ where: { actorId, tokenHash: tokenHash(token), scope, expiresAt: { gt: new Date() }, verifiedAt: { not: null }, consumedAt: null }, data: { consumedAt: new Date() } });
   return result.count === 1;
 }

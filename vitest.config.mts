@@ -10,6 +10,9 @@ export default defineConfig({
     alias: { "server-only": fileURLToPath(new URL("./test/stubs/server-only.ts", import.meta.url)) },
   },
   test: {
+    // Reservation expiry is a database-wide sweep. Serialize CI files so the
+    // shared disposable PostgreSQL fixtures cannot affect another suite.
+    fileParallelism: !(process.env.CI === "true" && process.env.GITHUB_ACTIONS === "true"),
     environment: "jsdom",
     setupFiles: [fileURLToPath(new URL("./test/setup.ts", import.meta.url))],
     globals: true,

@@ -1,0 +1,17 @@
+
+> potata@0.1.0 test
+> vitest run
+
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+(node:10385) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.12 /Users/azzi/Wonjin Dev/potata
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+
+ Test Files  167 passed | 10 skipped (177)
+      Tests  1045 passed | 35 skipped (1080)
+   Start at  19:26:12
+   Duration  7.72s (transform 4.30s, setup 1.85s, import 15.78s, tests 13.82s, environment 67.17s)

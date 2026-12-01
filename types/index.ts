@@ -393,7 +393,18 @@ export interface OrderItemSnapshot {
   quantity: number;
 }
 
+export type PaymentAttemptStatus = 'CREATED' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'REQUIRES_REVIEW';
+
 export type OrderStatus = 'PENDING' | 'PAID' | 'CANCELLED';
+
+export interface ShippingAddress {
+  recipientName: string;
+  phone: string;
+  countryCode: 'AE';
+  emirate: string;
+  addressLine1: string;
+  addressLine2?: string;
+}
 
 export interface Order {
   id: string;
@@ -404,6 +415,9 @@ export interface Order {
   total: number;
   status: OrderStatus;
   idempotencyKey?: string | null;
+  shippingAddress?: ShippingAddress | null;
+  reservationStatus?: 'NONE' | 'ACTIVE' | 'RELEASED' | 'COMMITTED';
+  reservationExpiresAt?: string | null;
   createdAt: string;
 }
 
@@ -414,7 +428,8 @@ export interface CreateOrderRequest {
     size?: string;
     color?: string;
   }[];
-  idempotencyKey?: string;
+  idempotencyKey: string;
+  shippingAddress: ShippingAddress;
 }
 
 // 리뷰 관련 타입

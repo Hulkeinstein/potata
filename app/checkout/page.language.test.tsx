@@ -1,18 +1,21 @@
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import CheckoutPage from './page';
 
-const cart = vi.hoisted(() => ({ items: [] as import('@/types').CartItem[] }));
+const cart = vi.hoisted(() => ({ items: [] as import('@/types').CartItem[], clearCart: vi.fn() }));
 
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'buyer-1' } }, status: 'authenticated' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/store/cart-store', () => {
-  const store = { get items() { return cart.items; }, clearCart: vi.fn(), hasHydrated: true };
+  const store = { get items() { return cart.items; }, clearCart: cart.clearCart, hasHydrated: true };
   return { useCartStore: Object.assign((selector?: (value: typeof store) => unknown) => selector ? selector(store) : store, { persist: { rehydrate: vi.fn() } }) };
 });
 
 describe('checkout language', () => {
-  beforeEach(() => { cart.items = []; });
+  beforeEach(() => { cart.items = []; cart.clearCart.mockClear(); sessionStorage.clear(); vi.stubGlobal('crypto', webcrypto); });
+  afterEach(() => { vi.unstubAllGlobals(); });
   it.each([[499, 'AED 529', 'AED 30'], [500, 'AED 500', 'Free'], [501, 'AED 501', 'Free']])(
     'calculates shipping at subtotal %s', (price, total, shipping) => {
       cart.items = [{ product: { id: '1', name: 'Jacket', brand: 'Potata', price, imageUrl: '/jacket.png', category: 'Outer' }, quantity: 1 } as import('@/types').CartItem];
@@ -21,6 +24,21 @@ describe('checkout language', () => {
       expect(screen.getByText(shipping)).toBeTruthy();
     },
   );
+  it.each(['en', 'ko'] as const)('keeps the cart and explains disabled ordering in %s', async (locale) => {
+    cart.items = [{ product: { id: '1', name: 'Jacket', brand: 'Potata', price: 100, imageUrl: '/jacket.png', category: 'Outer' }, quantity: 1 } as import('@/types').CartItem];
+    const fetchMock = vi.fn().mockResolvedValue({ status: 503, ok: false, json: async () => ({ success: false, code: 'COMMERCE_UNAVAILABLE' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LanguageProvider initialLocale={locale}><CheckoutPage /></LanguageProvider>);
+    fireEvent.change(screen.getByRole('textbox', { name: locale === 'en' ? 'Recipient name' : '수령인' }), { target: { value: 'Test Buyer' } });
+    fireEvent.change(screen.getByRole('textbox', { name: locale === 'en' ? 'Phone number' : '전화번호' }), { target: { value: '+971501234567' } });
+    fireEvent.change(screen.getByRole('textbox', { name: locale === 'en' ? 'Building, street and area' : '건물·도로·지역' }), { target: { value: 'Test Building 12' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Dubai' } });
+    fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Place order' : '주문하기' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(locale === 'en' ? 'Your shopping bag has been kept.' : '장바구니 상품은 그대로 보관됩니다.'));
+    expect(cart.clearCart).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cart.items).toHaveLength(1);
+  });
   it('shows the Korean fee and inclusive free shipping hint', () => {
     cart.items = [{ product: { id: '1', name: 'Jacket', brand: 'Potata', price: 100, imageUrl: '/jacket.png', category: 'Outer' }, quantity: 1 } as import('@/types').CartItem];
     render(<LanguageProvider initialLocale="ko"><CheckoutPage /></LanguageProvider>);

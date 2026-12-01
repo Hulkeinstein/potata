@@ -31,7 +31,7 @@ function makeReq(method: "POST" | "GET", body?: unknown): NextRequest {
   return new Request("http://localhost/api/orders", {
     method,
     headers: { "content-type": "application/json" },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? JSON.stringify({ shippingAddress: { recipientName: "QA User", phone: "+971501234567", countryCode: "AE", emirate: "Dubai", addressLine1: "Test building 123" }, ...(body as object) }) : undefined,
   }) as unknown as NextRequest;
 }
 
@@ -42,6 +42,9 @@ let userId: string;
 
 beforeAll(async () => {
   if (!RUN_INTEGRATION) return;
+  vi.stubEnv("COMMERCE_SCHEMA_READY", "true");
+  vi.stubEnv("COMMERCE_ORDERS_ENABLED", "true");
+  vi.stubEnv("ORDER_RESERVATION_TTL_MINUTES", "15");
   // 이메일 충돌 방지: 이전 테스트 잔존 데이터 먼저 삭제
   const existingUser = await prisma.user.findUnique({
     where: { email: TEST_EMAIL },
@@ -87,6 +90,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { email: TEST_EMAIL } });
   await prisma.product.deleteMany({ where: { id: TEST_PRODUCT.id } });
   await prisma.$disconnect();
+  vi.unstubAllEnvs();
 });
 
 describe.skipIf(!RUN_INTEGRATION)("POST /api/orders (통합 — 실 DB)", () => {
@@ -99,7 +103,7 @@ describe.skipIf(!RUN_INTEGRATION)("POST /api/orders (통합 — 실 DB)", () => 
     const res = await POST(
       makeReq("POST", {
         items: [{ productId: TEST_PRODUCT.id, quantity }],
-        idempotencyKey: "itest-key-1",
+        idempotencyKey: "itest-request-key-1",
       })
     );
 
@@ -111,6 +115,9 @@ describe.skipIf(!RUN_INTEGRATION)("POST /api/orders (통합 — 실 DB)", () => 
     const order = await prisma.order.findFirst({ where: { userId } });
     expect(order).not.toBeNull();
     expect(order!.status).toBe("PENDING");
+    expect(order!.reservationStatus).toBe("ACTIVE");
+    expect(order!.shippingAddress).toMatchObject({ emirate: "Dubai" });
+    expect(order!.requestHash).toHaveLength(64);
     expect(order!.total).toBe(expectedTotal);
     expect(order!.subtotal).toBe(expectedSubtotal);
     expect(order!.shipping).toBe(expectedShipping);
@@ -128,11 +135,11 @@ describe.skipIf(!RUN_INTEGRATION)("POST /api/orders (통합 — 실 DB)", () => 
   });
 
   it("테스트 2 (멱등성): 동일 idempotencyKey 재호출 시 주문이 중복 생성되지 않는다", async () => {
-    // 동일 idempotencyKey "itest-key-1"로 재호출
+    // 동일 idempotencyKey "itest-request-key-1"로 재호출
     const res = await POST(
       makeReq("POST", {
-        items: [{ productId: TEST_PRODUCT.id, quantity: 1 }],
-        idempotencyKey: "itest-key-1",
+        items: [{ productId: TEST_PRODUCT.id, quantity: 2 }],
+        idempotencyKey: "itest-request-key-1",
       })
     );
 

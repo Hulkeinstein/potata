@@ -20,7 +20,7 @@ describe("AdminNav", () => {
     expect(screen.getByRole("link", { name: "고객 문의" }).getAttribute("href")).toBe("/admin/questions");
   });
 
-  it("includes the complete existing six Korean work destinations", () => {
+  it("includes the complete seven Korean work destinations", () => {
     // Given: the existing management routes
     // When: the shared admin navigation renders
     render(<AdminNav />);
@@ -29,6 +29,7 @@ describe("AdminNav", () => {
     expect(screen.getByRole("link", { name: "상품 관리" }).getAttribute("href")).toBe("/admin/products");
     expect(screen.getByRole("link", { name: "재고 운영" }).getAttribute("href")).toBe("/admin/inventory");
     expect(screen.getByRole("link", { name: "쿠폰·포인트" }).getAttribute("href")).toBe("/admin/benefits");
+    expect(screen.getByRole("link", { name: "결제 검토" }).getAttribute("href")).toBe("/admin/payments");
     expect(screen.getByRole("link", { name: "운영 이슈" }).getAttribute("href")).toBe("/admin/operations");
   });
 
@@ -40,6 +41,12 @@ describe("AdminNav", () => {
     // Then: home is not current and product management is current
     expect(screen.getByRole("link", { name: "상품 관리" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "운영 홈" }).hasAttribute("aria-current")).toBe(false);
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it("marks payment review current", () => {
+    pathname.value = "/admin/payments"; render(<AdminNav />);
+    expect(screen.getByRole("link", { name: "결제 검토" }).getAttribute("aria-current")).toBe("page");
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 

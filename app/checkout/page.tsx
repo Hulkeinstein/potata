@@ -5,19 +5,24 @@ import { calculateOrderTotals } from "@/lib/shipping";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ShoppingBag, Package, ArrowLeft } from "lucide-react";
 import { useCartStore } from "@/store/cart-store";
 import { formatPrice } from "@/lib/utils";
-import type { CreateOrderRequest } from "@/types";
+import type { CreateOrderRequest, ShippingAddress } from "@/types";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { getCommerceMessages } from "@/lib/i18n/commerce-messages";
+
+import { OrderInputError, UAE_EMIRATES } from "@/lib/order-contract";
+import { completeCheckoutAttempt, getCheckoutAttemptKey } from "@/lib/checkout-idempotency";
 
 export default function CheckoutPage() {
     const { locale } = useLanguage();
     const text = getCommerceMessages(locale);
     const router = useRouter();
+    const { data: session, status: sessionStatus } = useSession();
     const { items, clearCart } = useCartStore();
 
     // skipHydration 대응: 수동 rehydrate 트리거 — 완료 여부는 store의 onRehydrateStorage가 판단
@@ -26,11 +31,12 @@ export default function CheckoutPage() {
         useCartStore.persist.rehydrate();
     }, []);
 
-    // 멱등성 키 — 페이지 진입 시 1회 생성
-    const idempotencyKey = useRef<string>(crypto.randomUUID());
+    // A synchronous lock also blocks clicks before React has committed submitting state.
+    const submissionLock = useRef(false);
+    const [address, setAddress] = useState<ShippingAddress>({ recipientName: '', phone: '', countryCode: 'AE', emirate: '', addressLine1: '', addressLine2: '' });
 
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [errorMessage, setErrorMessage] = useState<'orderError' | 'networkError' | null>(null);
+    const [errorMessage, setErrorMessage] = useState<'orderError' | 'networkError' | 'commerceUnavailable' | 'addressError' | 'orderConflict' | 'retryStateError' | null>(null);
 
     // hydration 완료 전 스켈레톤
     if (!hasHydrated) {
@@ -49,22 +55,29 @@ export default function CheckoutPage() {
     const { shipping, total } = calculateOrderTotals(subtotal);
 
     const handleOrder = async () => {
-        if (items.length === 0 || isSubmitting) return;
+        if (items.length === 0 || submissionLock.current) return;
+        if (sessionStatus === 'loading') return;
+        if (!session?.user?.id) { router.push('/login?callbackUrl=/checkout'); return; }
+        submissionLock.current = true;
 
         setIsSubmitting(true);
         setErrorMessage(null);
 
-        const payload: CreateOrderRequest = {
+        const request: Omit<CreateOrderRequest, 'idempotencyKey'> = {
             items: items.map((i) => ({
                 productId: i.product.id,
                 quantity: i.quantity,
                 size: i.size,
                 color: i.color,
             })),
-            idempotencyKey: idempotencyKey.current,
+            shippingAddress: { ...address, recipientName: address.recipientName.trim(), phone: address.phone.trim(), addressLine1: address.addressLine1.trim(), addressLine2: address.addressLine2?.trim() || undefined },
         };
 
         try {
+            let key: string;
+            try { key = await getCheckoutAttemptKey(request, session.user.id); }
+            catch (error) { setErrorMessage(error instanceof OrderInputError ? 'addressError' : 'retryStateError'); return; }
+            const payload: CreateOrderRequest = { ...request, idempotencyKey: key };
             const res = await fetch("/api/orders", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
@@ -79,6 +92,7 @@ export default function CheckoutPage() {
             const data = await res.json();
 
             if (res.ok && data.success) {
+                completeCheckoutAttempt(key);
                 clearCart();
                 // 서버 장바구니도 비움 — 재로그인/다른 기기에서 주문 완료한 cart가 되살아나지 않게
                 void fetch("/api/cart", {
@@ -90,10 +104,12 @@ export default function CheckoutPage() {
                 return;
             }
 
-            setErrorMessage('orderError');
+            setErrorMessage(res.status === 503 && data.code === 'COMMERCE_UNAVAILABLE'
+                ? 'commerceUnavailable' : res.status === 400 ? 'addressError' : res.status === 409 ? 'orderConflict' : 'orderError');
         } catch {
             setErrorMessage('networkError');
         } finally {
+            submissionLock.current = false;
             setIsSubmitting(false);
         }
     };
@@ -149,7 +165,27 @@ export default function CheckoutPage() {
                         </div>
                     </motion.div>
                 ) : (
-                    <>
+                    <form onSubmit={(event) => { event.preventDefault(); void handleOrder(); }}>
+                        <fieldset className="bg-zinc-900/50 border border-white/5 rounded-xl p-6 mb-6 space-y-4" disabled={isSubmitting}>
+                            <legend className="text-sm font-bold text-zinc-300 px-2">{text.deliveryAddress}</legend>
+                            <p className="text-xs text-zinc-400">{text.country}: United Arab Emirates (AE)</p>
+                            {(['recipientName', 'phone', 'addressLine1', 'addressLine2'] as const).map((field) => (
+                                <label key={field} className="block text-sm text-zinc-300">
+                                    {text[field]}
+                                    <input name={field} value={address[field] ?? ''} required={field !== 'addressLine2'} minLength={field === 'recipientName' ? 2 : field === 'addressLine1' ? 5 : undefined} maxLength={field === 'recipientName' ? 100 : field === 'phone' ? 30 : 250}
+                                        type={field === 'phone' ? 'tel' : 'text'} autoComplete={field === 'recipientName' ? 'shipping name' : field === 'phone' ? 'shipping tel' : field === 'addressLine1' ? 'shipping address-line1' : 'shipping address-line2'}
+                                        onChange={(event) => setAddress((value) => ({ ...value, [field]: event.target.value }))}
+                                        className="block mt-1 w-full bg-black border border-white/20 rounded-lg p-3 text-white" />
+                                </label>
+                            ))}
+                            <label className="block text-sm text-zinc-300">{text.emirate}
+                                <select name="emirate" required value={address.emirate} autoComplete="shipping address-level1" onChange={(event) => setAddress((value) => ({ ...value, emirate: event.target.value }))} className="block mt-1 w-full bg-black border border-white/20 rounded-lg p-3 text-white">
+                                    <option value="">{text.selectEmirate}</option>
+                                    {UAE_EMIRATES.map((emirate) => <option key={emirate}>{emirate}</option>)}
+                                </select>
+                            </label>
+                            <p className="text-xs text-zinc-500">{text.phoneHint}</p>
+                        </fieldset>
                         {/* 상품 목록 */}
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
@@ -237,6 +273,7 @@ export default function CheckoutPage() {
                         {/* 에러 메시지 */}
                         {errorMessage && (
                             <motion.p
+                                role="alert"
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 className="text-red-400 text-sm text-center bg-red-400/10 rounded-lg px-4 py-3 mb-4"
@@ -252,18 +289,20 @@ export default function CheckoutPage() {
                             transition={{ delay: 0.15 }}
                         >
                             <button
-                                onClick={handleOrder}
-                                disabled={isSubmitting || items.length === 0}
+                                type="submit"
+                                disabled={isSubmitting || items.length === 0 || sessionStatus === 'loading'}
                                 className="w-full py-4 bg-linear-to-r from-brand-neon to-purple-500 text-black font-bold text-lg rounded-xl flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 <Package className="w-5 h-5" />
                                 {isSubmitting ? text.submitting : text.submit}
                             </button>
-                            <p className="text-xs text-zinc-500 text-center mt-3">
-                                {text.pendingNotice}
-                            </p>
+                            {errorMessage !== 'commerceUnavailable' && (
+                                <p className="text-xs text-zinc-500 text-center mt-3">
+                                    {text.pendingNotice}
+                                </p>
+                            )}
                         </motion.div>
-                    </>
+                    </form>
                 )}
 
             </div>

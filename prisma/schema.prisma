@@ -42,6 +42,7 @@ model User {
   benefitAudits          BenefitAdminAudit[]    @relation("BenefitAuditActor")
   adminStepUpProofs      AdminStepUpProof[]     @relation("AdminStepUpActor")
   inventoryAdjustments   InventoryAdjustment[]  @relation("InventoryAdjustmentActor")
+  paymentReviews         PaymentReviewRecord[] @relation("PaymentReviewActor")
   consents               UserConsent[]
 
   @@index([email])
@@ -283,6 +284,13 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum OrderReservationStatus {
+  NONE
+  ACTIVE
+  RELEASED
+  COMMITTED
+}
+
 model Order {
   id             String      @id @default(cuid())
   userId         String
@@ -292,11 +300,126 @@ model Order {
   shipping       Int
   total          Int
   status         OrderStatus @default(PENDING)
-  idempotencyKey String?     @unique
+  idempotencyKey String?
+  requestHash String?
+  shippingAddress Json?
+  currency String @default("AED")
+  reservationStatus OrderReservationStatus @default(NONE)
+  reservationExpiresAt DateTime?
+  reservationReleasedAt DateTime?
+  reservationReleaseReason String?
+  reservations OrderReservation[]
+  paymentAttempt PaymentAttempt?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
   @@index([userId, createdAt])
+  @@unique([userId, idempotencyKey])
+  @@index([reservationStatus, reservationExpiresAt])
+}
+
+model OrderReservation {
+  id String @id @default(cuid())
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId String
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity Int
+
+  @@unique([orderId, variantId])
+  @@index([variantId])
+}
+
+enum PaymentAttemptStatus {
+  CREATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REQUIRES_REVIEW
+}
+
+enum PaymentEventKind {
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentEventResult {
+  APPLIED
+  IGNORED
+  REJECTED
+  REVIEW
+}
+
+model PaymentAttempt {
+  id String @id @default(cuid())
+  orderId String @unique
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  provider String
+  externalPaymentId String?
+  amountMinor Int
+  currency String
+  status PaymentAttemptStatus @default(CREATED)
+  reviewReason String?
+  events PaymentEvent[]
+  reviewStatus PaymentReviewStatus @default(OPEN)
+  reviewRevision Int @default(0)
+  reviewRecords PaymentReviewRecord[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, externalPaymentId])
+  @@index([status, updatedAt])
+  @@index([reviewStatus, updatedAt])
+}
+
+enum PaymentReviewStatus {
+  OPEN
+  IN_PROGRESS
+  REVIEWED
+}
+
+model PaymentReviewRecord {
+  id String @id @default(cuid())
+  attemptId String
+  attempt PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  actorId String
+  actor User @relation("PaymentReviewActor", fields: [actorId], references: [id], onDelete: Restrict)
+  actorName String
+  disposition PaymentReviewStatus
+  previousStatus PaymentReviewStatus
+  note String
+  reference String?
+  expectedRevision Int
+  idempotencyKey String
+  requestHash String
+  paymentStatus PaymentAttemptStatus
+  orderStatus OrderStatus
+  reservationStatus OrderReservationStatus
+  reviewReason String?
+  createdAt DateTime @default(now())
+
+  @@unique([actorId, idempotencyKey])
+  @@index([attemptId, createdAt, id])
+}
+
+model PaymentEvent {
+  id String @id @default(cuid())
+  attemptId String
+  attempt PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  provider String
+  eventId String
+  externalPaymentId String
+  amountMinor Int
+  currency String
+  requestHash String
+  kind PaymentEventKind
+  result PaymentEventResult
+  createdAt DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([attemptId, createdAt])
 }
 
 model VerificationCode {
@@ -362,6 +485,7 @@ model ProductVariant {
   stock             Int      @default(5)
   isManuallySoldOut Boolean  @default(false)
   inventoryAdjustments InventoryAdjustment[]
+  orderReservations OrderReservation[]
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

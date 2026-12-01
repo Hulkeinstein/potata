@@ -9,7 +9,8 @@ const ITEMS = [
   { href: "/admin/inventory", label: "재고 운영", number: "03" },
   { href: "/admin/questions", label: "고객 문의", number: "04" },
   { href: "/admin/benefits", label: "쿠폰·포인트", number: "05" },
-  { href: "/admin/operations", label: "운영 이슈", number: "06" },
+  { href: "/admin/payments", label: "결제 검토", number: "06" },
+  { href: "/admin/operations", label: "운영 이슈", number: "07" },
 ] as const;
 
 export function AdminNav() {

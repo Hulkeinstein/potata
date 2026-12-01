@@ -1,10 +1,13 @@
+import { commerceSchemaReady, legacyOrderSelect } from "@/lib/commerce-schema";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import type { OrderItemSnapshot, OrderStatus } from "@/types";
-import { CommerceText, OrderDate, OrderStatusText } from '@/components/cart/CommerceText';
+import type { OrderItemSnapshot, OrderStatus, ShippingAddress } from "@/types";
+import { CommerceText, OrderDate, OrderStatusText, PaymentStatusText } from '@/components/cart/CommerceText';
+
+import { CancelOrderButton } from "@/components/cart/CancelOrderButton";
 
 // status 뱃지 스타일 매핑
 const STATUS_STYLES: Record<OrderStatus, string> = {
@@ -21,10 +24,14 @@ export default async function OrdersPage() {
   }
 
   // 본인 주문만 조회 (IDOR 방지 — userId 필터 필수)
-  const orders = await prisma.order.findMany({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: "desc" },
-  });
+  const ready = commerceSchemaReady();
+  const query = { where: { userId: session.user.id }, orderBy: { createdAt: "desc" as const } };
+  const orders = ready
+    ? await prisma.order.findMany({ ...query, include: { paymentAttempt: { select: { status: true } } } })
+    : (await prisma.order.findMany({ ...query, select: legacyOrderSelect })).map(order => ({
+        ...order, shippingAddress: null, reservationStatus: 'NONE' as const,
+        reservationExpiresAt: null, paymentAttempt: null,
+      }));
 
   return (
     <div className="min-h-screen bg-black pt-20 pb-24 text-white">
@@ -61,10 +68,17 @@ export default async function OrdersPage() {
 
         {/* 주문 목록 */}
         <div className="space-y-4">
-          {orders.map((order) => {
+          {orders.map((row) => {
+            // Legacy reads must select only columns that already exist. New
+            // fields remain absent until the independently verified schema gate.
+            const order = { ...row, shippingAddress: 'shippingAddress' in row ? row.shippingAddress : null,
+              reservationStatus: 'reservationStatus' in row ? row.reservationStatus : 'NONE',
+              reservationExpiresAt: 'reservationExpiresAt' in row ? row.reservationExpiresAt : null,
+              paymentAttempt: 'paymentAttempt' in row ? row.paymentAttempt as { status: import('@/types').PaymentAttemptStatus } | null : null };
             // Prisma Json 필드 캐스팅 (any 회피)
             const items = order.items as unknown as OrderItemSnapshot[];
             const status = order.status as OrderStatus;
+            const address = order.shippingAddress as unknown as ShippingAddress | null;
 
             return (
               <div
@@ -111,6 +125,16 @@ export default async function OrdersPage() {
                   ))}
                 </div>
 
+                {order.paymentAttempt && <p className="text-sm text-zinc-300"><CommerceText name="paymentStatus" />: <PaymentStatusText status={order.paymentAttempt.status} /></p>}
+                {address && <section className="text-sm text-zinc-300 space-y-1 border-t border-white/5 pt-3">
+                  <h2 className="font-semibold"><CommerceText name="deliveryAddress" /></h2>
+                  <p>{address.recipientName} · {address.phone}</p>
+                  <p>{address.addressLine1}{address.addressLine2 ? `, ${address.addressLine2}` : ''}</p>
+                  <p>{address.emirate}, {address.countryCode}</p>
+                </section>}
+                {order.reservationStatus === 'ACTIVE' && order.reservationExpiresAt && <p className="text-xs text-zinc-400"><CommerceText name="reservationUntil" />: <OrderDate date={order.reservationExpiresAt.toISOString()} /></p>}
+                {order.reservationStatus === 'RELEASED' && <p className="text-xs text-zinc-400"><CommerceText name="reservationReleased" /></p>}
+                {order.status === 'PENDING' && order.reservationStatus === 'ACTIVE' && <CancelOrderButton orderId={order.id} />}
                 {/* 결제 요약 */}
                 <div className="pt-2 border-t border-white/5 space-y-1.5 text-sm">
                   <div className="flex justify-between text-zinc-400">

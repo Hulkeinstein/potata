@@ -1,0 +1,83 @@
+
+> potata@0.1.0 db:migrate:deploy
+> prisma migrate deploy
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "potata_review_test_final", schema "public" at "127.0.0.1:55439"
+
+22 migrations found in prisma/migrations
+
+Applying migration `00000000000000_baseline`
+Applying migration `20260821120000_ootd_comments_notifications`
+Applying migration `20260822130000_follow_notifications`
+Applying migration `20260822130100_follow_notification_invariant`
+Applying migration `20260824133000_user_settings_size_guide`
+Applying migration `20260824151000_coupon_points_pilot`
+Applying migration `20260824154000_benefit_invariants`
+Applying migration `20260824160000_benefit_admin_audit`
+Applying migration `20260824163000_benefit_request_fingerprints`
+Applying migration `20260825120000_coupon_minimum_order_google_stepup`
+Applying migration `20260825183000_product_active_catalog`
+Applying migration `20260826110000_product_variant_inventory`
+Applying migration `20260826120000_product_variant_default_stock_five`
+Applying migration `20260826133000_inventory_adjustments`
+Applying migration `20260901173000_unified_signup_onboarding`
+Applying migration `20260901180000_user_fit_measurements`
+Applying migration `20260918120000_enable_rls_public_tables`
+Applying migration `20261012000000_product_bilingual_descriptions`
+Applying migration `20261014120000_rate_limit_bucket`
+Applying migration `20261201120000_order_reservations`
+Applying migration `20261201130000_payment_ledger`
+Applying migration `20261201140000_payment_reviews`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 00000000000000_baseline/
+    └─ migration.sql
+  └─ 20260821120000_ootd_comments_notifications/
+    └─ migration.sql
+  └─ 20260822130000_follow_notifications/
+    └─ migration.sql
+  └─ 20260822130100_follow_notification_invariant/
+    └─ migration.sql
+  └─ 20260824133000_user_settings_size_guide/
+    └─ migration.sql
+  └─ 20260824151000_coupon_points_pilot/
+    └─ migration.sql
+  └─ 20260824154000_benefit_invariants/
+    └─ migration.sql
+  └─ 20260824160000_benefit_admin_audit/
+    └─ migration.sql
+  └─ 20260824163000_benefit_request_fingerprints/
+    └─ migration.sql
+  └─ 20260825120000_coupon_minimum_order_google_stepup/
+    └─ migration.sql
+  └─ 20260825183000_product_active_catalog/
+    └─ migration.sql
+  └─ 20260826110000_product_variant_inventory/
+    └─ migration.sql
+  └─ 20260826120000_product_variant_default_stock_five/
+    └─ migration.sql
+  └─ 20260826133000_inventory_adjustments/
+    └─ migration.sql
+  └─ 20260901173000_unified_signup_onboarding/
+    └─ migration.sql
+  └─ 20260901180000_user_fit_measurements/
+    └─ migration.sql
+  └─ 20260918120000_enable_rls_public_tables/
+    └─ migration.sql
+  └─ 20261012000000_product_bilingual_descriptions/
+    └─ migration.sql
+  └─ 20261014120000_rate_limit_bucket/
+    └─ migration.sql
+  └─ 20261201120000_order_reservations/
+    └─ migration.sql
+  └─ 20261201130000_payment_ledger/
+    └─ migration.sql
+  └─ 20261201140000_payment_reviews/
+    └─ migration.sql
+
+All migrations have been successfully applied.

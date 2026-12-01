@@ -4,7 +4,7 @@ import { Mail, ArrowLeft, RefreshCw } from "lucide-react";
 import type { RefObject } from "react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { authMessages, type AuthMessageKey } from "@/lib/i18n/auth-messages";
-import { VERIFICATION_CODE_LENGTH } from "@/lib/auth";
+import { VERIFICATION_CODE_LENGTH } from "@/lib/auth-constants";
 
 type VerifyEmailFormProps = {
   readonly codes: readonly string[];

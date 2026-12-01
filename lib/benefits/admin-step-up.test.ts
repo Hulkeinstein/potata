@@ -22,3 +22,18 @@ describe("admin Google step-up", () => {
     expect(await consumeGoogleStepUp("admin-1", "token")).toBe(false);
   });
 });
+
+describe('step-up scope isolation', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it('issues payment proofs independently of the benefits default', async () => {
+    await startGoogleStepUp('admin-1', 'PAYMENT_REVIEW_WRITE');
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ scope: 'PAYMENT_REVIEW_WRITE' }) }));
+  });
+  it('cannot consume or verify a payment-scoped proof in the benefits scope', async () => {
+    mocks.updateMany.mockImplementation(({ where }) => Promise.resolve({ count: where.scope === 'PAYMENT_REVIEW_WRITE' ? 1 : 0 }));
+    expect(await verifyGoogleStepUp('admin-1', 'payment-token')).toBe(false);
+    expect(await consumeGoogleStepUp('admin-1', 'payment-token')).toBe(false);
+    expect(await verifyGoogleStepUp('admin-1', 'payment-token', 'PAYMENT_REVIEW_WRITE')).toBe(true);
+    expect(await consumeGoogleStepUp('admin-1', 'payment-token', 'PAYMENT_REVIEW_WRITE')).toBe(true);
+  });
+});

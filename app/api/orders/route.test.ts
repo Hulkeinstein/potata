@@ -1,268 +1,60 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-
-// vi.hoisted: mock 참조를 vi.mock 호이스팅보다 먼저 초기화 (TDZ 회피)
-const { authMock, orderCreate, orderFindUnique, orderFindFirst, orderFindMany, txOrderCreate, txProductFindMany, txVariantUpdateMany, productFindUnique } =
-  vi.hoisted(() => ({
-    authMock: vi.fn(),
-    orderCreate: vi.fn(),
-    orderFindUnique: vi.fn(),
-    orderFindFirst: vi.fn(),
-    orderFindMany: vi.fn(),
-    txOrderCreate: vi.fn(),
-    txProductFindMany: vi.fn(),
-    txVariantUpdateMany: vi.fn(),
-    productFindUnique: vi.fn(),
-  }));
-
-vi.mock("@/auth", () => ({ auth: authMock }));
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    order: {
-      findUnique: orderFindUnique,
-      findFirst: orderFindFirst,
-      findMany: orderFindMany,
-      create: orderCreate,
-    },
-    product: {
-      findUnique: productFindUnique,
-    },
-    // route가 prisma.$transaction(async tx => tx.order.create(...)) 사용
-    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) =>
-      fn({ product: { findMany: txProductFindMany }, productVariant: { updateMany: txVariantUpdateMany }, order: { create: txOrderCreate } })
-    ),
-  },
-}));
-
-import { type NextRequest } from "next/server";
-import { POST, GET } from "./route";
-
-// 테스트 fixture: PRODUCTS[0] 값과 동일 (id="1", price=719)
-const p = {
-  id: "1",
-  name: "Kalix T Jacket Black - 26SS",
-  brand: "The North Face White Label",
-  price: 719,
-  imageUrl: "https://kream-phinf.pstatic.net/MjAyNjAxMjJfMTY5/MDAxNzY5MDU5OTg1NDYw.5pHBpFjHOVcZNCXV6ztANvhSF8iN1YR-NKgntgy4soYg.Rfk67XmSl-1tcOF4wT-hPNyxyl7dr3mmgltZqs4zSBwg.PNG/a_fe5a41998e644efb82dd74b30e400d85.png",
-};
-
-function makeReq(
-  method: "POST" | "GET",
-  body?: unknown
-): NextRequest {
-  return new Request("http://localhost/api/orders", {
-    method,
-    headers: { "content-type": "application/json" },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  }) as unknown as NextRequest;
-}
-
-describe("POST /api/orders", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    txProductFindMany.mockImplementation(async () => {
-      const product = await productFindUnique();
-      return product ? [{ ...product, isActive: true, variants: [{ id: "v1", size: "", color: "", stock: 1000, isManuallySoldOut: false }] }] : [];
-    });
-    txVariantUpdateMany.mockResolvedValue({ count: 1 });
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), findMany: vi.fn() }));
+vi.mock('@/auth', () => ({ auth: mocks.auth }));
+vi.mock('@/lib/prisma', () => ({ prisma: { order: { findMany: mocks.findMany } } }));
+vi.mock('@/lib/order-service', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/order-service')>(), createReservedOrder: mocks.create }));
+import { POST, GET } from './route';
+import { OrderServiceError } from '@/lib/order-service';
+import type { NextRequest } from 'next/server';
+const address = { recipientName: 'QA User', phone: '+971501234567', countryCode: 'AE', emirate: 'Dubai', addressLine1: 'Test building 123' };
+const payload = { items: [{ productId: 'p1', quantity: 1 }], idempotencyKey: 'request-key-123456', shippingAddress: address };
+const request = (body: unknown = payload) => new Request('http://localhost/api/orders', { method: 'POST', body: JSON.stringify(body) }) as NextRequest;
+beforeEach(() => { vi.stubEnv("COMMERCE_SCHEMA_READY", "true"); vi.clearAllMocks(); vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'true'); mocks.auth.mockResolvedValue({ user: { id: 'u1' } }); });
+afterEach(() => vi.unstubAllEnvs());
+describe('orders gate and input', () => {
+  it.each([undefined, '', 'false', 'TRUE', '1', ' true '])('rejects disabled setting %s before consuming body or creating order', async value => {
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', value);
+    const req = request();
+    const res = await POST(req);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'COMMERCE_UNAVAILABLE' });
+    expect(req.bodyUsed).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
-
-  // 1. POST 미인증 → 401, DB 호출 없음
-  it("미인증 요청은 401이며 DB를 호출하지 않는다", async () => {
-    authMock.mockResolvedValue(null);
-
-    const res = await POST(makeReq("POST", { items: [{ productId: p.id, quantity: 1 }] }));
-
-    expect(res.status).toBe(401);
-    const json = (await res.json()) as { success: boolean; error: string };
-    expect(json.success).toBe(false);
-    expect(txOrderCreate).not.toHaveBeenCalled();
-    expect(orderCreate).not.toHaveBeenCalled();
+  it('does not create orders before migrations are confirmed', async () => {
+    vi.stubEnv('COMMERCE_SCHEMA_READY', undefined);
+    const req = request(); expect((await POST(req)).status).toBe(503);
+    expect(req.bodyUsed).toBe(false); expect(mocks.create).not.toHaveBeenCalled();
   });
-
-  // 3. POST 정상 — 가격 재계산·총계·상태·userId 검증
-  it("정상 요청 시 200, txOrderCreate 호출 인자에 서버 재계산 값 포함", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(p);
-    const mockOrder = { id: "order1", userId: "u1", status: "PENDING" };
-    txOrderCreate.mockResolvedValue(mockOrder);
-
-    const quantity = 2;
-    const res = await POST(
-      makeReq("POST", { items: [{ productId: p.id, quantity }] })
-    );
-
+  it('authenticates before the gate', async () => {
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'false'); mocks.auth.mockResolvedValue(null);
+    expect((await POST(request())).status).toBe(401);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it.each([{ ...payload, shippingAddress: undefined }, { ...payload, idempotencyKey: undefined }, { ...payload, items: [{ productId: 'p1', quantity: 1, size: {} }] }])('rejects invalid contract before reservation', async body => {
+    expect((await POST(request(body))).status).toBe(400);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it('passes only authenticated ownership and normalized fields', async () => {
+    mocks.create.mockResolvedValue({ id: 'o1' });
+    const res = await POST(request({ ...payload, userId: 'attacker', total: 1 }));
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { success: boolean; data: unknown };
-    expect(json.success).toBe(true);
-
-    const expectedSubtotal = p.price * quantity; // 719 * 2 = 1438
-    const expectedShipping = 0; // AED 500 이상은 무료배송
-    const expectedTotal = expectedSubtotal + expectedShipping; // 1438
-
-    expect(txOrderCreate).toHaveBeenCalledTimes(1);
-    const callArg = txOrderCreate.mock.calls[0][0] as {
-      data: {
-        total: number;
-        status: string;
-        userId: string;
-        items: Array<{ price: number }>;
-        subtotal: number;
-        shipping: number;
-      };
-    };
-    expect(callArg.data.total).toBe(expectedTotal);
-    expect(callArg.data.status).toBe("PENDING");
-    expect(callArg.data.userId).toBe("u1");
-    expect(callArg.data.items[0].price).toBe(p.price); // 서버 조회값
-    expect(callArg.data.subtotal).toBe(expectedSubtotal);
-    expect(callArg.data.shipping).toBe(expectedShipping);
+    expect(mocks.create).toHaveBeenCalledWith('u1', { ...payload, items: [{ productId: 'p1', quantity: 1, size: '', color: '' }] });
   });
-
-  // 4. 가격 조작 무시 — 클라이언트가 보낸 price:1은 무시, 서버 DB 가격 사용
-  it("클라이언트가 보낸 price 필드는 무시하고 서버 PRODUCTS 가격을 사용한다", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(p);
-    txOrderCreate.mockResolvedValue({ id: "order2" });
-
-    // items에 조작된 price:1 포함
-    const res = await POST(
-      makeReq("POST", {
-        items: [{ productId: p.id, quantity: 1, price: 1, name: "hacked" }],
-      })
-    );
-
-    expect(res.status).toBe(200);
-    const callArg = txOrderCreate.mock.calls[0][0] as {
-      data: { items: Array<{ price: number }>; total: number };
-    };
-    // 서버 가격 기준
-    expect(callArg.data.items[0].price).toBe(p.price);
-    expect(callArg.data.total).toBe(p.price);
+  it('returns payload conflicts with a stable code', async () => {
+    mocks.create.mockRejectedValue(new OrderServiceError('Conflict', 409, 'IDEMPOTENCY_CONFLICT'));
+    const res = await POST(request());
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
   });
-
-  // 5. 없는 productId → 400, create 미호출
-  it("존재하지 않는 productId는 400을 반환하고 DB를 호출하지 않는다", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(null);
-
-    const res = await POST(
-      makeReq("POST", { items: [{ productId: "nonexistent", quantity: 1 }] })
-    );
-
-    expect(res.status).toBe(400);
-    const json = (await res.json()) as { success: boolean; error: string };
-    expect(json.success).toBe(false);
-    expect(json.error).toMatch(/nonexistent/);
-    expect(txOrderCreate).not.toHaveBeenCalled();
+  it('selects only legacy columns before migrations without closing order history', async () => {
+    vi.stubEnv('COMMERCE_SCHEMA_READY', 'false'); mocks.findMany.mockResolvedValue([]);
+    expect((await GET()).status).toBe(200);
+    expect(mocks.findMany.mock.calls[0][0].select).toEqual({ id: true, userId: true, items: true, subtotal: true, shipping: true, total: true, status: true, idempotencyKey: true, createdAt: true, updatedAt: true });
   });
-
-  // 6a. quantity 0 → 400
-  it("quantity 0은 400을 반환한다", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-
-    const res = await POST(
-      makeReq("POST", { items: [{ productId: p.id, quantity: 0 }] })
-    );
-
-    expect(res.status).toBe(400);
-    expect(txOrderCreate).not.toHaveBeenCalled();
-  });
-
-  // 6b. quantity -1 → 400
-  it("quantity 음수는 400을 반환한다", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-
-    const res = await POST(
-      makeReq("POST", { items: [{ productId: p.id, quantity: -1 }] })
-    );
-
-    expect(res.status).toBe(400);
-    expect(txOrderCreate).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { subtotal: 499, shipping: 30, total: 529 },
-    { subtotal: 500, shipping: 0, total: 500 },
-    { subtotal: 501, shipping: 0, total: 501 },
-  ])("서버 소계 AED $subtotal의 배송비·총계를 재계산한다", async ({ subtotal, shipping, total }) => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue({ ...p, price: subtotal });
-    txOrderCreate.mockResolvedValue({ id: `shipping-${subtotal}` });
-
-    const res = await POST(makeReq("POST", {
-      items: [{ productId: p.id, quantity: 1, price: 1 }],
-      subtotal: 1,
-      shipping: 999,
-      total: 1,
-    }));
-
-    expect(res.status).toBe(200);
-    const callArg = txOrderCreate.mock.calls[0][0] as {
-      data: { subtotal: number; shipping: number; total: number; items: Array<{ price: number }> };
-    };
-    expect(callArg.data).toMatchObject({ subtotal, shipping, total });
-    expect(callArg.data.items[0].price).toBe(subtotal);
-  });
-
-  // 8. 멱등성 — idempotencyKey가 기존 주문과 일치하면 create 없이 기존 주문 반환
-  it("idempotencyKey가 기존 주문과 일치하면 기존 주문을 반환하고 create를 호출하지 않는다", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    productFindUnique.mockResolvedValue(p);
-    const existingOrder = { id: "existing-order", userId: "u1", status: "PENDING" };
-    orderFindFirst.mockResolvedValue(existingOrder);
-
-    const res = await POST(
-      makeReq("POST", {
-        items: [{ productId: p.id, quantity: 1 }],
-        idempotencyKey: "idem-key-123",
-      })
-    );
-
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as { success: boolean; data: typeof existingOrder };
-    expect(json.success).toBe(true);
-    expect(json.data).toEqual(existingOrder);
-    expect(txOrderCreate).not.toHaveBeenCalled();
-    expect(orderFindFirst).toHaveBeenCalledWith({
-      where: { idempotencyKey: "idem-key-123", userId: "u1" },
-    });
-  });
-});
-
-describe("GET /api/orders", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  // 2. GET 미인증 → 401
-  it("미인증 요청은 401을 반환한다", async () => {
-    authMock.mockResolvedValue(null);
-
-    const res = await GET();
-
-    expect(res.status).toBe(401);
-    const json = (await res.json()) as { success: boolean };
-    expect(json.success).toBe(false);
-    expect(orderFindMany).not.toHaveBeenCalled();
-  });
-
-  // 9. GET 정상 — findMany 호출 인자에 세션 userId 사용, createdAt desc (IDOR 방지)
-  it("인증된 요청은 세션 userId로 findMany를 호출하고 createdAt desc 정렬 (IDOR 방지)", async () => {
-    authMock.mockResolvedValue({ user: { id: "u1" } });
-    const mockOrders = [{ id: "o1", userId: "u1" }];
-    orderFindMany.mockResolvedValue(mockOrders);
-
-    const res = await GET();
-
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as { success: boolean; data: typeof mockOrders };
-    expect(json.success).toBe(true);
-    expect(json.data).toEqual(mockOrders);
-
-    // IDOR 방지: 쿼리파라미터 userId 무시, 세션값만 사용
-    expect(orderFindMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      orderBy: { createdAt: "desc" },
-    });
+  it('allows owned history when orders are closed', async () => {
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'false'); mocks.findMany.mockResolvedValue([]);
+    expect((await GET()).status).toBe(200);
+    expect(mocks.findMany).toHaveBeenCalledWith({ where: { userId: 'u1' }, orderBy: { createdAt: 'desc' } });
   });
 });
