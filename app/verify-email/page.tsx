@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { VerifyEmailForm } from "@/components/signup/VerifyEmailForm";
 import { CheckCircle } from "lucide-react";
-import { VERIFICATION_CODE_LENGTH } from "@/lib/auth";
+import { VERIFICATION_CODE_LENGTH } from "@/lib/auth-constants";
 import type { AuthApiResponse } from "@/types";
 
 const EMPTY_CODES = Array.from({ length: VERIFICATION_CODE_LENGTH }, () => "");

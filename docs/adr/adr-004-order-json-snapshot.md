@@ -119,3 +119,8 @@ total    = subtotal + shipping
 - **재검증 소스 변경**: P3에서 카탈로그 `Product` DB화 시 서버 재검증 소스(`data/dummy.ts`)를 변경해야 한다. 재검증 함수를 `getProductById` 단일 지점으로 추상화해 변경 범위를 최소화하는 것으로 완화.
 - **PENDING 주문 누적**: 결제 연동 전까지 모든 주문이 `PENDING` 상태로 누적된다. 결제 PR 이전까지 수용.
 - **비회원 주문 불가**: 로그인 필수 결정으로 비회원 전환율 최적화는 추후 별도 검토 필요.
+
+
+## 2026-12-01 후속 변경 — 공통 결제 기반
+
+위 결정은 초기 MVP 이력이다. 이후 카탈로그 DB 이전·배송주소/예약 원장에 이어 PaymentAttempt/PaymentEvent를 추가했다. Order.items JSON과 당시 가격 snapshot은 유지하며, PAID는 공통 내부 결제 서비스가 검증된 이벤트와 유효 예약을 원자 대조한 경우에만 확정한다. 실제 PSP/서명 검증 adapter·공개 webhook은 미연결이고 결제 생성 API는503이다. PENDING 주문 보유를 구매 인증으로 간주하던 임시 정책은 PAID 주문 기준으로 변경했다. [현재 계약](../work-plans/payment-foundation.md)을 따른다. 운영 migration·실결제 검증 완료를 의미하지 않는다.

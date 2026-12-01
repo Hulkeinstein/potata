@@ -143,7 +143,7 @@ export function AdminInventoryAdjustmentPanel({ variant }: { readonly variant: I
   }
 
   return <section className="space-y-3 rounded bg-zinc-900 p-3" aria-label={`${optionLabel(variant)} 재고 조정`}>
-    <div className="flex flex-wrap items-center gap-3"><span className="min-w-24 text-sm">{optionLabel(variant)}</span><span className="text-sm text-zinc-300">현재 재고 {variant.stock}</span><span className={variant.isManuallySoldOut ? "text-xs text-amber-400" : "text-xs text-zinc-400"}>{variant.isManuallySoldOut ? "수동 품절" : variant.stock === 0 ? "품절" : variant.stock <= 3 ? "저재고" : "정상"}</span></div>
+    <div className="flex flex-wrap items-center gap-3"><span className="min-w-24 text-sm">{optionLabel(variant)}</span><span className="text-sm text-zinc-300">판매 가능 재고 {variant.stock}</span><span className={variant.isManuallySoldOut ? "text-xs text-amber-400" : "text-xs text-zinc-400"}>{variant.isManuallySoldOut ? "수동 품절" : variant.stock === 0 ? "품절" : variant.stock <= 3 ? "저재고" : "정상"}</span></div>
     <form onSubmit={(event) => void submit(event)} className="flex flex-wrap items-end gap-2">
       <label className="text-xs">유형<select value={type} onChange={(event) => changeType(adjustmentTypeFromValue(event.target.value))} className="mt-1 block rounded bg-black p-2">{TYPES.map((value) => <option key={value} value={value}>{TYPE_LABELS[value]}</option>)}</select></label>
       <label className="text-xs">조정 수량<input aria-label={`${variant.id} 조정 수량`} type="number" required value={delta} onChange={(event) => setDelta(event.target.value)} className="mt-1 block w-24 rounded bg-black p-2" /></label>

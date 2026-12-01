@@ -28,17 +28,17 @@ export async function recomputeProductRating(
 }
 
 /**
- * 구매자 권한 판정 — 유저가 해당 상품을 주문한 적 있는가.
+ * 구매자 권한 판정 — 유저가 해당 상품을 결제 확정한 주문을 보유하는가.
  * ADR-004: Order.items는 Json 컬럼(관계형 OrderItem 없음)이라 Prisma where로 직접 필터 불가
  * → 유저 Order를 fetch 후 JS로 items 배열에서 productId 포함 여부 판정(유일 경로).
- * 결제 게이트웨이 미연동 → status 무관(PENDING 포함) "해당 상품 포함 주문 보유 = 구매" 간주.
+ * 예약/미결제/취소 주문은 구매 인증으로 인정하지 않는다.
  */
 export async function hasPurchasedProduct(
   userId: string,
   productId: string,
 ): Promise<boolean> {
   const orders = await prisma.order.findMany({
-    where: { userId },
+    where: { userId, status: "PAID" },
     select: { items: true },
   });
   return orders.some((o) =>

@@ -1,0 +1,15 @@
+
+> potata@0.1.0 test
+> vitest run lib/payment-lifecycle.integration.test.ts
+
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+(node:16478) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.12 /Users/azzi/Wonjin Dev/potata
+
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  19:55:17
+   Duration  600ms (transform 33ms, setup 14ms, import 46ms, tests 235ms, environment 200ms)

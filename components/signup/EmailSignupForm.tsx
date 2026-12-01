@@ -4,7 +4,7 @@ import { authMessages, authErrorKey, type AuthMessageKey } from "@/lib/i18n/auth
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, X } from "lucide-react";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth-constants";
 import type { AuthApiResponse, SignupRequest } from "@/types";
 export function EmailSignupForm({ onClose }: { readonly onClose: () => void }) {
   const { locale } = useLanguage(); const t = authMessages[locale];

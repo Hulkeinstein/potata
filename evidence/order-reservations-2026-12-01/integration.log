@@ -1,0 +1,15 @@
+
+> potata@0.1.0 test
+> vitest run lib/order-lifecycle.integration.test.ts app/api/orders/route.integration.test.ts
+
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+(node:12843) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.12 /Users/azzi/Wonjin Dev/potata
+
+
+ Test Files  2 passed (2)
+      Tests  18 passed (18)
+   Start at  19:36:07
+   Duration  637ms (transform 74ms, setup 25ms, import 131ms, tests 335ms, environment 465ms)
