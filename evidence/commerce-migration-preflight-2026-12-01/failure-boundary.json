@@ -1,0 +1,16 @@
+{
+  "version": "17.12",
+  "prisma": "7.10.1",
+  "containsProductionData": false,
+  "syntheticOnly": true,
+  "probe_table": "\"PreflightAtomicityProbe\"",
+  "prior_new_migrations_committed": "3",
+  "failed_history_rows": "1",
+  "observedFileAtomicity": false,
+  "observedAllMigrationBatchAtomicity": false,
+  "probeTrackedInRepository": false,
+  "unwrappedProbe": {
+    "relrowsecurity": false,
+    "rows": "1"
+  }
+}

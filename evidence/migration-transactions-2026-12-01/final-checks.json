@@ -1,0 +1,39 @@
+{
+  "status": "PASS",
+  "migrationStatus": {
+    "exitCode": 0,
+    "failedHistoryBlocked": false,
+    "schemaUpToDate": true,
+    "schemaDiffEmpty": false
+  },
+  "schemaParity": {
+    "exitCode": 0,
+    "failedHistoryBlocked": false,
+    "schemaUpToDate": false,
+    "schemaDiffEmpty": true
+  },
+  "retries": [
+    {
+      "migration": 1,
+      "exitCode": 1,
+      "failedHistoryBlocked": true,
+      "schemaUpToDate": false,
+      "schemaDiffEmpty": false
+    },
+    {
+      "migration": 2,
+      "exitCode": 1,
+      "failedHistoryBlocked": true,
+      "schemaUpToDate": false,
+      "schemaDiffEmpty": false
+    },
+    {
+      "migration": 3,
+      "exitCode": 1,
+      "failedHistoryBlocked": true,
+      "schemaUpToDate": false,
+      "schemaDiffEmpty": false
+    }
+  ],
+  "productionAccess": false
+}

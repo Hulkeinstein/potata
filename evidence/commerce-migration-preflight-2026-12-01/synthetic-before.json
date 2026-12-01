@@ -1,0 +1,536 @@
+{
+  "columns": [
+    {
+      "table_name": "AdminStepUpProof",
+      "columns": [
+        "id",
+        "actorId",
+        "tokenHash",
+        "scope",
+        "expiresAt",
+        "verifiedAt",
+        "consumedAt",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "Answer",
+      "columns": [
+        "id",
+        "questionId",
+        "userId",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "BenefitAdminAudit",
+      "columns": [
+        "id",
+        "action",
+        "targetId",
+        "actorId",
+        "reason",
+        "idempotencyKey",
+        "createdAt",
+        "requestHash"
+      ]
+    },
+    {
+      "table_name": "CartItem",
+      "columns": [
+        "id",
+        "userId",
+        "productId",
+        "size",
+        "color",
+        "quantity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "CouponCampaign",
+      "columns": [
+        "id",
+        "name",
+        "ratePercent",
+        "maxDiscountAed",
+        "scope",
+        "brands",
+        "active",
+        "reason",
+        "expiresAt",
+        "creatorId",
+        "createdAt",
+        "updatedAt",
+        "minOrderAed"
+      ]
+    },
+    {
+      "table_name": "CouponIssuanceBatch",
+      "columns": [
+        "id",
+        "campaignId",
+        "audience",
+        "recipientCountSnapshot",
+        "targetEmail",
+        "actorId",
+        "reason",
+        "idempotencyKey",
+        "status",
+        "createdAt",
+        "completedAt",
+        "audienceDigest",
+        "requestHash"
+      ]
+    },
+    {
+      "table_name": "Follow",
+      "columns": [
+        "id",
+        "followerId",
+        "followingId",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "InventoryAdjustment",
+      "columns": [
+        "id",
+        "variantId",
+        "actorId",
+        "type",
+        "delta",
+        "stockBefore",
+        "stockAfter",
+        "reason",
+        "requestHash",
+        "idempotencyKey",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "LegalDocumentVersion",
+      "columns": [
+        "id",
+        "type",
+        "version",
+        "locale",
+        "contentHash",
+        "status",
+        "publishedAt",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "Notification",
+      "columns": [
+        "id",
+        "recipientId",
+        "actorId",
+        "postId",
+        "type",
+        "sourceCommentId",
+        "sourceLikeId",
+        "readAt",
+        "createdAt",
+        "sourceFollowId"
+      ]
+    },
+    {
+      "table_name": "OOTDComment",
+      "columns": [
+        "id",
+        "postId",
+        "userId",
+        "content",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "OOTDLike",
+      "columns": [
+        "id",
+        "userId",
+        "postId",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "OOTDPost",
+      "columns": [
+        "id",
+        "userId",
+        "imageUrls",
+        "caption",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "OOTDPostProduct",
+      "columns": [
+        "id",
+        "postId",
+        "productId"
+      ]
+    },
+    {
+      "table_name": "Order",
+      "columns": [
+        "id",
+        "userId",
+        "items",
+        "subtotal",
+        "shipping",
+        "total",
+        "status",
+        "idempotencyKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "PointLedgerEntry",
+      "columns": [
+        "id",
+        "userId",
+        "type",
+        "amount",
+        "reason",
+        "actorId",
+        "trustedOrderId",
+        "sourceKey",
+        "reversesSourceKey",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "PointPolicy",
+      "columns": [
+        "id",
+        "version",
+        "rateBasisPoints",
+        "perOrderCap",
+        "scope",
+        "brands",
+        "activationEvent",
+        "active",
+        "reason",
+        "effectiveFrom",
+        "effectiveUntil",
+        "creatorId",
+        "createdAt",
+        "idempotencyKey",
+        "requestHash"
+      ]
+    },
+    {
+      "table_name": "Product",
+      "columns": [
+        "id",
+        "name",
+        "brand",
+        "price",
+        "originalPrice",
+        "discountRate",
+        "imageUrl",
+        "images",
+        "category",
+        "description",
+        "sizes",
+        "colors",
+        "tags",
+        "rating",
+        "reviewCount",
+        "viewCount",
+        "isNew",
+        "isBest",
+        "isHot",
+        "createdAt",
+        "updatedAt",
+        "sizeGuide",
+        "isActive",
+        "descriptionKo",
+        "descriptionEn"
+      ]
+    },
+    {
+      "table_name": "ProductVariant",
+      "columns": [
+        "id",
+        "productId",
+        "size",
+        "color",
+        "stock",
+        "isManuallySoldOut",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "Question",
+      "columns": [
+        "id",
+        "userId",
+        "productId",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "RateLimitBucket",
+      "columns": [
+        "key",
+        "windowStart",
+        "count",
+        "expiresAt"
+      ]
+    },
+    {
+      "table_name": "RecentTryOn",
+      "columns": [
+        "id",
+        "userId",
+        "productId",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "Review",
+      "columns": [
+        "id",
+        "userId",
+        "productId",
+        "rating",
+        "comment",
+        "imageUrls",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "table_name": "User",
+      "columns": [
+        "id",
+        "email",
+        "name",
+        "passwordHash",
+        "emailVerified",
+        "avatar",
+        "handle",
+        "createdAt",
+        "updatedAt",
+        "onboardingCompletedAt"
+      ]
+    },
+    {
+      "table_name": "UserConsent",
+      "columns": [
+        "id",
+        "userId",
+        "documentVersionId",
+        "action",
+        "source",
+        "occurredAt"
+      ]
+    },
+    {
+      "table_name": "UserCouponGrant",
+      "columns": [
+        "id",
+        "campaignId",
+        "batchId",
+        "userId",
+        "revokedAt",
+        "revokedById",
+        "revocationReason",
+        "createdAt",
+        "revocationKey"
+      ]
+    },
+    {
+      "table_name": "UserSettings",
+      "columns": [
+        "userId",
+        "preferredSize",
+        "aiCoordinatorEnabled",
+        "createdAt",
+        "updatedAt",
+        "heightCm",
+        "weightKg"
+      ]
+    },
+    {
+      "table_name": "VerificationCode",
+      "columns": [
+        "id",
+        "email",
+        "name",
+        "passwordHash",
+        "code",
+        "expiresAt",
+        "attempts",
+        "createdAt"
+      ]
+    },
+    {
+      "table_name": "WishlistItem",
+      "columns": [
+        "id",
+        "userId",
+        "productId",
+        "createdAt"
+      ]
+    }
+  ],
+  "snapshot": [
+    {
+      "table": "AdminStepUpProof",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Answer",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "BenefitAdminAudit",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "CartItem",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "CouponCampaign",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "CouponIssuanceBatch",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Follow",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "InventoryAdjustment",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "LegalDocumentVersion",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Notification",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "OOTDComment",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "OOTDLike",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "OOTDPost",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "OOTDPostProduct",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Order",
+      "rows": "1",
+      "hash": "0af747179c1125f91c5c007bab28d7e3"
+    },
+    {
+      "table": "PointLedgerEntry",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "PointPolicy",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Product",
+      "rows": "1",
+      "hash": "1d99b40bf32771f5cfea783c6b1d4965"
+    },
+    {
+      "table": "ProductVariant",
+      "rows": "1",
+      "hash": "fcdb6e3639e5aa1368f02f75622f9fee"
+    },
+    {
+      "table": "Question",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "RateLimitBucket",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "RecentTryOn",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "Review",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "User",
+      "rows": "1",
+      "hash": "2a4d39e114efa80eb658c5574b718004"
+    },
+    {
+      "table": "UserConsent",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "UserCouponGrant",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "UserSettings",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "VerificationCode",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "table": "WishlistItem",
+      "rows": "0",
+      "hash": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  ]
+}

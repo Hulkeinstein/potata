@@ -1,0 +1,11 @@
+{
+  "database": "127.0.0.1:55440/potata_preflight_source17",
+  "version": "17.12",
+  "containsProductionData": false,
+  "counts": {
+    "users": "1",
+    "products": "1",
+    "variants": "1",
+    "orders": "1"
+  }
+}

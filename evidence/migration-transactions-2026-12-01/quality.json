@@ -1,0 +1,90 @@
+{
+  "status": "PASS_WITH_BUILD_ENVIRONMENT_LIMITATION",
+  "unitTests": {
+    "passed": 1210,
+    "skipped": 71,
+    "skippedReason": "DB opt-in suites; tested commerce subset separately"
+  },
+  "commerceIntegration": {
+    "files": 4,
+    "passed": 42,
+    "source": "fresh synthetic-only PostgreSQL17.12, not production data clone"
+  },
+  "typegen": "PASS",
+  "typecheck": "PASS",
+  "lint": {
+    "errors": 0,
+    "warnings": 3,
+    "allWarningsPreexisting": true
+  },
+  "webpackProductionBuild": {
+    "status": "PASS",
+    "staticPages": 58,
+    "finalArtifactRebuilt": true
+  },
+  "defaultTurbopackBuild": {
+    "status": "ENVIRONMENT_BLOCKED",
+    "attempts": 2,
+    "reason": "PostCSS worker process port binding EPERM, including escalated retry"
+  },
+  "remoteCI": "NOT_RUN",
+  "productionDBApplied": false,
+  "productionSettingsChanged": false,
+  "localLogDigests": [
+    {
+      "file": "/private/tmp/potata-atomic-nondb-tests.log",
+      "bytes": 809,
+      "sha256": "07edd42b23ee6fbdf4e86cde480da583ad77fe6e8d19ee5b18233abe0679df4a"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-typegen.log",
+      "bytes": 59,
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-types.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-final-lint.log",
+      "bytes": 615,
+      "sha256": "fe6247b4135b32967f9f01b3f905300f8cef41a49e4eba1f5a971d594073c767"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-commerce17-migrate.log",
+      "bytes": 3325,
+      "sha256": "79c3b3a65f3eb7b1b57c9bb0346d09f105d8dff3f7ce68ad7ab7af3fe7b18ed7"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-commerce17-integration.log",
+      "bytes": 856,
+      "sha256": "083d21b44270eb0097f9e52677f132b87640b576fbbb0c155c81d5ac50a957af"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-commerce17-parity.log",
+      "bytes": 70,
+      "sha256": "83a3899d598a301cb810d4a0f8fa71a7f9514cf5009373f46a2e2e115405950c"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-build-webpack.log",
+      "bytes": 3763,
+      "sha256": "a184bbeca7ca853375f8c6aab315bda5524cfe3690f9ddd890b7e9725b9ce765"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-build-turbopack.log",
+      "bytes": 4637,
+      "sha256": "e80e7d743f4def7638517a543ed64eca25a0902c80ca0b4dbf076fc9f729e019"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-build-turbopack-final.log",
+      "bytes": 4637,
+      "sha256": "bb363259352eae614db20c0ef8718a12260ce4e1cd65e9675bea5a9c74e919df"
+    },
+    {
+      "file": "/private/tmp/potata-atomic-final-webpack.log",
+      "bytes": 3721,
+      "sha256": "57d80bd4f2e24ff1255e7526b48b813a8c35d00e89bd5fb14917c577838cbf39"
+    }
+  ]
+}

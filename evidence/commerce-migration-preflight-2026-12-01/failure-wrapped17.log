@@ -1,0 +1,12 @@
+Loaded Prisma config from ../../../../private/tmp/potata-preflight-atomic/prisma.config.ts.
+
+Prisma schema loaded from ../../../../private/tmp/potata-preflight-atomic/schema.prisma.
+Datasource "db": PostgreSQL database "potata_preflight_atomic17", schema "public" at "127.0.0.1:55440"
+
+23 migrations found in prisma/migrations
+
+Applying migration `20261201120000_order_reservations`
+Applying migration `20261201130000_payment_ledger`
+Applying migration `20261201140000_payment_reviews`
+Applying migration `20261201990000_atomicity_probe`
+Error: ERROR: current transaction is aborted, commands ignored until end of transaction block

@@ -1,0 +1,36 @@
+{
+  "version": "17.12",
+  "containsProductionData": false,
+  "dataPreserved": true,
+  "appTablesCompared": 29,
+  "legacyOrder": {
+    "status": "PENDING",
+    "total": 130,
+    "currency": "AED",
+    "reservationStatus": "NONE",
+    "requestHash": null,
+    "shippingAddress": null
+  },
+  "history": {
+    "applied": "22",
+    "unfinished": "0"
+  },
+  "newTableRls": [
+    {
+      "relname": "OrderReservation",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentAttempt",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentEvent",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentReviewRecord",
+      "relrowsecurity": true
+    }
+  ]
+}

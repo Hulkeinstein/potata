@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "host": "127.0.0.1",
+      "port": 55439,
+      "result": "ECONNREFUSED"
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 55441,
+      "result": "ECONNREFUSED"
+    }
+  ],
+  "dataDirectoriesPreserved": true
+}

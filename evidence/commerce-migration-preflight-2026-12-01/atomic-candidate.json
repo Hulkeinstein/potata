@@ -1,0 +1,29 @@
+{
+  "version": "17.12",
+  "prisma": "7.10.1",
+  "syntheticOnly": true,
+  "repositoryMigrationsChanged": false,
+  "probe_table": null,
+  "prior_new_migrations_committed": "3",
+  "observedWrappedFileRollback": true,
+  "prior29TableRowsPreserved": true,
+  "newTablesRls": [
+    {
+      "relname": "OrderReservation",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentAttempt",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentEvent",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentReviewRecord",
+      "relrowsecurity": true
+    }
+  ],
+  "timeoutSettings": "LOCAL_REHEARSAL_ONLY lock_timeout5s statement_timeout30s; production values require window approval"
+}

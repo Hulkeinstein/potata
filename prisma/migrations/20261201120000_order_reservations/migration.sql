@@ -1,3 +1,8 @@
+-- File-scoped atomic DDL; earlier migrations remain committed on failure.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+
 -- Existing orders retain NONE. Historical stock deductions must not be restored automatically.
 CREATE TYPE "OrderReservationStatus" AS ENUM ('NONE', 'ACTIVE', 'RELEASED', 'COMMITTED');
 ALTER TABLE "Order" ADD COLUMN "requestHash" TEXT,
@@ -23,3 +28,5 @@ ALTER TABLE "OrderReservation" ADD CONSTRAINT "OrderReservation_orderId_fkey" FO
 ALTER TABLE "OrderReservation" ADD CONSTRAINT "OrderReservation_variantId_fkey" FOREIGN KEY ("variantId") REFERENCES "ProductVariant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 -- Application uses privileged server-side Prisma, never the public Data API.
 ALTER TABLE "OrderReservation" ENABLE ROW LEVEL SECURITY;
+
+COMMIT;

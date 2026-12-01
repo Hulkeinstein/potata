@@ -1,0 +1,197 @@
+{
+  "status": "PASS",
+  "sourceBackup": "potata-public-20261201-latest",
+  "sourceSnapshotAt": "2026-12-01T17:54:34.520211+00:00",
+  "postgres": "17.12",
+  "prisma": "7.10.1",
+  "productionAccess": false,
+  "baselineBackupRestoredDatabaseUnchanged": true,
+  "cases": [
+    {
+      "mode": "failure",
+      "migration": "20261201120000_order_reservations",
+      "exitCode": 1,
+      "durationMs": 457,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "22012",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 19,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    },
+    {
+      "mode": "lock",
+      "migration": "20261201120000_order_reservations",
+      "exitCode": 1,
+      "durationMs": 5437,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "55P03",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 19,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    },
+    {
+      "mode": "failure",
+      "migration": "20261201130000_payment_ledger",
+      "exitCode": 1,
+      "durationMs": 350,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "22012",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 20,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    },
+    {
+      "mode": "lock",
+      "migration": "20261201130000_payment_ledger",
+      "exitCode": 1,
+      "durationMs": 5347,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "55P03",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 20,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    },
+    {
+      "mode": "failure",
+      "migration": "20261201140000_payment_reviews",
+      "exitCode": 1,
+      "durationMs": 418,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "22012",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 21,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    },
+    {
+      "mode": "lock",
+      "migration": "20261201140000_payment_reviews",
+      "exitCode": 1,
+      "durationMs": 5394,
+      "prismaP3018": false,
+      "divisionByZero": false,
+      "lockTimeout": false,
+      "success": false,
+      "transactionAborted": true,
+      "directProbeSqlState": "55P03",
+      "catalogRollback": true,
+      "allAppRowsUnchanged": true,
+      "history": {
+        "applied": 21,
+        "unfinished": 1
+      },
+      "settingsInNewConnection": {
+        "lock_timeout": "0",
+        "statement_timeout": "0"
+      },
+      "pass": true
+    }
+  ],
+  "success": {
+    "exitCode": 0,
+    "durationMs": 555,
+    "prismaP3018": false,
+    "divisionByZero": false,
+    "lockTimeout": false,
+    "success": true,
+    "transactionAborted": false,
+    "originalAppTables": 29,
+    "originalAppRowsUnchanged": true,
+    "rls": [
+      {
+        "table": "OrderReservation",
+        "enabled": true
+      },
+      {
+        "table": "PaymentAttempt",
+        "enabled": true
+      },
+      {
+        "table": "PaymentEvent",
+        "enabled": true
+      },
+      {
+        "table": "PaymentReviewRecord",
+        "enabled": true
+      }
+    ],
+    "historyApplied": 22,
+    "historyUnfinished": 0,
+    "checksums": [
+      {
+        "name": "20261201120000_order_reservations",
+        "sha256": "48270d3be625b98923b1d7a1070d73305f9da10c6529448dc3339b25e9a6a6f6"
+      },
+      {
+        "name": "20261201130000_payment_ledger",
+        "sha256": "9449ec4c11c2b0e972f7da7330fefa20a6b04ff7b5865630544d22f449996048"
+      },
+      {
+        "name": "20261201140000_payment_reviews",
+        "sha256": "4e87cf86b32adef2fe5af3c8d9b2f4502efb03b3995735b64eda5dd7b59ae406"
+      }
+    ]
+  },
+  "fileAtomicityOnly": true,
+  "batchAtomicity": false,
+  "failedHistoryPreserved": true
+}

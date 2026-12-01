@@ -1,0 +1,54 @@
+{
+  "status": "PASS",
+  "syntheticOnly": true,
+  "identity": {
+    "database": "potata_review_test_final",
+    "version": "17.12",
+    "host": "127.0.0.1",
+    "port": 55439
+  },
+  "history": {
+    "total": 22,
+    "unfinished": 0,
+    "rolled_back": 0
+  },
+  "checksums": [
+    {
+      "migration_name": "20261201120000_order_reservations",
+      "checksum": "48270d3be625b98923b1d7a1070d73305f9da10c6529448dc3339b25e9a6a6f6"
+    },
+    {
+      "migration_name": "20261201130000_payment_ledger",
+      "checksum": "9449ec4c11c2b0e972f7da7330fefa20a6b04ff7b5865630544d22f449996048"
+    },
+    {
+      "migration_name": "20261201140000_payment_reviews",
+      "checksum": "4e87cf86b32adef2fe5af3c8d9b2f4502efb03b3995735b64eda5dd7b59ae406"
+    }
+  ],
+  "rls": [
+    {
+      "relname": "OrderReservation",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentAttempt",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentEvent",
+      "relrowsecurity": true
+    },
+    {
+      "relname": "PaymentReviewRecord",
+      "relrowsecurity": true
+    }
+  ],
+  "fixtureCounts": {
+    "users": 0,
+    "orders": 0,
+    "attempts": 0,
+    "events": 0,
+    "reviews": 0
+  }
+}

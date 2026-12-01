@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "independentConnection": true,
+  "tableCount": 30,
+  "totalRows": 78,
+  "history": {
+    "applied": 19,
+    "unfinished": 0
+  },
+  "completedAt": "2026-12-01T17:57:45.431Z",
+  "schemaArtifactSha256": "2ca10027dca300b425c6e105a3a41f1ca9a9a5ff60017a4db7f4c7178bd9f6eb"
+}
