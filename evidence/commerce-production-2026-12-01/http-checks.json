@@ -1,0 +1,60 @@
+{
+  "base": "https://potata.vercel.app",
+  "checkedAt": "2026-12-01T16:31:58.612Z",
+  "results": [
+    {
+      "name": "fresh DB health",
+      "path": "/api/health?verify=1796142717113",
+      "status": 200,
+      "ok": true,
+      "body": {
+        "ok": true,
+        "db": "ok"
+      },
+      "vercelId": "bom1::iad1::pt6bn-1796142717191-55a03bea6c85",
+      "cache": "MISS"
+    },
+    {
+      "name": "order API anonymous",
+      "path": "/api/orders",
+      "status": 401,
+      "ok": true,
+      "vercelId": "bom1::iad1::pt6bn-1796142717703-9a46bdbbcf49",
+      "cache": "MISS"
+    },
+    {
+      "name": "payment status anonymous",
+      "path": "/api/orders/verification-only/payment",
+      "status": 401,
+      "ok": true,
+      "vercelId": "bom1::iad1::pt6bn-1796142717954-254aaca0f1d9",
+      "cache": "MISS"
+    },
+    {
+      "name": "admin review API anonymous",
+      "path": "/api/admin/payment-reviews",
+      "status": 401,
+      "ok": true,
+      "vercelId": "bom1::iad1::pt6bn-1796142718204-bdc33b31aa05",
+      "cache": "MISS"
+    },
+    {
+      "name": "admin reviews page",
+      "path": "/admin/payments",
+      "status": 307,
+      "ok": true,
+      "location": "/login?callbackUrl=%2Fadmin%2Fpayments",
+      "vercelId": "bom1::pt6bn-1796142718456-8486049a3464",
+      "cache": null
+    },
+    {
+      "name": "order history",
+      "path": "/mypage/orders",
+      "status": 307,
+      "ok": true,
+      "location": "/login?callbackUrl=%2Fmypage%2Forders",
+      "vercelId": "bom1::pt6bn-1796142718536-524f25491b67",
+      "cache": null
+    }
+  ]
+}

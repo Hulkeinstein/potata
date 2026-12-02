@@ -1,0 +1,33 @@
+{
+  "mainSha": "3cb5aa4167cd44f609b5260e0ca484ccc04d5a6f",
+  "deploymentId": "dpl_BLyRjyjD33g7bz6EsQYvceRosH9g",
+  "dashboardUrl": "https://vercel.com/jangkamwoo-5912s-projects/potata/BLyRjyjD33g7bz6EsQYvceRosH9g",
+  "project": "potata",
+  "team": "jangkamwoo-5912s-projects",
+  "status": "Ready",
+  "environment": "Production",
+  "latest": true,
+  "current": true,
+  "sourceBranch": "main",
+  "sourceCommitUrl": "https://github.com/Hulkeinstein/potata/commit/3cb5aa4167cd44f609b5260e0ca484ccc04d5a6f",
+  "domains": [
+    "potata.vercel.app",
+    "potata-git-main-jangkamwoo-5912s-projects.vercel.app",
+    "potata-gvddioh1a-jangkamwoo-5912s-projects.vercel.app"
+  ],
+  "domainSettings": {
+    "url": "https://vercel.com/jangkamwoo-5912s-projects/potata/settings/domains",
+    "domain": "potata.vercel.app",
+    "configuration": "Valid Configuration",
+    "environment": "Production"
+  },
+  "dashboardCompletionLabelDubai": "2026-12-01 20:24:07 GMT+4",
+  "duration": "1m 3s",
+  "directUiComparison": true,
+  "method": "Authenticated Vercel project overview, deployment details and domain settings read via native Chrome accessibility state",
+  "httpCheckedAtUtc": "2026-12-01T16:31:58.612Z",
+  "smokePassed": 7,
+  "smokeTotal": 7,
+  "extendedChecksPassed": 6,
+  "extendedChecksTotal": 6
+}
