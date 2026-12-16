@@ -1,27 +1,37 @@
 # Potata Master Roadmap
 
-> 마지막 업데이트: 2026-12-01
-> 기준: main `3cb5aa4`(PR #77)와 아래 로컬 migration 보호·백업 검증. main3cb5aa4의 기능 배포는 확인했지만 신규 거래 DB migration과 판매 활성화는 운영 미적용이다. 아래 과거 기록은 당시 범위다.
+> 마지막 업데이트: 2026-12-16
+> 기준: main `0c0a85e`(PR #78). 최신 운영 배포 증빙은 12월 1일 `3cb5aa4`(PR #77) 배포 후 smoke 7/7·DB health 200이며, main에 병합되지 않은 원격 보관 branch `docs/archive-commerce-production-evidence-20261202`에만 있다. main에 들어 있는 최신 증빙은 11월 30일 `767b0d8`(PR #74)이다. `0c0a85e`는 미적용 migration SQL과 문서만 바꿨고(실행 코드 변경 없음) 운영 반영 여부는 미검증이다. 신규 거래 DB migration과 판매 활성화는 운영 미적용이다. 아래 과거 기록은 당시 범위다.
+
+## 12월 16일 운영 관찰성 점검·문서 정합
+
+- 오류 기록·상태 확인·메일/재고/문의/결제 신호·운영 어시스턴트·감사 기록 보관·운영 문서를 읽기 전용으로 점검했다. 서버 오류 기록은 `console.error/warn` 자유 문자열뿐이다(logger·request ID·`instrumentation.ts`·`app/global-error.tsx`·Sentry 계열 의존성 없음). `GET /api/health`는 DB `SELECT 1`만 본다.
+- 운영 어시스턴트는 상품·재고·Q&A·쿠폰 신호 9종을 요청 시점에만 계산한다. 주문·결제·메일 실패 신호와 알림(push)·정기 실행은 없다. 감사 기록은 혜택·재고 조정·결제 검토에만 있고 정리·보존 코드는 없다.
+- 사용자 결정: backlog #11을 **P1 / 공개 전**으로 올렸다. 운영 담당은 **대표 1인 단독**, 서버 오류 로그는 **오류 종류와 DB 오류 코드만** 남기고 오류 문장·입력값은 남기지 않는다.
+- [장애 대응 runbook 초안](operations-runbook.md)을 작성했다. 서버 오류 기록 보강과 운영 화면 소규모 개선은 [관찰성 개선 plan](observability-improvements.md)으로 승인됐고(2026-12-16), 이 문서 정합 PR이 main에 병합된 뒤 착수한다.
+- 결정 대기: 알림 연락 채널, 장애 심각도별 응답 시간과 Q&A 응답 기준, uptime 모니터 방식, 오류 모니터링(Sentry 등) 도입, 감사·개인정보 보존 기간, 백업 off-site·Supabase PITR, 예약 만료 job scheduler.
+- 12월 1일 `3cb5aa4` 운영 배포 증빙이 main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`에만 있다. main으로 들일지 결정이 필요하다.
+- 이번 점검은 운영 DB·Vercel·외부 서비스를 조회하거나 변경하지 않았다.
 
 ## 12월 1일 신규3개 migration transaction 보호 — 로컬 검증
 
 - 신규3파일에 BEGIN/COMMIT, SET LOCAL lock_timeout5초·statement_timeout30초를 추가했다. 기존 SQL 본문과 적용19개 파일은 보존했다.
 - 최신 운영 백업의 별도 PG17.12 복제본에서 실제 Prisma7.10.1 정상 적용, 파일별 고의 실패3건·잠금 timeout3건의 rollback 및 기존 데이터 보존을 검증했다. 성공22개/신규4테이블RLS·schema parity, 실패 후 재시도 차단도 확인했다.
-- 전체 비DB1210개·별도 합성DB 통합42개, 타입·lint(오류0/기존경고3)·Webpack build58/58 통과. 기본 Turbopack은 포트 바인딩 EPERM 환경 제한이며 원격 CI는 대기다.
+- 전체 비DB1210개·별도 합성DB 통합42개, 타입·lint(오류0/기존경고3)·Webpack build58/58 통과. 기본 Turbopack은 포트 바인딩 EPERM 환경 제한이다. 이후 PR #78 원격 CI #103(migration/status/parity·타입/lint·Turbopack build58/58·1255 tests/26 skipped)이 통과해 main `0c0a85e`로 병합했다.
 - 파일 단위 보호이며 이전 파일까지 배치 rollback하지 않는다. 실패 시 unfinished history가 남아 별도 복구 확인이 필요하다. [검증·제한](../../evidence/migration-transactions-2026-12-01/verification.md).
-- 판매 차단·운영 DB 미적용 유지. 다음은 변경 PR/CI와 별도 운영 적용 계획·승인이다.
+- 판매 차단·운영 DB 미적용 유지. 변경 PR/CI는 PR #78로 끝났고, 남은 것은 별도 운영 적용 계획·승인이다.
 
 ## 12월 1일 최신 운영 public 백업·격리 복원 — 완료
 
 - 21:54:34 GST 운영 READ ONLY snapshot을 다운로드·암호화하고 별도 PG17.12/55441 DB에 복원했다. 30테이블78행과 원본 migration19건·행 해시·구조8종이 일치하며 독립 연결 재검증도 통과했다.
 - auth/storage 파일·플랫폼/role/ACL 전체 복구 및 off-site·보존 정책은 남는다. [백업·복원 증빙과 비공개 보관 범위](../../evidence/production-backup-restore-2026-12-01/verification.md).
-- 판매 차단 유지. 운영 migration·기존 데이터·환경값을 변경하지 않았다. 후속 로컬 transaction 보호·복원본 리허설은 위 항목에서 완료했고 PR/원격 CI·운영 승인이 남는다.
+- 판매 차단 유지. 운영 migration·기존 데이터·환경값을 변경하지 않았다. 후속 로컬 transaction 보호·복원본 리허설은 위 항목에서 완료했고 PR/원격 CI는 PR #78로 끝났다. 운영 승인이 남는다.
 
 ## 12월 1일 운영 migration 사전 점검 — 적용 보류
 
-- main3cb5aa4/PR77은 병합·운영 배포·도메인/smoke 확인 완료다. 아래 PR 준비 기록은 이전 단계다.
+- main3cb5aa4/PR77은 병합·운영 배포·도메인/smoke 확인 완료다. 증빙은 main에 병합되지 않은 원격 보관 branch `docs/archive-commerce-production-evidence-20261202`의 `evidence/commerce-production-2026-12-01/verification.md`에 있다. 아래 PR 준비 기록은 이전 단계다.
 - 운영 PG17.6·19개 이력 정상, 신규3개 미적용. public 구조502정의와 부가 policy/trigger/function 지문은 기존19개 기준과 일치했다. checksum2개는CRLF 차이로 설명됐다.
-- **P0 차단:** 현재 Free 플랜의 사용자 scheduled backup/PITR 없음. 최신 운영 public 백업 격리 복원은 완료했지만 전체 플랫폼 DR 검증은 미완료. 보호 전 SQL의 부분 적용 위험은 후속 transaction 보호로 로컬 검증했으며 PR/CI·운영 복구 계획과 승인이 남는다.
+- **P0 차단:** 현재 Free 플랜의 사용자 scheduled backup/PITR 없음. 최신 운영 public 백업 격리 복원은 완료했지만 전체 플랫폼 DR 검증은 미완료. 보호 전 SQL의 부분 적용 위험은 후속 transaction 보호로 로컬 검증했고 PR/CI는 PR #78로 끝났다. 운영 복구 계획과 승인이 남는다.
 - 합성 PG17.12 백업/복원·새3개 적용·기존29테이블 행보존·보호후보 rollback은 통과했다. 운영 데이터 복원 증거를 대신하지 않는다.
 - 판매/schema 플래그는 기본 닫힘 유지. 운영 migration·환경값·상품/재고/주문은 변경하지 않았다. [점검 보고서와 다음 순서](commerce-migration-preflight-2026-12-01.md).
 
@@ -119,11 +129,11 @@
 
 ## 현재 결론
 
-Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 가격 정정과 For You 탐색 개선까지 운영에 반영된 상태**다. 10월 17일 설명 컬럼·공유 rate-limit 테이블을 기존 데이터 보존 검증 후 운영에 적용했고, 10월 20일 상품 자동 갱신과 모바일 Try-On 보완을 배포했다. 이후 관리자 운영 개선은 현재 main 코드에 포함됐으며, 11월 8일 인계에는 11월 3일 운영 상품 정리·Ready 확인 기록이 있다. 공개 가입 제한과 승인된 본인 계정 예외는 유지한다. 다음은 실제 상품 콘텐츠 확충, 남은 실사용 QA, 공개 출시 조건 확인 순서다. 실제 판매·결제·법률 문서 승인·발신 도메인 인증은 대기 중이다.
+Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 가격 정정과 For You 탐색 개선까지 운영에 반영된 상태**다. 10월 17일 설명 컬럼·공유 rate-limit 테이블을 기존 데이터 보존 검증 후 운영에 적용했고, 10월 20일 상품 자동 갱신과 모바일 Try-On 보완을 배포했다. 이후 관리자 운영 개선은 현재 main 코드에 포함됐으며, 11월 8일 인계에는 11월 3일 운영 상품 정리·Ready 확인 기록이 있다. 공개 가입 제한과 승인된 본인 계정 예외는 유지한다. 다음은 로드맵 #11 운영 관찰성(P1 / 공개 전), 실제 상품 콘텐츠 확충, 남은 실사용 QA, 공개 출시 조건 확인 순서다. 실제 판매·결제·법률 문서 승인·발신 도메인 인증은 대기 중이다.
 
 | 영역 | 상태 | 현재 의미 |
 | --- | --- | --- |
-| 고객 쇼핑 경험 | 완료 | 상품 탐색, 검색, 장바구니, PENDING 주문 생성, OOTD·리뷰·Q&A 사용 가능 |
+| 고객 쇼핑 경험 | 완료 | 상품 탐색, 검색, 장바구니, OOTD·리뷰·Q&A 사용 가능. 주문 생성은 `COMMERCE_ORDERS_ENABLED`·`COMMERCE_SCHEMA_READY` 기본 닫힘이며 운영 옵션은 11월 30일 조회 기준 모두 재고 0 |
 | 소셜·개인 영역 | 완료 | 팔로우, 댓글·좋아요·팔로우 알림, My Posts, 알림 배지 사용 가능 |
 | 상품·재고 운영 | 완료 | 관리자 상품 등록·수정·판매 중지, 옵션 재고·수동 품절·재고 조정 이력 사용 가능 |
 | 혜택 운영 | Pilot 완료 | 쿠폰 캠페인·발급·포인트 기록은 가능하나 checkout에는 아직 적용하지 않음 |
@@ -132,8 +142,8 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 | 상품 언어별 설명 | 운영 반영 완료 | nullable descriptionKo/descriptionEn 추가, 선택 언어 → 다른 언어 → 기존 원문 표시. 기존 description 보존 |
 | For You 발견 피드 | 운영 반영 완료 | 일반 격자/전체 화면 세로 몰입 전환, 실제 브랜드 카드, 기본 커서, 위치를 보존하는 상품 갱신 |
 | 고객 상품 자동 갱신 | 운영 반영 완료 | 실제 상품 소비 10개 route, visible·online에서 60초 안전 갱신; 편집·생성 중에는 보류 |
-| 최근 관리자 개선 | 최신 main 운영 반영 | 해당 코드를 포함한 f95c1db 운영 배포 확인. 개별 관리자 기능의 실로그인 QA는 별도 |
-| 운영 배포 | 11월 29일 재배포 확인 | f95c1db / Production Current Ready, 배포 후 smoke 7/7·DB health 200 |
+| 최근 관리자 개선 | 운영 반영 완료 | 해당 코드를 포함한 f95c1db 운영 배포 확인. 개별 관리자 기능의 실로그인 QA는 별도 |
+| 운영 배포 | 12월 1일 배포 확인(증빙은 main 미병합 보관 branch) | 3cb5aa4 / `dpl_BLyRjyjD33g7bz6EsQYvceRosH9g` Production Current Ready, smoke 7/7·DB health 200(`docs/archive-commerce-production-evidence-20261202`). main에 든 최신 증빙은 767b0d8 / `dpl_Gnn4nhKDSfcFZvSQfmEvGhzEMLGS`(11월 30일). 0c0a85e 반영은 미검증(실행 코드 변경 없음) |
 
 ### 11월 8일 최신화 요약
 
@@ -308,9 +318,9 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 | 6 | **P1 / High** | 가입 법률 문서 확정 | 현재 Terms·Privacy·Marketing 본문은 명시적인 비운영 초안이라 실제 사용자 동의를 받을 수 없다. | UAE 법인·라이선스·주소, processor·retention, Arabic/English 문안 및 UAE 자격 법률 검토 승인 | 외부 결정 대기 |
 | 7 | **P1 / High** | 운영 DB 안전 검증 | schema 이력을 잘못 등록하면 운영 데이터 손상이나 drift 은폐가 발생할 수 있다. | 대상 DB 식별, timestamped backup, 격리 restore rehearsal, migration 이력에 맞는 drift 검증과 별도 write 승인 | 승인된 변경 완료 — 10월 4일 17개, 10월 17일 설명·RateLimitBucket 추가 후 19개. 상품 11/옵션 59/사용자 3 원래 데이터 보존; 새 migration마다 별도 절차 필요 |
 | 8 | **P1 / High** | 배포 환경 연결 | 로컬 성공만으로 OAuth·Storage·메일·AI가 운영 환경에서 동작한다고 볼 수 없다. | Vercel env, Supabase host/bucket, Google 운영 callback, Resend, Replicate 대상과 권한 확인 | 기존 Vercel·본인 Google 로그인 부분 확인, 전체 공개 출시 설정은 대기 |
-| 9 | **P1 / High** | 배포 smoke test | 공개 환경의 callback·cookie·DB·권한 경계를 최종 확인해야 한다. | 승인된 배포의 공개 조회·권한 차단과 별도 인증 흐름 확인 | 10월 20일 최신 배포 비로그인 7/7 PASS·공개 모바일 Try-On/For You 확인. 공개 가입·전체 인증·유료 AI 운영 검증은 아님; 가입 제한 유지 |
+| 9 | **P1 / High** | 배포 smoke test | 공개 환경의 callback·cookie·DB·권한 경계를 최종 확인해야 한다. | 승인된 배포의 공개 조회·권한 차단과 별도 인증 흐름 확인 | 11월 29일 재배포(f95c1db)·11월 30일 배포(767b0d8)·12월 1일 배포(3cb5aa4, main 미병합 보관 branch 증빙) 후 운영 비로그인 smoke 7/7 PASS·DB health 200. 10월 20일 공개 모바일 Try-On/For You 확인. 공개 가입·전체 인증·유료 AI 운영 검증은 아님; 가입 제한 유지 |
 | 10 | **P2 / Medium — 다음 실행 추천** | 상품 실데이터 입력 | 실제 상품 다양성과 신뢰할 수 있는 정보가 탐색 품질을 높인다. | 기존 관리자에서 소유 이미지·한/영 설명·실제 가격·옵션 재고 입력. 30~50개 권장, 임의 복제 금지. 권위 있는 cm 치수 없으면 Size Guide 숨김 유지 | 실제 콘텐츠 대기; 자동 반영 개발은 완료 |
-| 11 | **P2 / Medium** | 운영 관찰성·정책 보완 | 운영 어시스턴트는 감지·안내만 하므로 실서비스 장애 대응 기준이 별도로 필요하다. | 오류·메일·재고·문의 모니터링, 감사 로그 보존, 담당자와 대응 기준 문서화 | 출시 전 계획 — DB 포함 상태 확인 `GET /api/health`(200/503) 추가, uptime 모니터 연결·오류 모니터링(Sentry 등)은 미정 |
+| 11 | **P1 / High — 공개 전** | 운영 관찰성·정책 보완 | 운영 어시스턴트는 감지·안내만 하므로 실서비스 장애 대응 기준이 별도로 필요하다. | 오류·메일·재고·문의 모니터링, 감사 로그 보존, 담당자와 대응 기준 문서화 | 12월 16일 점검 — 상태 확인 `GET /api/health`(200/503) 있음, [장애 대응 runbook 초안](operations-runbook.md) 작성(담당: 대표 1인), 오류 기록·운영 화면 보강은 [plan](observability-improvements.md) 승인, 착수 전. 알림 채널·uptime 모니터·오류 모니터링(Sentry 등)·보존 기간은 결정 대기 |
 | 12 | **P3 / Deferred** | 결제·혜택 사용·매출 분석 | 실거래 정책 없이 연결하면 주문·재고·환불·정산 불일치 위험이 크다. | 상품·물량, provider, 통화·세금, webhook, 환불·정산 정책 확정 후 별도 계획 승인 | 보류 |
 | 13 | **P1 / High — 남은 QA** | 실제 기기·인증 상태·작성 초안 | Chromium·자동 테스트만으로 실제 휴대폰과 모든 로그인 상태를 보장할 수 없다. | 실제 Safari/Android, 인증된 찜 조합, OOTD live 작성·왕복 확인. 실유료 AI 품질은 호출 승인·비용 경계 확정 후 별도 | 모바일 Chromium 상품 갱신·Try-On 초안/busy 보류는 완료, 나머지 미검증 |
 | 14 | **P1 / High — 공개 전** | 공유 rate-limit 운영 설정 | 테이블만 있어도 env가 미설정이면 인스턴스별 메모리 한도로 동작한다. | 운영 RATE_LIMIT_STORE 확인, 필요한 경우 승인 후 db 전환·공유 한도 smoke | 운영 테이블 완료, 10월 17일 env 전환 미수행; 현재 값 별도 확인 필요 |
@@ -328,7 +338,7 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 | --- | --- | --- |
 | P1 / 공개 전 영향 분석 | 의존성 취약점 검토 | npm ci 감사에서 25건(low 4/moderate 11/high 9/critical 1) 보고. 개별 advisory·운영 도달성은 미분석이며 건수만으로 악용 가능성을 확정하지 않는다. 런타임/개발 의존성을 구분해 영향·조치·재검증 범위를 결정한다. 11월 29일 보안·Prisma 7 갱신으로 전체/production 감사 0건 확인, 완료 |
 | P3 / 판매 연결 전 | 배송비·통화 정책 확인 | 주문 API·checkout·cart의 배송비는 AED 3,000, 무료 기준은 AED 50,000 초과이며 formatPrice는 AED 그대로 표시한다. 의도한 정책·단위를 확정하고 서버/화면/문구를 함께 검증한다. 임의 수정 미수행 |
-| P1 / 출시 상태 확인 | 배포 SHA와 운영 설정 대조 | 11월 29일 f95c1db 운영 배포 SHA·대상·도메인 대조 완료. Secret 설정 전체 대조와 실로그인/외부 연동 QA는 별도 |
+| P1 / 출시 상태 확인 | 배포 SHA와 운영 설정 대조 | 12월 1일 3cb5aa4 운영 배포 SHA·도메인 대조 완료(main 미병합 보관 branch 증빙). 이전 11월 29일 f95c1db·11월 30일 767b0d8. Secret 설정 전체 대조와 실로그인/외부 연동 QA는 별도 |
 
 ### 공개 출시를 위한 남은 조건
 
@@ -398,7 +408,7 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 
 - 대표 이미지 URL이 비어 있는 상품(외부 이미지 URL의 실제 로드 여부는 검사하지 않음)
 - 옵션이 없거나 모든 옵션을 현재 구매할 수 없는 판매 중 상품
-- 저재고, 재고 0, 수동 품절, 판매 중지 상태와 그 영향을 받는 상품
+- 저재고(옵션 재고 1~3개), 재고가 남은 옵션의 수동 품절, 판매 중지 상태와 그 영향을 받는 상품. 개별 옵션의 재고 0은 따로 알리지 않고, 모든 옵션을 살 수 없는 경우만 위 항목으로 알린다
 - 미답변 Q&A
 - 활성화됐지만 아직 발급되지 않은 쿠폰 캠페인처럼 운영자의 확인이 필요한 상태
 
