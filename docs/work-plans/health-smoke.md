@@ -8,7 +8,7 @@
 
 ## 최신 검증 연결
 
-상태 확인 API와 smoke 스크립트는 현재 구현돼 있다. 10월 20일 [운영 검증](../../evidence/for-you-catalog-refresh/verification.md)에 공개 smoke 7/7, 11월 8일 [새 로컬 검증](../../evidence/local-setup-2026-11-08/verification.md)에 localhost smoke 7/7 기록이 있다. 로그인 E2E·실기기 QA를 포함하지 않는다. 외부 uptime·오류 모니터링 연결은 여전히 별도 과제다. 아래 Evidence는 구현 전 착수 당시 상황이다.
+상태 확인 API와 smoke 스크립트는 현재 구현돼 있다. 최신 운영 기록은 12월 1일 `3cb5aa4` 배포 후 공개 smoke 7/7·DB health 200이다(main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`의 `evidence/commerce-production-2026-12-01/verification.md`). main에 들어 있는 최신 기록은 11월 30일 [배송비 정책 배포 검증](../../evidence/shipping-release-2026-11-30/verification.md)의 공개 smoke 7/7·DB health 200이다. 11월 29일에는 Supabase 복원 중 health가 503을 냈다가 복원 후 200으로 회복된 [장애·복구 사례](../../evidence/production-smoke-2026-11-29/recovery.md)가 있다. 이전 기록으로 10월 20일 [운영 검증](../../evidence/for-you-catalog-refresh/verification.md)의 공개 smoke 7/7, 11월 8일 [로컬 검증](../../evidence/local-setup-2026-11-08/verification.md)의 localhost smoke 7/7이 있다. 로그인 E2E·실기기 QA를 포함하지 않는다. 외부 uptime·오류 모니터링 연결은 여전히 별도 과제이며, health 실패 시 대응 순서는 [운영 runbook 초안](operations-runbook.md)에 있다. 아래 Evidence는 구현 전 착수 당시 상황이다.
 
 ## Evidence (2026-10-14 착수 당시)
 
