@@ -345,11 +345,14 @@ describe("POST /api/admin/products", () => {
     });
     createProductMock.mockRejectedValue(new Error("DB down"));
     removeMock.mockRejectedValue(new Error("Storage도 실패"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const req = adminPostReq(VALID_FIELDS, jpeg());
     const res = await POST(req);
-    // 보상 실패는 삼켜지므로 라우트는 500만 반환해야 함
+    // 보상 실패는 응답에 전파하지 않고 500만 반환한다. 운영자가 볼 수 있게 warn은 남긴다.
     expect(res.status).toBe(500);
+    expect(warn).toHaveBeenCalledWith("[admin products POST] compensation cleanup failed", { name: "Error" });
+    warn.mockRestore();
   });
 
   // ─── 교차검증 (MED-2) ──────────────────────────────────────────────────────

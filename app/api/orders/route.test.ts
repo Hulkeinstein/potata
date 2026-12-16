@@ -57,4 +57,13 @@ describe('orders gate and input', () => {
     expect((await GET()).status).toBe(200);
     expect(mocks.findMany).toHaveBeenCalledWith({ where: { userId: 'u1' }, orderBy: { createdAt: 'desc' } });
   });
+  it('logs only the error kind and Prisma code for unexpected failures', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.create.mockRejectedValue(Object.assign(new Error('Key (email)=(owner@potata.example)'), { name: 'PrismaClientKnownRequestError', code: 'P2034' }));
+    const res = await POST(request());
+    expect(res.status).toBe(500);
+    expect(consoleError).toHaveBeenCalledWith('[orders POST] failed', { name: 'PrismaClientKnownRequestError', code: 'P2034' });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('owner@potata.example');
+    consoleError.mockRestore();
+  });
 });

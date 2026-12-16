@@ -73,11 +73,24 @@ export function safeErrorFields(error: unknown): SafeErrorFields {
   };
 }
 
+// 오류에서 뽑은 필드 이름은 extra로 쓸 수 없다 — 오류 필드가 없을 때 extra가 그 자리를 채워
+// 다른 값(입력값 등)이 code처럼 보이게 되는 것을 막는다.
+const RESERVED_KEYS = new Set(["name", "code", "dbCode", "kind"]);
+
+// tag는 호출부의 상수 문자열이어야 한다(정적 검사가 강제). 실수로 오류 문장·입력값이 섞인 tag가
+// 들어와도 줄바꿈·이메일·`=`·`?`·지나친 길이가 있으면 출력하지 않고 고정 문자열로 바꾼다.
+const TAG_PATTERN = /^(?!.*[^/\s[]@)[^\r\n=?]{1,120}$/;
+const INVALID_TAG = "[server-log] invalid tag";
+
+function safeTag(tag: string): string {
+  return typeof tag === "string" && TAG_PATTERN.test(tag) ? tag : INVALID_TAG;
+}
+
 function safeExtra(extra: ServerLogExtra | undefined): Record<string, number | boolean | string> {
   const result: Record<string, number | boolean | string> = {};
   if (!extra) return result;
   for (const [key, value] of Object.entries(extra)) {
-    if (!EXTRA_KEY_PATTERN.test(key)) continue;
+    if (!EXTRA_KEY_PATTERN.test(key) || RESERVED_KEYS.has(key)) continue;
     if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) result[key] = value;
     else if (typeof value === "string" && EXTRA_STRING_PATTERN.test(value)) result[key] = value;
   }
@@ -90,13 +103,13 @@ function payload(error: unknown, extra: ServerLogExtra | undefined) {
 }
 
 export function logServerError(tag: string, error: unknown, extra?: ServerLogExtra): void {
-  console.error(tag, payload(error, extra));
+  console.error(safeTag(tag), payload(error, extra));
 }
 
 export function logServerWarn(tag: string, error: unknown, extra?: ServerLogExtra): void {
-  console.warn(tag, payload(error, extra));
+  console.warn(safeTag(tag), payload(error, extra));
 }
 
 export function logServerInfo(tag: string, extra: ServerLogExtra): void {
-  console.info(tag, safeExtra(extra));
+  console.info(safeTag(tag), safeExtra(extra));
 }

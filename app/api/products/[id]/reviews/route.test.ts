@@ -774,4 +774,75 @@ describe("DELETE /api/products/[id]/reviews", () => {
     // Storage 이미지 전량 정리 확인
     expect(removeMock).toHaveBeenCalledWith(["https://x/u.jpg"]);
   });
+
+  it("(j2) DELETE 후 Storage 정리 실패는 응답을 바꾸지 않고 warn만 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    reviewFindUniqueMock.mockResolvedValue({ id: "r1", imageUrls: ["https://x/u.jpg"] });
+    reviewDeleteMock.mockResolvedValue(undefined);
+    recomputeProductRatingMock.mockResolvedValue(undefined);
+    removeMock.mockRejectedValueOnce(new Error("bucket owner@potata.example"));
+
+    const res = await DELETE(makeDeleteReq(), { params: makeParams() });
+
+    expect(res.status).toBe(200);
+    expect(warn).toHaveBeenCalledWith("[reviews DELETE] post-commit cleanup failed", { name: "Error" });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("owner@potata.example");
+    warn.mockRestore();
+  });
+});
+
+describe("POST reviews — Storage 정리 실패 기록", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "u1", email: "a@b.com" } });
+    isAdminMock.mockReturnValue(false);
+    productFindUniqueMock.mockResolvedValue({ id: "p1" });
+    hasPurchasedProductMock.mockResolvedValue(true);
+    recomputeProductRatingMock.mockResolvedValue(undefined);
+  });
+
+  it("DB 실패 뒤 보상 삭제가 실패하면 500은 그대로이고 compensation warn을 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    reviewFindUniqueMock.mockResolvedValue(null);
+    uploadMock.mockResolvedValueOnce({ publicUrl: "https://x/uploaded.jpg" });
+    transactionMock.mockRejectedValueOnce(new Error("DB 연결 오류"));
+    removeMock.mockRejectedValueOnce(new Error("storage down"));
+
+    const res = await POST(postReq({ rating: "4", comment: "fail" }, [jpgFile()]), { params: makeParams() });
+
+    expect(res.status).toBe(500);
+    expect(warn).toHaveBeenCalledWith("[reviews POST] compensation cleanup failed", { name: "Error" });
+    vi.restoreAllMocks();
+  });
+
+  it("업로드 도중 실패 뒤 보상 삭제가 실패해도 compensation warn을 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    reviewFindUniqueMock.mockResolvedValue(null);
+    uploadMock.mockResolvedValueOnce({ publicUrl: "https://x/first.jpg" }).mockRejectedValueOnce(new Error("upload failed"));
+    removeMock.mockRejectedValueOnce(new Error("storage down"));
+
+    const res = await POST(postReq({ rating: "4", comment: "fail" }, [jpgFile("a.jpg"), jpgFile("b.jpg")]), { params: makeParams() });
+
+    expect(res.status).toBe(500);
+    expect(removeMock).toHaveBeenCalledWith(["https://x/first.jpg"]);
+    expect(warn).toHaveBeenCalledWith("[reviews POST] compensation cleanup failed", { name: "Error" });
+    vi.restoreAllMocks();
+  });
+
+  it("수정 커밋 뒤 이전 이미지 정리가 실패해도 201이고 post-commit warn을 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    reviewFindUniqueMock.mockResolvedValue({ imageUrls: ["https://x/old.jpg"] });
+    uploadMock.mockResolvedValueOnce({ publicUrl: "https://x/new.jpg" });
+    reviewUpsertMock.mockResolvedValue({ ...upsertResult, imageUrls: ["https://x/new.jpg"] });
+    removeMock.mockRejectedValueOnce(new Error("storage down"));
+
+    const res = await POST(postReq({ rating: "5", comment: "updated" }, [jpgFile("new.jpg")]), { params: makeParams() });
+
+    expect(res.status).toBe(201);
+    expect(warn).toHaveBeenCalledWith("[reviews POST] post-commit cleanup failed", { name: "Error" });
+    vi.restoreAllMocks();
+  });
 });

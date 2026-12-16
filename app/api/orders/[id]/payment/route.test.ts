@@ -45,4 +45,12 @@ describe('payment API boundary', () => {
     const response = await GET(request(), context);
     expect(response.status).toBe(500); expect(JSON.stringify(await response.json())).not.toContain('private-provider-secret');
   });
+  it('logs only the error kind and code for unexpected read failures', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.findFirst.mockRejectedValue(Object.assign(new Error('private-provider-secret'), { code: 'ECONNREFUSED' }));
+    expect((await GET(request(), context)).status).toBe(500);
+    expect(consoleError).toHaveBeenCalledWith('[order payment GET] failed', { name: 'Error', code: 'ECONNREFUSED' });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('private-provider-secret');
+    consoleError.mockRestore();
+  });
 });

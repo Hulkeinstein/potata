@@ -35,7 +35,8 @@ describe("AdminOperationsPage", () => {
 
   it("shows a safe retry state when the read-only loader fails", async () => {
     // Given: an unexpected loader failure
-    listOperationsIssuesMock.mockRejectedValue(new Error("database details must stay private"));
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    listOperationsIssuesMock.mockRejectedValue(Object.assign(new Error("database details must stay private"), { code: "P1001" }));
 
     // When: the protected operations page renders
     const html = renderToStaticMarkup(await AdminOperationsPage());
@@ -44,5 +45,9 @@ describe("AdminOperationsPage", () => {
     expect(html).toContain("운영 이슈를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
     expect(html).toContain('href="/admin/operations"');
     expect(html).not.toContain("database details must stay private");
+    // And: the operator still gets the error kind and code in the server log
+    expect(consoleWarn).toHaveBeenCalledWith("[admin operations] issue list failed", { name: "Error", code: "P1001" });
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("database details");
+    consoleWarn.mockRestore();
   });
 });

@@ -13,6 +13,12 @@ const SCAN_DIRS = ["app", "lib"];
 const ROOT_FILES = ["instrumentation.ts", "auth.ts", "middleware.ts"];
 const HELPER_FILE = join("lib", "server-log.ts");
 const LOG_METHODS = new Set(["error", "warn"]);
+// 헬퍼는 error·extra를 스스로 거르지만 tag는 그대로 찍는다 — 첫 인자가 상수 문자열인지 여기서 강제한다.
+const HELPER_FUNCTIONS = new Set(["logServerError", "logServerWarn", "logServerInfo"]);
+
+function isConstantString(node: ts.Expression | undefined): boolean {
+  return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
+}
 
 // NOTE: 남은 위반을 고칠 때만 줄인다. 새 항목 추가 금지.
 const ALLOWLIST: readonly string[] = [];
@@ -71,6 +77,14 @@ export function findLogViolations(fileName: string, text: string): Violation[] {
     ) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart());
       violations.push({ file: fileName, line: line + 1, text: node.getText().slice(0, 120) });
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      HELPER_FUNCTIONS.has(node.expression.text) &&
+      !isConstantString(node.arguments[0])
+    ) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+      violations.push({ file: fileName, line: line + 1, text: node.getText().slice(0, 120) });
     }
     ts.forEachChild(node, visit);
   };
@@ -106,8 +120,11 @@ describe("서버 로그 인자 정적 검사", () => {
       'console.error("[x]", { error });',
       'console.error(context, cleanupError);',
       'console.error("[x]", emailResult.error);',
+      'logServerError(`[x] ${error}`, error);',
+      "logServerWarn(tag, error);",
+      'logServerInfo("[x] " + email, {});',
     ].join("\n");
-    expect(findLogViolations("fixture.ts", fixture)).toHaveLength(7);
+    expect(findLogViolations("fixture.ts", fixture)).toHaveLength(10);
   });
 
   it("허용 형태는 통과시킨다", () => {

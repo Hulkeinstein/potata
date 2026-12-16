@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
 
     const emailResult = await sendVerificationEmail(email, name, code);
     if (!emailResult.success) {
-      // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 서버 로그에만 남긴다
+      // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 응답에도 로그에도 싣지 않는다 — 로그는 사유 코드만
       logServerError("[signup] Failed to send email:", emailResult.error);
       return NextResponse.json(
         { success: false, error: "이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요." },

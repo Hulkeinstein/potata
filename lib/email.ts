@@ -18,7 +18,8 @@ export type EmailDeliveryResult =
   | { readonly success: true; readonly messageId?: string }
   | { readonly success: false; readonly error: EmailDeliveryError };
 
-const RESEND_NAME_PATTERN = /^[a-z][a-z0-9_]{0,40}$/;
+// "RESEND_" + 이름이 server-log의 code 한도(32자) 안에 들어가야 로그에 남는다 — 더 길면 RESEND_ERROR로 묶는다.
+const RESEND_NAME_PATTERN = /^[a-z][a-z0-9_]{0,24}$/;
 
 function resendReason(name: unknown): string {
   return typeof name === "string" && RESEND_NAME_PATTERN.test(name) ? `RESEND_${name.toUpperCase()}` : "RESEND_ERROR";

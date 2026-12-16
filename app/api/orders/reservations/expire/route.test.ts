@@ -22,4 +22,18 @@ describe('reservation expiry job', () => {
     run.mockResolvedValue({ processed: 2, released: 2, batchLimit: 50 });
     expect((await POST(request(`Bearer ${secret}`))).status).toBe(200); expect(run).toHaveBeenCalledOnce();
   });
+  it('logs processed and released counts on success', async () => {
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => {});
+    run.mockResolvedValue({ processed: 3, released: 2, batchLimit: 50 });
+    expect((await POST(request(`Bearer ${secret}`))).status).toBe(200);
+    expect(consoleInfo).toHaveBeenCalledWith('[orders expiry] done', { processed: 3, released: 2, batchLimit: 50 });
+    consoleInfo.mockRestore();
+  });
+  it('logs only the error kind and code when the job fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    run.mockRejectedValue(Object.assign(new Error('private detail'), { code: 'P1001' }));
+    expect((await POST(request(`Bearer ${secret}`))).status).toBe(500);
+    expect(consoleError).toHaveBeenCalledWith('[orders expiry] failed', { name: 'Error', code: 'P1001' });
+    consoleError.mockRestore();
+  });
 });

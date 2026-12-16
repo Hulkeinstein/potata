@@ -101,6 +101,31 @@ describe("safeErrorFields", () => {
     expectNoSecrets(JSON.stringify(fields));
   });
 
+  it("originalCode·kind가 없거나 형식이 틀리면 originalMessage로 채우지 않고 비운다", () => {
+    const noCode = Object.assign(new Error("x"), { name: "DriverAdapterError", cause: { originalMessage: "ABCDEF" } });
+    expect(safeErrorFields(noCode)).toEqual({ name: "DriverAdapterError" });
+    const badKind = Object.assign(new Error("x"), {
+      name: "DriverAdapterError",
+      cause: { kind: `postgres ${SECRETS[0]}`, originalCode: "57P01" },
+    });
+    expect(safeErrorFields(badKind)).toEqual({ name: "DriverAdapterError", dbCode: "57P01" });
+    const partialKind = Object.assign(new Error("x"), { name: "DriverAdapterError", cause: { kind: "postgres1" } });
+    expect(safeErrorFields(partialKind)).toEqual({ name: "DriverAdapterError" });
+  });
+
+  it("code·name·kind는 길이 한도 경계에서 정확히 자른다", () => {
+    const withCode = (code: string) => safeErrorFields(Object.assign(new Error("x"), { code }));
+    expect(withCode("A".repeat(32))).toEqual({ name: "Error", code: "A".repeat(32) });
+    expect(withCode("A".repeat(33))).toEqual({ name: "Error" });
+    const withName = (name: string) => safeErrorFields(Object.assign(new Error("x"), { name }));
+    expect(withName("N".repeat(64))).toEqual({ name: "N".repeat(64) });
+    expect(withName("N".repeat(65))).toEqual({ name: "Error" });
+    const withKind = (kind: string) =>
+      safeErrorFields(Object.assign(new Error("x"), { name: "DriverAdapterError", cause: { kind } }));
+    expect(withKind("k".repeat(40))).toEqual({ name: "DriverAdapterError", kind: "k".repeat(40) });
+    expect(withKind("k".repeat(41))).toEqual({ name: "DriverAdapterError" });
+  });
+
   it("getter가 던지는 오류에서도 실패하지 않는다", () => {
     const error = new Error("x");
     Object.defineProperty(error, "code", { get() { throw new Error(SECRET_MESSAGE); } });
@@ -145,7 +170,26 @@ describe("logServerError / logServerWarn / logServerInfo", () => {
       d: "/products?token=abc",
       e: "has space",
       f: "a/b@c",
+      g: "a@b",
+      h: "key=value",
+      i: "path?x",
     });
     expect(spy).toHaveBeenCalledWith("[x]", { a: "/api/products/[id]/reviews", b: "/(shop)/@modal/[...slug]" });
+  });
+
+  it("extra는 오류에 code가 없어도 name·code·dbCode·kind 자리를 채우지 못한다", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    logServerError("[x]", new Error("no code"), { code: "P2002", dbCode: "23505", kind: "Fake", stage: "a" });
+    expect(spy).toHaveBeenCalledWith("[x]", { stage: "a", name: "Error" });
+  });
+
+  it("상수 tag는 그대로 두고, 이메일·줄바꿈·=·?·지나친 길이가 든 tag는 고정 문구로 바꾼다", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ok = ["[orders POST] failed", "[health] DB 확인 실패", "Try-On Error:", "[ootd DELETE] Storage 정리 실패(고아 파일 가능):"];
+    for (const tag of ok) logServerError(tag, new Error("x"));
+    const bad = [`[x] failed for ${SECRETS[0]}`, "[x]\nforged line", "[x] token=abc", "[x] /path?q=1", "[x] " + "a".repeat(200)];
+    for (const tag of bad) logServerError(tag, new Error("x"));
+    expect(spy.mock.calls.map(([tag]) => tag)).toEqual([...ok, ...bad.map(() => "[server-log] invalid tag")]);
+    expectNoSecrets(printed(spy));
   });
 });
