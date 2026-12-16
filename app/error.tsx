@@ -34,6 +34,13 @@ export default function Error({ error, reset }: ErrorProps) {
           <ShellText name="errorHint" />
         </p>
 
+        {/* 오류 번호(digest) — 서버 로그와 대조하는 해시라 개인정보가 아니므로 운영에서도 보여 준다 */}
+        {process.env.NODE_ENV !== "development" && error.digest && (
+          <p className="mb-8 text-xs font-mono text-gray-400 break-all">
+            <ShellText name="errorCode" />: {error.digest}
+          </p>
+        )}
+
         {/* 에러 정보 (개발 환경에서만) */}
         {process.env.NODE_ENV === "development" && (
           <div className="mb-8 p-4 bg-gray-50 rounded-lg text-left">

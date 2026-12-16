@@ -120,8 +120,8 @@ describe("POST /api/try-on", () => {
         expect(res.status).toBe(500);
         const logged = consoleError.mock.calls.map((args) => JSON.stringify(args)).join(" ");
         expect(logged).not.toContain("r8_secret_token");
-        expect(logged).toContain("Request failed with status 500");
-        expect(consoleError).toHaveBeenCalledWith("Try-On Error:", { name: "Error", message: "Request failed with status 500", status: 500 });
+        expect(logged).not.toContain("Request failed with status 500");
+        expect(consoleError).toHaveBeenCalledWith("Try-On Error:", { name: "Error", status: 500 });
         consoleError.mockRestore();
     });
 

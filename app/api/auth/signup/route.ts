@@ -14,6 +14,7 @@ import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import type { SignupRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 const SIGNUP_WINDOW_MS = 10 * 60 * 1000;
 const SIGNUP_LIMIT_PER_EMAIL = 5;
@@ -113,7 +114,7 @@ export async function POST(req: NextRequest) {
     const emailResult = await sendVerificationEmail(email, name, code);
     if (!emailResult.success) {
       // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 서버 로그에만 남긴다
-      console.error("[signup] Failed to send email:", emailResult.error);
+      logServerError("[signup] Failed to send email:", emailResult.error);
       return NextResponse.json(
         { success: false, error: "이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요." },
         { status: 500 }
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    console.error("[signup] error:", error);
+    logServerError("[signup] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }

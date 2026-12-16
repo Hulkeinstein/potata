@@ -14,6 +14,7 @@ import {
   sniffImage,
 } from "@/lib/image-validation";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError, logServerWarn } from "@/lib/server-log";
 
 // sniffed ext → MIME 매핑 (공격자 제어 file.type 대신 바이트 기반 ext에서 파생)
 const EXT_TO_MIME: Record<"jpg" | "png" | "webp", string> = {
@@ -74,7 +75,7 @@ export async function GET(
 
     return NextResponse.json({ success: true, data }, { status: 200 });
   } catch (error) {
-    console.error("[reviews GET] error:", error);
+    logServerError("[reviews GET] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 },
@@ -225,7 +226,7 @@ export async function POST(
       }
     } catch (e) {
       // 업로드 도중 실패 — 완료된 것만 정리 후 re-throw(최상위 catch → 500)
-      await removeReviewImagesByUrl(uploaded).catch(() => {});
+      await removeReviewImagesByUrl(uploaded).catch((cleanupError) => logServerWarn("[reviews POST] compensation cleanup failed", cleanupError));
       throw e;
     }
 
@@ -266,7 +267,7 @@ export async function POST(
       });
     } catch (e) {
       // DB 실패 보상: 신규 업로드분만 삭제(kept는 기존 것 — Storage에서 지우면 안 됨)
-      await removeReviewImagesByUrl(uploaded).catch(() => {});
+      await removeReviewImagesByUrl(uploaded).catch((cleanupError) => logServerWarn("[reviews POST] compensation cleanup failed", cleanupError));
       throw e;
     }
 
@@ -274,7 +275,7 @@ export async function POST(
     // removed = 기존∖kept = 사용자가 명시적으로 제거한 이전 이미지
     // DB 커밋 전 삭제 금지: 롤백 시 기존 이미지 유실 방지
     const removed = prevUrls.filter((u) => !kept.includes(u));
-    await removeReviewImagesByUrl(removed).catch(() => {});
+    await removeReviewImagesByUrl(removed).catch((cleanupError) => logServerWarn("[reviews POST] post-commit cleanup failed", cleanupError));
 
     // 13. 캐시 무효화 — 상품 상세 페이지 + 카탈로그 태그
     revalidatePath(`/product/${productId}`);
@@ -282,7 +283,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: review }, { status: 201 });
   } catch (error) {
-    console.error("[reviews POST] error:", error);
+    logServerError("[reviews POST] error:", error);
     // P2002: upsert 동시 요청 경쟁 시 unique 충돌 → 409
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -344,7 +345,7 @@ export async function DELETE(
     });
 
     // 5. Storage 이미지 전량 정리 — $transaction 성공 후(밖) 실행, 실패 무시(정리 실패가 응답 실패로 전파되지 않도록)
-    await removeReviewImagesByUrl(existing.imageUrls).catch(() => {});
+    await removeReviewImagesByUrl(existing.imageUrls).catch((cleanupError) => logServerWarn("[reviews DELETE] post-commit cleanup failed", cleanupError));
 
     // 6. 캐시 무효화 — 상품 상세 페이지 + 카탈로그 태그
     revalidatePath(`/product/${productId}`);
@@ -352,7 +353,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
-    console.error("[reviews DELETE] error:", error);
+    logServerError("[reviews DELETE] error:", error);
     // P2002: 동시 요청 경쟁 시 unique 충돌 → 409
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

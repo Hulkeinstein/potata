@@ -11,6 +11,7 @@ import type { ProductVariantStockInput } from "@/types";
 import { parseDescriptionField } from '@/lib/product-description';
 import { sniffProductImage } from '@/lib/product-image-signature';
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError, logServerWarn } from "@/lib/server-log";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -275,11 +276,11 @@ export async function POST(req: NextRequest) {
       );
     } catch (dbErr) {
       // 고아 파일 방지 — DB 실패 시 업로드된 이미지 보상 삭제
-      await removeProductImagesByUrl([publicUrl]).catch(() => {});
+      await removeProductImagesByUrl([publicUrl]).catch((cleanupError) => logServerWarn("[admin products POST] compensation cleanup failed", cleanupError));
       throw dbErr;
     }
   } catch (error) {
-    console.error("[admin products POST] error:", error);
+    logServerError("[admin products POST] error:", error);
     return NextResponse.json(
       { success: false, error: "상품 등록 중 오류가 발생했습니다." },
       { status: 500 }

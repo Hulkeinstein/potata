@@ -233,4 +233,4 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 
 ## Implementation Log
 
-_(Phase 시작 후 누적)_
+- 2026-12-16 PR-A(`fix/server-safe-logging`) Phase 1·2 구현: 헬퍼·정적 검사(위반 34개 파일 → 0, 범위 밖 파일 없음), route 교체, 조용한 실패 8곳 warn, 5xx 문구 10곳 통일, `onRequestError`·`global-error`·digest 표시. 헬퍼 테스트가 route 템플릿 허용 문자에 `@`를 넣자 이메일이 extra로 통과하는 문제를 잡아 `@`는 경로 구간 맨 앞에서만 허용하게 했다. 메일 실패 결과는 문장 대신 `EmailDeliveryError(code, statusCode?)`로 바꿨다. 로컬 tsc·lint(오류 0, 경고 수 변화 없음)·테스트 1236 통과·build 58/58 성공.

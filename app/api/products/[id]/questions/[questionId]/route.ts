@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isAdmin } from "@/lib/admin";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 // PATCH: 질문 수정 — 본인만(admin도 타인 질문 수정 불가)
 // 보안 게이트: auth → params → body 파싱 → content 검증 → 조회(404) → 소유검증(403) → update → revalidate → 200
@@ -88,7 +89,7 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, data: updated }, { status: 200 });
   } catch (error) {
-    console.error("[questions PATCH] error:", error);
+    logServerError("[questions PATCH] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 },
@@ -148,7 +149,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
-    console.error("[questions DELETE] error:", error);
+    logServerError("[questions DELETE] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 },

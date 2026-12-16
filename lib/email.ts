@@ -3,9 +3,30 @@ import { Resend } from "resend";
 import { VerificationEmail } from "@/emails/VerificationEmail";
 import { render } from "@react-email/render";
 
+import { logServerError } from "@/lib/server-log";
+
+// 발송 실패 사유는 안전한 상수 코드로만 전달한다. Resend 오류 문장(sandbox에서는 소유자 이메일 포함)과
+// 예외 message는 결과에도 로그에도 싣지 않는다(2026-12-16 결정 — 오류 종류·코드만 기록).
+export class EmailDeliveryError extends Error {
+  override readonly name = "EmailDeliveryError";
+  constructor(readonly code: string, readonly statusCode?: number) {
+    super(code);
+  }
+}
+
 export type EmailDeliveryResult =
   | { readonly success: true; readonly messageId?: string }
-  | { readonly success: false; readonly error: string };
+  | { readonly success: false; readonly error: EmailDeliveryError };
+
+const RESEND_NAME_PATTERN = /^[a-z][a-z0-9_]{0,40}$/;
+
+function resendReason(name: unknown): string {
+  return typeof name === "string" && RESEND_NAME_PATTERN.test(name) ? `RESEND_${name.toUpperCase()}` : "RESEND_ERROR";
+}
+
+function deliveryExtra(error: EmailDeliveryError) {
+  return error.statusCode === undefined ? undefined : { statusCode: error.statusCode };
+}
 
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
@@ -27,18 +48,12 @@ export async function sendVerificationEmail(
 
     const sender = process.env.EMAIL_FROM;
     if (process.env.NODE_ENV === "production" && !sender) {
-      return {
-        success: false,
-        error: "EMAIL_FROM 가 설정되지 않았습니다. 서버 설정을 확인해주세요.",
-      };
+      return { success: false, error: new EmailDeliveryError("EMAIL_FROM_MISSING") };
     }
 
     const resend = getResendClient();
     if (!resend) {
-      return {
-        success: false,
-        error: "RESEND_API_KEY 가 설정되지 않았습니다. 서버 설정을 확인해주세요.",
-      };
+      return { success: false, error: new EmailDeliveryError("RESEND_API_KEY_MISSING") };
     }
 
     // 주의: 실제 배포 환경에서는 도메인 인증 후, '인증된 도메인 이메일'로 교체해야 합니다.
@@ -53,16 +68,15 @@ export async function sendVerificationEmail(
     });
 
     if (error) {
-      console.error("[Email Sending Error]", error);
-      return { success: false, error: error.message };
+      const statusCode = (error as { statusCode?: unknown }).statusCode;
+      const failure = new EmailDeliveryError(resendReason(error.name), typeof statusCode === "number" ? statusCode : undefined);
+      logServerError("[Email Sending Error]", failure, deliveryExtra(failure));
+      return { success: false, error: failure };
     }
 
     return { success: true, messageId: data?.id };
   } catch (error) {
-    console.error("[Email Exception]", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "이메일 발송 중 오류가 발생했습니다.",
-    };
+    logServerError("[Email Exception]", error);
+    return { success: false, error: new EmailDeliveryError("EMAIL_EXCEPTION") };
   }
 }

@@ -6,6 +6,7 @@ import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
 import { readJsonBody, requestBodyErrorResponse } from '@/lib/request-body';
 import { normalizeOrderInput, OrderInputError } from '@/lib/order-contract';
 import { createReservedOrder, OrderServiceError } from '@/lib/order-service';
+import { logServerError } from '@/lib/server-log';
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof OrderInputError) return NextResponse.json({ success: false, code: 'INVALID_ORDER', error: error.message }, { status: 400 });
     if (error instanceof OrderServiceError) return NextResponse.json({ success: false, code: error.code, error: error.message }, { status: error.status });
-    console.error('[orders POST] failed');
+    logServerError('[orders POST] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }
@@ -29,8 +30,8 @@ export async function GET() {
     if (!session?.user?.id) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const orders = await prisma.order.findMany({ where: { userId: session.user.id }, orderBy: { createdAt: 'desc' }, ...(!commerceSchemaReady() ? { select: legacyOrderSelect } : {}) });
     return NextResponse.json({ success: true, data: orders });
-  } catch {
-    console.error('[orders GET] failed');
+  } catch (error) {
+    logServerError('[orders GET] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

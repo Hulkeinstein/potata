@@ -60,11 +60,64 @@ describe("sendVerificationEmail", () => {
     const result = await sendVerificationEmail("user@example.com", "User", "123456");
 
     // Then
-    expect(result).toEqual({
-      success: false,
-      error: "EMAIL_FROM 가 설정되지 않았습니다. 서버 설정을 확인해주세요.",
-    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.code).toBe("EMAIL_FROM_MISSING");
     expect(resendConstructor).not.toHaveBeenCalled();
+  });
+
+  it("Resend 오류 문장(소유자 이메일 포함)은 결과·로그에 싣지 않고 사유 코드와 statusCode만 남긴다", async () => {
+    // Given
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("EMAIL_DELIVERY_MODE", "");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "Potata <verify@example.com>");
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    resendSend.mockResolvedValue({
+      data: null,
+      error: { name: "validation_error", statusCode: 403, message: "You can only send testing emails to owner@potata.example" },
+    });
+    resendConstructor.mockImplementation(function MockResend() {
+      return { emails: { send: resendSend } };
+    });
+
+    // When
+    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+
+    // Then
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.code).toBe("RESEND_VALIDATION_ERROR");
+      expect(result.error.message).not.toContain("owner@potata.example");
+    }
+    expect(consoleError).toHaveBeenCalledWith("[Email Sending Error]", {
+      name: "EmailDeliveryError",
+      code: "RESEND_VALIDATION_ERROR",
+      statusCode: 403,
+    });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("owner@potata.example");
+    consoleError.mockRestore();
+  });
+
+  it("발송 예외는 EMAIL_EXCEPTION 사유로 돌려주고 예외 message를 남기지 않는다", async () => {
+    // Given
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("EMAIL_DELIVERY_MODE", "");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "Potata <verify@example.com>");
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    resendSend.mockRejectedValue(new Error("connect failed for owner@potata.example"));
+    resendConstructor.mockImplementation(function MockResend() {
+      return { emails: { send: resendSend } };
+    });
+
+    // When
+    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+
+    // Then
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.code).toBe("EMAIL_EXCEPTION");
+    expect(consoleError).toHaveBeenCalledWith("[Email Exception]", { name: "Error" });
+    consoleError.mockRestore();
   });
 
   it("인증된 발신 주소로 발송한다 when production EMAIL_FROM configured", async () => {

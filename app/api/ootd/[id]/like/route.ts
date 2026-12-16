@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/server-log";
+import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -103,7 +105,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     const likeCount = await prisma.oOTDLike.count({ where: { postId } });
     return NextResponse.json({ success: true, data: { postId, liked: outcome.kind === "liked", likeCount } });
   } catch (error) {
-    console.error("[ootd like] error:", error);
-    return NextResponse.json({ success: false, error: "서버 오류가 발생했습니다." }, { status: 500 });
+    logServerError("[ootd like] error:", error);
+    return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

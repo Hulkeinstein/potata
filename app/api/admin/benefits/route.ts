@@ -8,6 +8,7 @@ import { consumeGoogleStepUp } from "@/lib/benefits/admin-step-up";
 import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
 import { prisma } from "@/lib/prisma";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 async function adminSession() {
   const session = await auth();
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof AdminReauthRateLimitError) return NextResponse.json({ success: false, error: "관리자 재인증 시도가 제한되었습니다." }, { status: 429, headers: { "Retry-After": "300" } });
     if (error instanceof BenefitInputError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
-    console.error("[admin benefits] error", error);
+    logServerError("[admin benefits] error", error);
     return NextResponse.json({ success: false, error: "Benefits operation failed" }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import { uploadOOTDImage, removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { sniffImage } from "@/lib/image-validation";
 import type { OOTDFeedData, OOTDFeedItem } from "@/types";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError, logServerWarn } from "@/lib/server-log";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -109,11 +110,11 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({ success: true, data: { id: post.id } }, { status: 200 });
     } catch (dbErr) {
-      await removeOOTDImagesByUrl(imageUrls).catch(() => {}); // 고아 파일 방지(보상)
+      await removeOOTDImagesByUrl(imageUrls).catch((cleanupError) => logServerWarn("[ootd POST] compensation cleanup failed", cleanupError)); // 고아 파일 방지(보상)
       throw dbErr;
     }
   } catch (error) {
-    console.error("[ootd POST] error:", error);
+    logServerError("[ootd POST] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }
@@ -175,7 +176,7 @@ export async function GET(req: NextRequest) {
     const data: OOTDFeedData = { items, nextCursor };
     return NextResponse.json({ success: true, data }, { status: 200 });
   } catch (error) {
-    console.error("[ootd GET] error:", error);
+    logServerError("[ootd GET] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

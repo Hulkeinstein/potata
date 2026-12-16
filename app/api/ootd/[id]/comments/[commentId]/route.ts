@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/server-log";
+import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 type RouteContext = { params: Promise<{ id: string; commentId: string }> };
 
@@ -24,7 +26,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
     await prisma.oOTDComment.delete({ where: { id: comment.id } });
     return NextResponse.json({ success: true, data: { id: comment.id } });
   } catch (error) {
-    console.error("[ootd comment DELETE] error:", error);
-    return NextResponse.json({ success: false, error: "서버 오류가 발생했습니다." }, { status: 500 });
+    logServerError("[ootd comment DELETE] error:", error);
+    return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

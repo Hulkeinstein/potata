@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateHandle } from "@/lib/handle";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/server-log";
 
 /**
  * GET /api/auth/handle/check?handle=xxx
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ available: !existing });
   } catch (error) {
-    console.error("[handle/check] error:", error);
+    logServerError("[handle/check] error:", error);
     return NextResponse.json(
       { available: false },
       { status: 500 }

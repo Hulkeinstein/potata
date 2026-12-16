@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 // PATCH: 답변 수정 — admin only
 // 보안 게이트: auth(401) → isAdmin(403) → 답변 존재(404) → content 검증(400) → update → revalidate → 200
@@ -94,7 +95,7 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, data: updated }, { status: 200 });
   } catch (error) {
-    console.error("[answers PATCH] error:", error);
+    logServerError("[answers PATCH] error:", error);
     return NextResponse.json(
       { success: false, error: "답변 처리 중 오류가 발생했습니다." },
       { status: 500 },
@@ -158,7 +159,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
-    console.error("[answers DELETE] error:", error);
+    logServerError("[answers DELETE] error:", error);
     return NextResponse.json(
       { success: false, error: "답변 처리 중 오류가 발생했습니다." },
       { status: 500 },

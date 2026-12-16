@@ -3,6 +3,8 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import type { OOTDCommentItem } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
+import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 const PAGE_SIZE = 20;
 const publicAuthor = { id: true, name: true, handle: true, avatar: true } as const;
@@ -71,8 +73,8 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       },
     });
   } catch (error) {
-    console.error("[ootd comments GET] error:", error);
-    return NextResponse.json({ success: false, error: "서버 오류가 발생했습니다." }, { status: 500 });
+    logServerError("[ootd comments GET] error:", error);
+    return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }
 
@@ -134,7 +136,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       { status: 201 },
     );
   } catch (error) {
-    console.error("[ootd comments POST] error:", error);
-    return NextResponse.json({ success: false, error: "서버 오류가 발생했습니다." }, { status: 500 });
+    logServerError("[ootd comments POST] error:", error);
+    return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

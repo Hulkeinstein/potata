@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/server-log";
 
 // POST: 팔로우/언팔로우 멱등 토글 (like 패턴 복제)
 // [id] = 팔로우 대상(target) userId — follower는 session에서만 취득(IDOR 방어)
@@ -74,7 +75,7 @@ export async function POST(
       { status: 200 }
     );
   } catch (error) {
-    console.error("[follow toggle] error:", error);
+    logServerError("[follow toggle] error:", error);
     return NextResponse.json(
       { success: false, error: "팔로우 상태를 변경하지 못했습니다." },
       { status: 500 }

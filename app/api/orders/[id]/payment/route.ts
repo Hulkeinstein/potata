@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
+import { logServerError } from '@/lib/server-log';
 
 type Context = { params: Promise<{ id: string }> };
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
@@ -16,8 +17,8 @@ export async function POST(_req: NextRequest, context: Context) {
     const { id } = await context.params;
     if (!id || id.length > 128) return NextResponse.json({ success: false, error: 'Invalid order.' }, { status: 400, headers: privateHeaders });
     return NextResponse.json({ success: false, code: 'PAYMENT_UNAVAILABLE', error: 'Payments are not available yet.' }, { status: 503, headers: privateHeaders });
-  } catch {
-    console.error('[order payment POST] failed');
+  } catch (error) {
+    logServerError('[order payment POST] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500, headers: privateHeaders });
   }
 }
@@ -35,8 +36,8 @@ export async function GET(_req: NextRequest, context: Context) {
     });
     if (!order) return NextResponse.json({ success: false, error: 'Order not found.' }, { status: 404, headers: privateHeaders });
     return NextResponse.json({ success: true, data: { orderId: order.id, orderStatus: order.status, payment: order.paymentAttempt } }, { headers: privateHeaders });
-  } catch {
-    console.error('[order payment GET] failed');
+  } catch (error) {
+    logServerError('[order payment GET] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500, headers: privateHeaders });
   }
 }

@@ -75,7 +75,7 @@ describe("signup route", () => {
 
   it("메일 발송 실패 원문(설정 힌트·운영자 이메일)은 응답에 싣지 않는다", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    sendEmail.mockResolvedValue({ success: false, error: "RESEND_API_KEY 가 설정되지 않았습니다. 서버 설정을 확인해주세요. owner@potata.example" });
+    sendEmail.mockResolvedValue({ success: false, error: Object.assign(new Error("RESEND_API_KEY_MISSING owner@potata.example"), { name: "EmailDeliveryError", code: "RESEND_API_KEY_MISSING" }) });
 
     const response = await POST(signupRequest());
     const text = await response.text();
@@ -84,7 +84,8 @@ describe("signup route", () => {
     expect(JSON.parse(text)).toEqual({ success: false, error: "이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요." });
     expect(text).not.toContain("RESEND_API_KEY");
     expect(text).not.toContain("owner@potata.example");
-    expect(consoleError).toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith("[signup] Failed to send email:", { name: "EmailDeliveryError", code: "RESEND_API_KEY_MISSING" });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("owner@potata.example");
     consoleError.mockRestore();
   });
 
