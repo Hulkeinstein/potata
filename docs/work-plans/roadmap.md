@@ -8,7 +8,7 @@
 - 오류 기록·상태 확인·메일/재고/문의/결제 신호·운영 어시스턴트·감사 기록 보관·운영 문서를 읽기 전용으로 점검했다. 서버 오류 기록은 `console.error/warn` 자유 문자열뿐이다(logger·request ID·`instrumentation.ts`·`app/global-error.tsx`·Sentry 계열 의존성 없음). `GET /api/health`는 DB `SELECT 1`만 본다.
 - 운영 어시스턴트는 상품·재고·Q&A·쿠폰 신호 9종을 요청 시점에만 계산한다. 주문·결제·메일 실패 신호와 알림(push)·정기 실행은 없다. 감사 기록은 혜택·재고 조정·결제 검토에만 있고 정리·보존 코드는 없다.
 - 사용자 결정: backlog #11을 **P1 / 공개 전**으로 올렸다. 운영 담당은 **대표 1인 단독**, 서버 오류 로그는 **오류 종류와 DB 오류 코드만** 남기고 오류 문장·입력값은 남기지 않는다.
-- [장애 대응 runbook 초안](operations-runbook.md)을 작성했다. 서버 오류 기록 보강과 운영 화면 소규모 개선은 [관찰성 개선 plan](observability-improvements.md)으로 승인됐고(2026-12-16), 이 문서 정합 PR이 main에 병합된 뒤 착수한다.
+- [장애 대응 runbook 초안](operations-runbook.md)을 작성했다. [관찰성 개선 plan](observability-improvements.md)이 승인됐다(2026-12-16). 서버 오류 기록 보강(PR-A, 오류 종류·코드만 기록)은 12월 17일 main에 병합돼 운영 배포됐고, 운영 화면 소규모 개선(PR-B)이 남아 있다.
 - 결정 대기: 알림 연락 채널, 장애 심각도별 응답 시간과 Q&A 응답 기준, uptime 모니터 방식, 오류 모니터링(Sentry 등) 도입, 감사·개인정보 보존 기간, 백업 off-site·Supabase PITR, 예약 만료 job scheduler.
 - 12월 1일 `3cb5aa4` 운영 배포 증빙이 main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`에만 있다. main으로 들일지 결정이 필요하다.
 - 이번 점검은 운영 DB·Vercel·외부 서비스를 조회하거나 변경하지 않았다.
@@ -320,7 +320,7 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 | 8 | **P1 / High** | 배포 환경 연결 | 로컬 성공만으로 OAuth·Storage·메일·AI가 운영 환경에서 동작한다고 볼 수 없다. | Vercel env, Supabase host/bucket, Google 운영 callback, Resend, Replicate 대상과 권한 확인 | 기존 Vercel·본인 Google 로그인 부분 확인, 전체 공개 출시 설정은 대기 |
 | 9 | **P1 / High** | 배포 smoke test | 공개 환경의 callback·cookie·DB·권한 경계를 최종 확인해야 한다. | 승인된 배포의 공개 조회·권한 차단과 별도 인증 흐름 확인 | 11월 29일 재배포(f95c1db)·11월 30일 배포(767b0d8)·12월 1일 배포(3cb5aa4, main 미병합 보관 branch 증빙) 후 운영 비로그인 smoke 7/7 PASS·DB health 200. 10월 20일 공개 모바일 Try-On/For You 확인. 공개 가입·전체 인증·유료 AI 운영 검증은 아님; 가입 제한 유지 |
 | 10 | **P2 / Medium — 다음 실행 추천** | 상품 실데이터 입력 | 실제 상품 다양성과 신뢰할 수 있는 정보가 탐색 품질을 높인다. | 기존 관리자에서 소유 이미지·한/영 설명·실제 가격·옵션 재고 입력. 30~50개 권장, 임의 복제 금지. 권위 있는 cm 치수 없으면 Size Guide 숨김 유지 | 실제 콘텐츠 대기; 자동 반영 개발은 완료 |
-| 11 | **P1 / High — 공개 전** | 운영 관찰성·정책 보완 | 운영 어시스턴트는 감지·안내만 하므로 실서비스 장애 대응 기준이 별도로 필요하다. | 오류·메일·재고·문의 모니터링, 감사 로그 보존, 담당자와 대응 기준 문서화 | 12월 16일 점검 — 상태 확인 `GET /api/health`(200/503) 있음, [장애 대응 runbook 초안](operations-runbook.md) 작성(담당: 대표 1인), 오류 기록·운영 화면 보강은 [plan](observability-improvements.md) 승인, 착수 전. 알림 채널·uptime 모니터·오류 모니터링(Sentry 등)·보존 기간은 결정 대기 |
+| 11 | **P1 / High — 공개 전** | 운영 관찰성·정책 보완 | 운영 어시스턴트는 감지·안내만 하므로 실서비스 장애 대응 기준이 별도로 필요하다. | 오류·메일·재고·문의 모니터링, 감사 로그 보존, 담당자와 대응 기준 문서화 | 12월 16일 점검 — 상태 확인 `GET /api/health`(200/503) 있음, [장애 대응 runbook 초안](operations-runbook.md) 작성(담당: 대표 1인), 서버 오류 기록 보강은 12월 17일 병합·운영 배포(GitHub 배포 기록 success, 운영 health 재확인 미수집), 운영 화면 소규모 개선(PR-B)은 [plan](observability-improvements.md) Phase 3 착수 전. 알림 채널·uptime 모니터·오류 모니터링(Sentry 등)·보존 기간은 결정 대기 |
 | 12 | **P3 / Deferred** | 결제·혜택 사용·매출 분석 | 실거래 정책 없이 연결하면 주문·재고·환불·정산 불일치 위험이 크다. | 상품·물량, provider, 통화·세금, webhook, 환불·정산 정책 확정 후 별도 계획 승인 | 보류 |
 | 13 | **P1 / High — 남은 QA** | 실제 기기·인증 상태·작성 초안 | Chromium·자동 테스트만으로 실제 휴대폰과 모든 로그인 상태를 보장할 수 없다. | 실제 Safari/Android, 인증된 찜 조합, OOTD live 작성·왕복 확인. 실유료 AI 품질은 호출 승인·비용 경계 확정 후 별도 | 모바일 Chromium 상품 갱신·Try-On 초안/busy 보류는 완료, 나머지 미검증 |
 | 14 | **P1 / High — 공개 전** | 공유 rate-limit 운영 설정 | 테이블만 있어도 env가 미설정이면 인스턴스별 메모리 한도로 동작한다. | 운영 RATE_LIMIT_STORE 확인, 필요한 경우 승인 후 db 전환·공유 한도 smoke | 운영 테이블 완료, 10월 17일 env 전환 미수행; 현재 값 별도 확인 필요 |

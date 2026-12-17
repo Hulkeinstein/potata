@@ -1,7 +1,7 @@
 ---
 title: "관찰성 개선 — 서버 오류 기록 보강과 운영 화면 소규모 개선"
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 status: approved
 risk: 1
 goal_source: "docs/work-plans/roadmap.md 실행 백로그 #11 운영 관찰성·정책 보완 + 2026-12-16 사용자 선택(오류 기록 개선 plan·운영 화면 소규모 개선)"
@@ -41,13 +41,13 @@ roadmap_refs: ["roadmap#11"]
 
 ## Success Criteria
 
-- [ ] `app/`·`lib/`와 루트 서버 파일(`instrumentation.ts`·`auth.ts`·`middleware.ts`)의 `console.error/warn` 호출 중 error 객체나 그 멤버(`.message`·`.error` 등)·`String(error)`를 헬퍼 밖에서 넘기는 곳이 0개다 — 확인: 정적 검사 테스트(아래 T003)
-- [ ] 헬퍼는 `name`과 형식이 맞는 코드만 출력하고, 이메일·비밀번호·토큰·연결 문자열이 든 오류를 넣어도 출력에 나오지 않는다. 숫자로 시작하는 SQLSTATE(`23505` 등)는 출력된다 — 확인: 단위 테스트
-- [ ] 5xx 문구 통일(T007) 후 해당 응답 본문 error가 `INTERNAL_ERROR_MESSAGE`와 같고 status는 이전과 같다 — 확인: route 단위 테스트(기존 문구 기대값 갱신)
-- [ ] 태그만 남던 주문·결제·관리자 catalog route가 오류 종류와 코드를 남긴다 — 확인: route 단위 테스트
-- [ ] 조용히 삼키던 8곳이 warn 로그를 남기고, 사용자 응답은 이전과 같다 — 확인: 단위 테스트
-- [ ] route가 잡지 못한 오류가 `onRequestError`에서 routePath·routeType·method·digest와 안전 필드로 기록된다 — 확인: 단위 테스트
-- [ ] 관리자·고객 오류 화면이 production에서도 digest를 보여 준다 — 확인: 컴포넌트 테스트
+- [x] `app/`·`lib/`와 루트 서버 파일(`instrumentation.ts`·`auth.ts`·`middleware.ts`)의 `console.error/warn` 호출 중 error 객체나 그 멤버(`.message`·`.error` 등)·`String(error)`를 헬퍼 밖에서 넘기는 곳이 0개다 — 확인: 정적 검사 테스트(아래 T003)
+- [x] 헬퍼는 `name`과 형식이 맞는 코드만 출력하고, 이메일·비밀번호·토큰·연결 문자열이 든 오류를 넣어도 출력에 나오지 않는다. 숫자로 시작하는 SQLSTATE(`23505` 등)는 출력된다 — 확인: 단위 테스트
+- [x] 5xx 문구 통일(T007) 후 해당 응답 본문 error가 `INTERNAL_ERROR_MESSAGE`와 같고 status는 이전과 같다 — 확인: route 단위 테스트(기존 문구 기대값 갱신)
+- [x] 태그만 남던 주문·결제·관리자 catalog route가 오류 종류와 코드를 남긴다 — 확인: route 단위 테스트
+- [x] 조용히 삼키던 8곳이 warn 로그를 남기고, 사용자 응답은 이전과 같다 — 확인: 단위 테스트
+- [x] route가 잡지 못한 오류가 `onRequestError`에서 routePath·routeType·method·digest와 안전 필드로 기록된다 — 확인: 단위 테스트
+- [x] 관리자·고객 오류 화면이 production에서도 digest를 보여 준다 — 확인: 컴포넌트 테스트
 - [ ] 미답변 Q&A가 오래된 순으로 나오고 경과일이 보인다 — 확인: 단위 테스트 + 로컬 화면 확인
 - [ ] 타입 검사·lint(오류 0)·전체 테스트·production build가 통과한다 — 확인: 직접 실행
 
@@ -80,8 +80,8 @@ roadmap_refs: ["roadmap#11"]
 
 ## Prerequisites
 
-- [ ] 이 plan 사용자 승인(risk 1 → 사람 승인)
-- [ ] 이 plan과 `operations-runbook.md`를 담은 문서 정합 PR(`docs/ops-observability-alignment`)이 main에 병합된 뒤 시작한다(T002가 runbook을 고친다)
+- [x] 이 plan 사용자 승인(risk 1 → 사람 승인)
+- [x] 이 plan과 `operations-runbook.md`를 담은 문서 정합 PR(`docs/ops-observability-alignment`)이 main에 병합된 뒤 시작한다(T002가 runbook을 고친다)
 - [ ] 코딩 직전 각 task 대상 줄을 `git grep -n`으로 다시 확인(조사 시점 2026-12-16, main `0c0a85e`)
 - [ ] 각 PR은 최신 main에서 feature branch로 만든다
 
@@ -93,9 +93,9 @@ roadmap_refs: ["roadmap#11"]
 
 ## Test Strategy
 
-- [ ] 헬퍼: 이메일·비밀번호·`postgresql://` 연결 문자열·Bearer 토큰이 든 `message`, 이상한 `code`(문장·소문자·너무 긴 값), 원시값·`null` 오류 입력에서 출력 고정. 추가 입력 4종: 숫자로 시작하는 SQLSTATE(`23505`·`57P01`·`53300`) 출력, `PrismaClientInitializationError`(`errorCode`), `P2039` + `meta.driverAdapterError`(`originalCode` `23505`, `originalMessage`에 이메일 포함 → 이메일 미출력), raw `DriverAdapterError`(`kind`)
-- [ ] route: 기존 테스트의 `console.error` spy 기대값을 새 형식으로 갱신. 태그만 남던 대표 route 3개(orders POST, payment, expire job)에 코드 출력 테스트 추가
-- [ ] 정적 검사: 위반 예시 문자열을 넣은 fixture로 검사가 실제로 잡는지 확인(검사 자체의 이빨 확인)
+- [x] 헬퍼: 이메일·비밀번호·`postgresql://` 연결 문자열·Bearer 토큰이 든 `message`, 이상한 `code`(문장·소문자·너무 긴 값), 원시값·`null` 오류 입력에서 출력 고정. 추가 입력 4종: 숫자로 시작하는 SQLSTATE(`23505`·`57P01`·`53300`) 출력, `PrismaClientInitializationError`(`errorCode`), `P2039` + `meta.driverAdapterError`(`originalCode` `23505`, `originalMessage`에 이메일 포함 → 이메일 미출력), raw `DriverAdapterError`(`kind`)
+- [x] route: 기존 테스트의 `console.error` spy 기대값을 새 형식으로 갱신. 태그만 남던 대표 route 3개(orders POST, payment, expire job)에 코드 출력 테스트 추가
+- [x] 정적 검사: 위반 예시 문자열을 넣은 fixture로 검사가 실제로 잡는지 확인(검사 자체의 이빨 확인)
 - [ ] 화면: Q&A 정렬은 `lib/admin-questions` 단위 테스트, 경과일·조회 시각은 컴포넌트 테스트, 로컬 화면 확인은 dev server 기동 승인 후
 - [ ] 전체: `npx tsc --noEmit`, `npm run lint`, `npm run test`, `npm run build`
 
@@ -105,21 +105,21 @@ roadmap_refs: ["roadmap#11"]
 
 ## Phase 1: 안전 로그 헬퍼와 재발 방지 검사
 
-- [ ] T001 [P] 안전 로그 헬퍼와 단위 테스트(Prisma 7 오류 모양 확인 포함) — `lib/server-log.ts`, `lib/server-log.test.ts` `category:quick`
-- [ ] T002 [P] 헬퍼 사용 규칙 1단락(무엇을 남기고 무엇을 남기지 않는지) — `docs/work-plans/operations-runbook.md` `category:writing`
-- [ ] T003 서버 로그 인자 정적 검사 테스트와 위반 fixture — `lib/server-log.static.test.ts` (depends on T001) `category:quick`
+- [x] T001 [P] 안전 로그 헬퍼와 단위 테스트(Prisma 7 오류 모양 확인 포함) — `lib/server-log.ts`, `lib/server-log.test.ts` `category:quick`
+- [x] T002 [P] 헬퍼 사용 규칙 1단락(무엇을 남기고 무엇을 남기지 않는지) — `docs/work-plans/operations-runbook.md` `category:writing`
+- [x] T003 서버 로그 인자 정적 검사 테스트와 위반 fixture — `lib/server-log.static.test.ts` (depends on T001) `category:quick`
 
 **Checkpoint**: `npx vitest run lib/server-log` 통과. T003은 아직 남은 위반 목록을 출력하며, Phase 2 완료 전까지 `it.todo`가 아닌 "허용 목록(현재 위반 파일)"으로 통과시키고 Phase 2에서 목록을 0으로 줄인다. T003이 출력한 위반 파일을 T004~T009 파일 집합과 대조하고, 범위 밖 파일이 있으면 T005 대상에 추가하거나 plan을 갱신한 뒤 Phase 2를 시작한다.
 
 ## Phase 2: route·boundary·instrumentation 적용
 
-- [ ] T004 [P] 태그만 남는 주문·결제·결제 검토·관리자 catalog route 14곳 교체, expire job 성공 건수 로그 — `app/api/orders/**`, `app/api/admin/payment-reviews/**`, `app/api/admin/catalog/route.ts`, `app/api/admin/catalog/status/route.ts`, `app/api/admin/catalog/[id]/status/route.ts` (depends on T001) `category:quick`
-- [ ] T005 [P] error 객체를 통째로 남기는 31개 route, try-on, catalog image 2곳, `lib/email.ts` 사유 상수와 signup·resend 호출부 교체 — T004에 없는 `app/api/**/route.ts`, `app/api/admin/catalog/[id]/image/route.ts`, `lib/email.ts` (depends on T001) `category:quick`
-- [ ] T006 Storage 정리 실패 6곳(태그 구분: 보상 삭제 4 = `compensation cleanup`, 커밋 후 정리 2 = `post-commit cleanup`)·avatar 이미지 처리 실패에 warn 추가 — `app/api/admin/products/route.ts`, `app/api/ootd/route.ts`, `app/api/products/[id]/reviews/route.ts`, `app/api/users/me/avatar/route.ts` (depends on T005) `category:quick`
-- [ ] T007 5xx 설정 힌트 2곳·공통 문구 직접 기재 8곳을 `INTERNAL_ERROR_MESSAGE`로 통일 — `app/api/try-on/route.ts`, `app/api/users/me/avatar/route.ts`, `app/api/notifications/**`, `app/api/ootd/[id]/**`, `app/api/users/me/posts/route.ts` (depends on T006) `category:quick`
-- [ ] T008 [P] `onRequestError` 추가와 테스트 — `instrumentation.ts`, `instrumentation.test.ts` (depends on T001) `category:quick`
-- [ ] T009 [P] `global-error.tsx` 추가, admin·고객 오류 화면 digest 표시·로그, `/admin/operations` 조회 실패 로그 — `app/global-error.tsx`, `app/error.tsx`, `app/admin/error.tsx`, `app/admin/operations/page.tsx` (depends on T001) `category:visual-engineering`
-- [ ] T010 정적 검사 허용 목록을 0으로 줄이고 고정 — `lib/server-log.static.test.ts` (depends on T004, T005, T006, T007, T008, T009) `category:quick`
+- [x] T004 [P] 태그만 남는 주문·결제·결제 검토·관리자 catalog route 14곳 교체, expire job 성공 건수 로그 — `app/api/orders/**`, `app/api/admin/payment-reviews/**`, `app/api/admin/catalog/route.ts`, `app/api/admin/catalog/status/route.ts`, `app/api/admin/catalog/[id]/status/route.ts` (depends on T001) `category:quick`
+- [x] T005 [P] error 객체를 통째로 남기는 31개 route, try-on, catalog image 2곳, `lib/email.ts` 사유 상수와 signup·resend 호출부 교체 — T004에 없는 `app/api/**/route.ts`, `app/api/admin/catalog/[id]/image/route.ts`, `lib/email.ts` (depends on T001) `category:quick`
+- [x] T006 Storage 정리 실패 6곳(태그 구분: 보상 삭제 4 = `compensation cleanup`, 커밋 후 정리 2 = `post-commit cleanup`)·avatar 이미지 처리 실패에 warn 추가 — `app/api/admin/products/route.ts`, `app/api/ootd/route.ts`, `app/api/products/[id]/reviews/route.ts`, `app/api/users/me/avatar/route.ts` (depends on T005) `category:quick`
+- [x] T007 5xx 설정 힌트 2곳·공통 문구 직접 기재 8곳을 `INTERNAL_ERROR_MESSAGE`로 통일 — `app/api/try-on/route.ts`, `app/api/users/me/avatar/route.ts`, `app/api/notifications/**`, `app/api/ootd/[id]/**`, `app/api/users/me/posts/route.ts` (depends on T006) `category:quick`
+- [x] T008 [P] `onRequestError` 추가와 테스트 — `instrumentation.ts`, `instrumentation.test.ts` (depends on T001) `category:quick`
+- [x] T009 [P] `global-error.tsx` 추가, admin·고객 오류 화면 digest 표시·로그, `/admin/operations` 조회 실패 로그 — `app/global-error.tsx`, `app/error.tsx`, `app/admin/error.tsx`, `app/admin/operations/page.tsx` (depends on T001) `category:visual-engineering`
+- [x] T010 정적 검사 허용 목록을 0으로 줄이고 고정 — `lib/server-log.static.test.ts` (depends on T004, T005, T006, T007, T008, T009) `category:quick`
 
 > T006의 4개 파일(admin/products·ootd·reviews·avatar)은 모두 T005가 바꾸는 파일이다. T007의 파일(try-on·avatar·notifications 2개·ootd/[id] 4개·users/me/posts)도 모두 T005 대상이고 avatar는 T006과도 겹친다. 그래서 T005 → T006 → T007은 순차다(T006·T007은 `[P]` 없음). T005의 `[P]`는 T004·T008·T009와 병렬이라는 뜻이다.
 
@@ -215,12 +215,12 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 
 ## Final Verification
 
-- [ ] F1. `npx tsc --noEmit` exit 0, `npm run lint` 오류 0 — 직접 실행
+- [ ] F1. (PR-A 통과 · PR-B에서 다시) `npx tsc --noEmit` exit 0, `npm run lint` 오류 0 — 직접 실행
 - [ ] F2. `npm run test` 전체 통과, 실패 0 — 직접 실행
 - [ ] F3. `npm run build` 성공 — 직접 실행
-- [ ] F4. 정적 검사가 위반 fixture를 잡고, 실제 코드 위반 0 — 테스트 출력
-- [ ] F5. 헬퍼 출력에 개인정보·비밀값 예시 문자열이 없다 — 단위 테스트
-- [ ] F6. 적대검증 1회(PR-A, `adversarial-round` workflow, 대상 = 헬퍼·instrumentation·교체된 route) 후 지적 반영
+- [x] F4. 정적 검사가 위반 fixture를 잡고, 실제 코드 위반 0 — 테스트 출력
+- [x] F5. 헬퍼 출력에 개인정보·비밀값 예시 문자열이 없다 — 단위 테스트
+- [x] F6. 적대검증 1회(PR-A, `adversarial-round` workflow, 대상 = 헬퍼·instrumentation·교체된 route) 후 지적 반영
 - [ ] F7. 로컬 production 서버 smoke 7/7과 관리자 화면 확인 — dev DB·서버 기동 승인 후
 
 ---
@@ -235,3 +235,4 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 
 - 2026-12-16 PR-A(`fix/server-safe-logging`) Phase 1·2 구현: 헬퍼·정적 검사(위반 34개 파일 → 0, 범위 밖 파일 없음), route 교체, 조용한 실패 8곳 warn, 5xx 문구 10곳 통일, `onRequestError`·`global-error`·digest 표시. 헬퍼 테스트가 route 템플릿 허용 문자에 `@`를 넣자 이메일이 extra로 통과하는 문제를 잡아 `@`는 경로 구간 맨 앞에서만 허용하게 했다. 메일 실패 결과는 문장 대신 `EmailDeliveryError(code, statusCode?)`로 바꿨다. 로컬 tsc·lint(오류 0, 경고 수 변화 없음)·테스트 1236 통과·build 58/58 성공.
 - 2026-12-16 PR-A 검증 반영: 의도 검증이 지적한 route 단위 테스트(주문·결제·만료 로그, 조용한 실패 warn, avatar·try-on 5xx 본문)를 추가했다. 적대검증 1회(지적 MAJOR 1·minor 9)에서 헬퍼가 tag를 거르지 않고 정적 검사도 헬퍼 호출의 tag를 보지 않는 구멍이 확인돼, 정적 검사가 `logServer*` 첫 인자를 상수 문자열로 강제하고 헬퍼도 이메일·줄바꿈·`=`·`?`·과다 길이 tag를 고정 문구로 바꾸게 했다. avatar 정리 실패 tag는 상수 + `stage`로, extra는 `name`·`code`·`dbCode`·`kind` 키를 쓸 수 없게, Resend 사유 코드는 32자를 넘으면 `RESEND_ERROR`로 묶었다. `/admin/operations` 조회 실패는 plan대로 warn으로 바꿨다. 변이 검사에서 살아남았던 헬퍼 변이(길이 경계·originalMessage 대체·kind 형식 검사 삭제 등)는 경계 테스트를 더해 다시 넣었을 때 모두 실패함을 확인했다.
+- 2026-12-17 PR-A 병합(PR #80, squash). GitHub 배포 기록상 운영 배포 success. 운영 도메인 health 확인은 배포 URL이 Vercel 인증으로 막혀(302) 미수집이다. F1~F3은 PR-B 전체 기준이라 열어 두었고, F7(로컬 production smoke·관리자 화면)은 서버 기동 승인 대기다. PR-B(Phase 3)는 Codex 협업 지시서 `docs/work-plans/collab/admin-ops-small-improvements/01-instruction.md`로 넘겼다.
