@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { isAdmin } from "@/lib/admin";
 import { updateAdminProductStatus } from "@/lib/admin-product-catalog";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 export async function PATCH(request: NextRequest, context: { readonly params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -22,7 +23,7 @@ export async function PATCH(request: NextRequest, context: { readonly params: Pr
     return NextResponse.json({ success: true });
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    console.error("[admin status] update failed");
+    logServerError("[admin status] update failed", error);
     return NextResponse.json({ success: false, error: "판매 상태를 변경하지 못했습니다." }, { status: 500 });
   }
 }

@@ -174,7 +174,7 @@ describe('admin representative image endpoint', () => {
     const response = await POST(request(), context);
     // Then:
     expect(response.status).toBe(409);
-    expect(warn).toHaveBeenCalledExactlyOnceWith('[admin product image] uploaded-file cleanup failed', 'Error');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('[admin product image] uploaded-file cleanup failed', { name: 'Error' });
     warn.mockRestore();
   });
 });

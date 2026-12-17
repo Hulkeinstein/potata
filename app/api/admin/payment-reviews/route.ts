@@ -3,6 +3,7 @@ import { paymentReviewAdmin, paymentReviewPrivateHeaders, paymentReviewReauthMet
 import { parsePaymentReviewQuery } from '@/lib/payment-review-contract';
 import { listPaymentReviews } from '@/lib/payment-review-service';
 import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
+import { logServerError } from '@/lib/server-log';
 
 export async function GET(request: NextRequest) {
   try {
@@ -10,8 +11,8 @@ export async function GET(request: NextRequest) {
     if (gate.error) return gate.error;
     const data = await listPaymentReviews(parsePaymentReviewQuery(request.nextUrl.searchParams));
     return NextResponse.json({ success: true, data: { ...data, reauthMethod: await paymentReviewReauthMethod(gate.actorId) } }, { headers: paymentReviewPrivateHeaders });
-  } catch {
-    console.error('[payment reviews list] failed');
+  } catch (error) {
+    logServerError('[payment reviews list] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500, headers: paymentReviewPrivateHeaders });
   }
 }

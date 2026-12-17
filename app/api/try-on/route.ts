@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
+import { logServerError } from "@/lib/server-log";
 
 const replicate = new Replicate({
     auth: process.env.REPLICATE_API_TOKEN,
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
         if (!process.env.REPLICATE_API_TOKEN) {
             console.error("Error: REPLICATE_API_TOKEN is missing. Did you restart the server?");
             return NextResponse.json(
-                { error: "Server Configuration Error: Restart Required (API Key missing)" },
+                { error: INTERNAL_ERROR_MESSAGE },
                 { status: 500 }
             );
         }
@@ -94,9 +95,9 @@ export async function POST(req: Request) {
     } catch (error: unknown) {
         // 응답에는 공통 문구만 싣는다. 로그에도 오류 객체를 통째로 남기지 않는다 — Replicate ApiError 는
         // 요청(Request, Authorization: Bearer 토큰 포함)을 들고 있어 그대로 찍으면 토큰이 로그에 남을 수 있다.
-        console.error("Try-On Error:", error instanceof Error
-            ? { name: error.name, message: error.message, status: (error as { response?: { status?: number } }).response?.status }
-            : String(error));
+        // message도 남기지 않는다(2026-12-16 결정). Replicate 응답 status 숫자만 함께 남긴다.
+        const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+        logServerError("Try-On Error:", error, typeof status === "number" ? { status } : undefined);
         return NextResponse.json({ error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
     }
 }

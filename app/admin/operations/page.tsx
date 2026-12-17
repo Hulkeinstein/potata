@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { OperationsIssueList } from "@/components/admin/OperationsIssueList";
 import { listOperationsIssues } from "@/lib/operations-assistant";
+import { logServerWarn } from "@/lib/server-log";
 import type { OperationIssue } from "@/types/operations-assistant";
 
 type OperationsPageState =
@@ -13,7 +14,8 @@ type OperationsPageState =
 async function getOperationsPageState(): Promise<OperationsPageState> {
   try {
     return { status: "ready", issues: await listOperationsIssues() };
-  } catch {
+  } catch (error) {
+    logServerWarn("[admin operations] issue list failed", error);
     return { status: "error" };
   }
 }

@@ -4,6 +4,7 @@ import { isAdmin } from '@/lib/admin';
 import { verifyGoogleStepUp } from '@/lib/benefits/admin-step-up';
 import { isFreshGoogleAuth } from '@/lib/benefits/google-reauth';
 import { PAYMENT_REVIEW_SCOPE, paymentReviewProof } from '@/lib/payment-review-auth';
+import { logServerError } from '@/lib/server-log';
 
 export async function GET(request: Request) {
   const failed = NextResponse.redirect(new URL('/admin/payments?stepUp=failed', request.url));
@@ -16,8 +17,8 @@ export async function GET(request: Request) {
     const done = NextResponse.redirect(new URL('/admin/payments?stepUp=done', request.url));
     done.headers.set('Cache-Control', 'private, no-store');
     return done;
-  } catch {
-    console.error('[payment review reauth complete] failed');
+  } catch (error) {
+    logServerError('[payment review reauth complete] failed', error);
     return failed;
   }
 }

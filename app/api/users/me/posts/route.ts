@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import type { MyPostItem, MyPostsResponse } from "@/types";
+import { logServerError } from "@/lib/server-log";
+import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 const PAGE_SIZE = 12;
 const QUERY_SIZE = PAGE_SIZE + 1;
@@ -95,7 +97,7 @@ export async function GET(request: NextRequest) {
     }
     return response ? NextResponse.json(response) : invalidRequest();
   } catch (error) {
-    console.error("[my posts GET] error:", error);
-    return NextResponse.json({ success: false, error: "서버 오류가 발생했습니다." }, { status: 500 });
+    logServerError("[my posts GET] error:", error);
+    return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

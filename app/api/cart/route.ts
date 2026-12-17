@@ -6,6 +6,7 @@ import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import type { CartItem, CartSyncRequest } from "@/types";
 import { findPurchasableVariant } from "@/lib/product-variants";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 // GET: 본인 장바구니 — productId로 현재 product/가격을 재조회(Zero Trust). 삭제/품절 상품은 제외.
 export async function GET() {
@@ -39,7 +40,7 @@ export async function GET() {
 
     return NextResponse.json({ success: true, data: { items } }, { status: 200 });
   } catch (error) {
-    console.error("[cart GET] error:", error);
+    logServerError("[cart GET] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }
@@ -117,7 +118,7 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ success: true, data: { count: lines.length } }, { status: 200 });
   } catch (error) {
-    console.error("[cart PUT] error:", error);
+    logServerError("[cart PUT] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }

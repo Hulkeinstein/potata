@@ -108,6 +108,18 @@ describe("profile avatar route", () => {
     expect((await response.json()).error).toContain("안전하게 읽을 수 없");
   });
 
+  it("logs a warning when sharp cannot decode an image that passes the byte checks", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const valid = new Uint8Array(pngBytes);
+    // PNG 시그니처와 IEND 끝 표시는 맞지만 본문이 깨진 파일 — 바이트 검사는 통과하고 sharp 해석에서 실패한다.
+    const corrupt = new Uint8Array([...valid.slice(0, 8), ...new Uint8Array(32).fill(7), ...valid.slice(-12)]);
+    const response = await POST(imageRequest(new File([corrupt], "corrupt.png", { type: "image/png" })));
+    expect(response.status).toBe(400);
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("[me/avatar POST] image processing failed", expect.objectContaining({ name: expect.any(String) }));
+    warn.mockRestore();
+  });
+
   it("rejects a truncated image that only contains a plausible PNG header", async () => {
     const response = await POST(imageRequest(new File([pngBytes.slice(0, 24)], "truncated.png", { type: "image/png" })));
     expect(response.status).toBe(400);
@@ -165,6 +177,8 @@ describe("profile avatar route", () => {
     mocks.updateMany.mockRejectedValue(new Error("db unavailable"));
     const response = await POST(imageRequest(pngFile()));
     expect(response.status).toBe(503);
+    // 5xx 본문은 공통 문구만 — 예전 "Storage 설정을 확인해 주세요" 같은 설정 힌트를 싣지 않는다
+    expect(await response.json()).toMatchObject({ error: "서버 오류가 발생했습니다." });
     expect(mocks.remove).toHaveBeenCalledWith("owner", ["https://storage.example/new.png"]);
   });
 

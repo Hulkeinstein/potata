@@ -203,6 +203,7 @@ describe("POST /api/products/[id]/questions/[questionId]/answers", () => {
     expect(res.status).toBe(500);
     expect(json).toEqual({ success: false, error: "답변 처리 중 오류가 발생했습니다." });
     expect(JSON.stringify(json)).not.toContain(databaseError.message);
-    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers POST] error:", databaseError);
+    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers POST] error:", { name: "Error" });
+    expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain(databaseError.message);
   });
 });

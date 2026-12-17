@@ -62,7 +62,8 @@ describe("answer PATCH and DELETE unexpected errors", () => {
     expect(res.status).toBe(500);
     expect(json).toEqual({ success: false, error: "답변 처리 중 오류가 발생했습니다." });
     expect(JSON.stringify(json)).not.toContain(databaseError.message);
-    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers PATCH] error:", databaseError);
+    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers PATCH] error:", { name: "Error" });
+    expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain(databaseError.message);
   });
 
   it("DELETE가 데이터베이스 오류를 안전한 메시지로 변환하고 서버에 기록한다", async () => {
@@ -79,6 +80,7 @@ describe("answer PATCH and DELETE unexpected errors", () => {
     expect(res.status).toBe(500);
     expect(json).toEqual({ success: false, error: "답변 처리 중 오류가 발생했습니다." });
     expect(JSON.stringify(json)).not.toContain(databaseError.message);
-    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers DELETE] error:", databaseError);
+    expect(consoleErrorSpy).toHaveBeenCalledWith("[answers DELETE] error:", { name: "Error" });
+    expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain(databaseError.message);
   });
 });

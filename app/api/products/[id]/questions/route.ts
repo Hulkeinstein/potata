@@ -6,6 +6,7 @@ import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isAdmin } from "@/lib/admin";
 import type { Question, Answer, QuestionListResponse, CreateQuestionRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 // GET: 공개 질문 목록 조회 (인증 불필요 — 비로그인도 목록 조회 가능)
 // viewerIsAdmin: 로그인 + admin allowlist 해당 시 true, 그 외 false
@@ -65,7 +66,7 @@ export async function GET(
 
     return NextResponse.json({ success: true, data }, { status: 200 });
   } catch (error) {
-    console.error("[questions GET] error:", error);
+    logServerError("[questions GET] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 },
@@ -145,7 +146,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: question }, { status: 201 });
   } catch (error) {
-    console.error("[questions POST] error:", error);
+    logServerError("[questions POST] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 },

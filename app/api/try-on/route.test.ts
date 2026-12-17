@@ -49,6 +49,19 @@ describe("POST /api/try-on", () => {
         expect(res.status).not.toBe(413);
     });
 
+    it("API key 누락은 500이고 본문에 설정 힌트 없이 공통 문구만 싣는다", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        authMock.mockResolvedValue({ user: { id: "u1" } });
+        delete process.env.REPLICATE_API_TOKEN;
+
+        const res = await POST(makeReq(VALID));
+
+        expect(res.status).toBe(500);
+        expect(await res.json()).toEqual({ error: "서버 오류가 발생했습니다." });
+        expect(runMock).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+    });
+
     it("미인증 요청은 401이며 Replicate를 호출하지 않는다 (크레딧 보호)", async () => {
         authMock.mockResolvedValue(null);
 
@@ -120,8 +133,8 @@ describe("POST /api/try-on", () => {
         expect(res.status).toBe(500);
         const logged = consoleError.mock.calls.map((args) => JSON.stringify(args)).join(" ");
         expect(logged).not.toContain("r8_secret_token");
-        expect(logged).toContain("Request failed with status 500");
-        expect(consoleError).toHaveBeenCalledWith("Try-On Error:", { name: "Error", message: "Request failed with status 500", status: 500 });
+        expect(logged).not.toContain("Request failed with status 500");
+        expect(consoleError).toHaveBeenCalledWith("Try-On Error:", { name: "Error", status: 500 });
         consoleError.mockRestore();
     });
 

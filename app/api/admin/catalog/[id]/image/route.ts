@@ -6,6 +6,7 @@ import { getAdminProductImage, replaceAdminProductImage } from '@/lib/admin-prod
 import { readLimitedBody, requestBodyErrorResponse } from '@/lib/request-body';
 import { sniffProductImage } from '@/lib/product-image-signature';
 import { removeProductImagesByUrl, uploadProductImage } from '@/lib/supabase-storage';
+import { logServerError, logServerWarn } from '@/lib/server-log';
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
@@ -71,12 +72,12 @@ export async function POST(request: Request, context: { readonly params: Promise
       }
     }
   } catch (error) {
-    console.error('[admin product image] save failed', error instanceof Error ? error.name : 'UnknownError');
+    logServerError('[admin product image] save failed', error);
     return errorResponse(500, '대표 사진을 저장하지 못했습니다. 다시 시도해 주세요.');
   } finally {
     if (uploadedUrl && !committed) {
       try { await removeProductImagesByUrl([uploadedUrl]); }
-      catch (error) { console.warn('[admin product image] uploaded-file cleanup failed', error instanceof Error ? error.name : 'UnknownError'); }
+      catch (error) { logServerWarn('[admin product image] uploaded-file cleanup failed', error); }
     }
   }
 }

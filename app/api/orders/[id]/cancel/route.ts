@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { cancelReservedOrder, OrderServiceError } from '@/lib/order-service';
 import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
+import { logServerError } from '@/lib/server-log';
 
 export async function POST(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -14,7 +15,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ id: s
     return NextResponse.json({ success: true, data: await cancelReservedOrder(session.user.id, id) });
   } catch (error) {
     if (error instanceof OrderServiceError) return NextResponse.json({ success: false, code: error.code, error: error.message }, { status: error.status });
-    console.error('[orders cancel] failed');
+    logServerError('[orders cancel] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

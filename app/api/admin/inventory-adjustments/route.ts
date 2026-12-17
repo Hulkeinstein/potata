@@ -5,6 +5,7 @@ import { isAdmin } from "@/lib/admin";
 import { parseInventoryAdjustmentInput } from "@/lib/inventory-adjustment-contract";
 import { adjustInventory, InventoryAdjustmentError, listVariantInventoryAdjustments } from "@/lib/inventory-adjustment-service";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 async function adminId(): Promise<string | null> {
   const session = await auth();
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data: adjustment });
   } catch (error) {
     if (error instanceof InventoryAdjustmentError) return NextResponse.json({ success: false, error: error.message }, { status: 409 });
-    console.error("[admin inventory adjustment] error", error);
+    logServerError("[admin inventory adjustment] error", error);
     return NextResponse.json({ success: false, error: "Inventory adjustment failed" }, { status: 500 });
   }
 }

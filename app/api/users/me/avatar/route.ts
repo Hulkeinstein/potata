@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { removeProfileImagesByUrl, uploadProfileImage } from "@/lib/supabase-storage";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { logServerError, logServerWarn } from "@/lib/server-log";
+import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const MAX_AVATAR_PIXELS = 25_000_000;
@@ -64,16 +66,20 @@ async function decodeAndNormalizeImage(contentType: keyof typeof IMAGE_EXTENSION
     // sharp가 native 바이너리를 못 읽고 WASM fallback으로 동작하면 출력이 SharedArrayBuffer 기반인데,
     // slice()로도 공유 상태가 유지돼 fetch body(BodyInit)가 거부한다. 복사해 공유되지 않는 buffer로 만든다.
     return new Uint8Array(output).buffer;
-  } catch {
+  } catch (error) {
+    // 사용자에게는 기존처럼 잘못된 이미지 응답만 준다. sharp 처리 실패는 운영자가 볼 수 있게 남긴다.
+    logServerWarn("[me/avatar POST] image processing failed", error);
     return null;
   }
 }
 
-async function cleanupProfileImages(userId: string, urls: readonly string[], context: string): Promise<void> {
+type CleanupStage = "concurrent-upload" | "previous-image" | "compensation" | "delete";
+
+async function cleanupProfileImages(userId: string, urls: readonly string[], stage: CleanupStage): Promise<void> {
   try {
     await removeProfileImagesByUrl(userId, [...urls]);
   } catch (cleanupError) {
-    console.error(context, cleanupError);
+    logServerError("[me/avatar] image cleanup failed", cleanupError, { stage });
   }
 }
 
@@ -124,17 +130,17 @@ export async function POST(request: Request) {
       data: { avatar: uploaded.publicUrl },
     });
     if (updated.count !== 1) {
-      await cleanupProfileImages(session.user.id, [uploaded.publicUrl], "[me/avatar POST] concurrent upload cleanup error:");
+      await cleanupProfileImages(session.user.id, [uploaded.publicUrl], "concurrent-upload");
       return errorResponse("프로필 사진이 다른 요청에서 변경되었습니다. 다시 시도해 주세요.", 409);
     }
     if (current.avatar && current.avatar !== uploaded.publicUrl) {
-      await cleanupProfileImages(session.user.id, [current.avatar], "[me/avatar POST] previous image cleanup error:");
+      await cleanupProfileImages(session.user.id, [current.avatar], "previous-image");
     }
     return NextResponse.json({ success: true, data: { avatar: uploaded.publicUrl } });
   } catch (error) {
-    if (uploadedUrl) await cleanupProfileImages(session.user.id, [uploadedUrl], "[me/avatar POST] compensation cleanup error:");
-    console.error("[me/avatar POST] error:", error);
-    return errorResponse("프로필 사진을 저장하지 못했습니다. Storage 설정을 확인해 주세요.", 503);
+    if (uploadedUrl) await cleanupProfileImages(session.user.id, [uploadedUrl], "compensation");
+    logServerError("[me/avatar POST] error:", error);
+    return errorResponse(INTERNAL_ERROR_MESSAGE, 503);
   }
 }
 
@@ -150,11 +156,11 @@ export async function DELETE() {
     });
     if (updated.count !== 1) return errorResponse("프로필 사진이 다른 요청에서 변경되었습니다. 다시 시도해 주세요.", 409);
     if (current.avatar) {
-      await cleanupProfileImages(session.user.id, [current.avatar], "[me/avatar DELETE] image cleanup error:");
+      await cleanupProfileImages(session.user.id, [current.avatar], "delete");
     }
     return NextResponse.json({ success: true, data: { avatar: null } });
   } catch (error) {
-    console.error("[me/avatar DELETE] error:", error);
+    logServerError("[me/avatar DELETE] error:", error);
     return errorResponse("프로필 사진을 삭제하지 못했습니다.", 500);
   }
 }

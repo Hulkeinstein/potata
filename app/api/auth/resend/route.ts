@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import type { ResendVerificationRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 const RESEND_WINDOW_MS = 10 * 60 * 1000;
 const RESEND_LIMIT_PER_EMAIL = 3;
@@ -79,8 +80,8 @@ export async function POST(req: NextRequest) {
 
     const emailResult = await sendVerificationEmail(email, user.name, newCode);
     if (!emailResult.success) {
-      // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 서버 로그에만 남긴다
-      console.error("[resend] Failed to send email:", emailResult.error);
+      // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 응답에도 로그에도 싣지 않는다 — 로그는 사유 코드만
+      logServerError("[resend] Failed to send email:", emailResult.error);
       return NextResponse.json(
         {
           success: false,
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
       ...(process.env.NODE_ENV === "development" && { devCode: newCode }),
     });
   } catch (error) {
-    console.error("[resend] error:", error);
+    logServerError("[resend] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }

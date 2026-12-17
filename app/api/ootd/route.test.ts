@@ -177,6 +177,21 @@ describe("POST /api/ootd", () => {
     expect(res.status).toBe(500);
     expect(removeMock).toHaveBeenCalledWith(["https://x/p/a.jpg"]);
   });
+
+  it("보상 삭제가 실패해도 500은 그대로이고 compensation warn을 남긴다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    uploadMock.mockResolvedValue({ path: "u1/a.jpg", publicUrl: "https://x/p/a.jpg" });
+    postCreate.mockRejectedValue(new Error("db down"));
+    removeMock.mockRejectedValue(new Error("storage down"));
+
+    const res = await POST(postReq([jpeg()]));
+
+    expect(res.status).toBe(500);
+    expect(warn).toHaveBeenCalledWith("[ootd POST] compensation cleanup failed", { name: "Error" });
+    vi.restoreAllMocks();
+  });
 });
 
 describe("GET /api/ootd", () => {

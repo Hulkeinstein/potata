@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { validateHandle } from "@/lib/handle";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 /**
  * PATCH /api/users/me/handle
@@ -75,7 +76,7 @@ export async function PATCH(req: NextRequest) {
         { status: 409 }
       );
     }
-    console.error("[me/handle PATCH] error:", error);
+    logServerError("[me/handle PATCH] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }
@@ -103,7 +104,7 @@ export async function GET(_req: NextRequest) {
 
     return NextResponse.json({ success: true, data: { handle: user?.handle ?? null } });
   } catch (error) {
-    console.error("[me/handle GET] error:", error);
+    logServerError("[me/handle GET] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }

@@ -65,7 +65,7 @@ describe("resend route", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     userFindUnique.mockResolvedValue({ name: "pending", emailVerified: false, passwordHash: null });
     codeFindFirst.mockResolvedValue({ name: "pending", passwordHash: "$2a$10$fromEntry" });
-    sendEmail.mockResolvedValue({ success: false, error: "RESEND_API_KEY 가 설정되지 않았습니다. 서버 설정을 확인해주세요. owner@potata.example" });
+    sendEmail.mockResolvedValue({ success: false, error: Object.assign(new Error("RESEND_API_KEY_MISSING owner@potata.example"), { name: "EmailDeliveryError", code: "RESEND_API_KEY_MISSING" }) });
 
     const response = await POST(resendRequest());
     const text = await response.text();
@@ -73,7 +73,8 @@ describe("resend route", () => {
     expect(response.status).toBe(500);
     expect(text).not.toContain("RESEND_API_KEY");
     expect(text).not.toContain("owner@potata.example");
-    expect(consoleError).toHaveBeenCalledWith("[resend] Failed to send email:", "RESEND_API_KEY 가 설정되지 않았습니다. 서버 설정을 확인해주세요. owner@potata.example");
+    expect(consoleError).toHaveBeenCalledWith("[resend] Failed to send email:", { name: "EmailDeliveryError", code: "RESEND_API_KEY_MISSING" });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("owner@potata.example");
     consoleError.mockRestore();
   });
 

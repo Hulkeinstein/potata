@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
+import { logServerError } from "@/lib/server-log";
 
 const VIEW_WINDOW_MS = 10 * 60 * 1000;
 const VIEW_LIMIT_PER_IP = 5;
@@ -41,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2025") {
       return NextResponse.json({ success: false }, { status: 200 });
     }
-    console.error("[products view POST] error:", error);
+    logServerError("[products view POST] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

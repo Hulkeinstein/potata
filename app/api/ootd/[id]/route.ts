@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError, logServerWarn } from "@/lib/server-log";
 
 // PATCH: 본인 게시물 caption만 수정. 이미지·상품 태그·작성자는 변경하지 않는다.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -68,9 +69,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     return NextResponse.json({ success: true, data: updated }, { status: 200 });
   } catch (error) {
-    console.error("[ootd PATCH] error:", error);
+    logServerError("[ootd PATCH] error:", error);
     return NextResponse.json(
-      { success: false, error: "서버 오류가 발생했습니다." },
+      { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }
     );
   }
@@ -103,12 +104,12 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     // DB 먼저 삭제(Cascade로 likes/태그 자동 정리) → 그다음 Storage 파일 삭제
     await prisma.oOTDPost.delete({ where: { id } });
     await removeOOTDImagesByUrl(post.imageUrls).catch((e) =>
-      console.warn("[ootd DELETE] Storage 정리 실패(고아 파일 가능):", e)
+      logServerWarn("[ootd DELETE] Storage 정리 실패(고아 파일 가능):", e)
     );
 
     return NextResponse.json({ success: true, data: { id } }, { status: 200 });
   } catch (error) {
-    console.error("[ootd DELETE] error:", error);
+    logServerError("[ootd DELETE] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }
 }

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { isPrelaunchOnboardingUser } from "@/lib/prelaunch-access";
 import { toUserSettingsData } from "@/lib/user-settings";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 export async function GET() {
   const session = await auth();
@@ -64,7 +65,7 @@ export async function PATCH(request: Request) {
     if (error instanceof Error && error.message === "ACCOUNT_NOT_FOUND") return NextResponse.json({ success: false, error: "계정을 찾을 수 없습니다." }, { status: 404 });
     if (error instanceof Error && error.message === "HANDLE_LOCKED") return NextResponse.json({ success: false, error: "이미 설정한 핸들은 변경할 수 없습니다." }, { status: 409 });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ success: false, error: "이미 사용 중인 핸들입니다." }, { status: 409 });
-    console.error("[me/onboarding PATCH] error:", error);
+    logServerError("[me/onboarding PATCH] error:", error);
     return NextResponse.json({ success: false, error: "프로필을 저장하지 못했습니다." }, { status: 500 });
   }
 }

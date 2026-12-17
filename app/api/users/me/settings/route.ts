@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { parseUserSettingsPatch, toUserSettingsData } from "@/lib/user-settings";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 export async function GET() {
   try {
@@ -14,7 +15,7 @@ export async function GET() {
     });
     return NextResponse.json({ success: true, data: toUserSettingsData(settings) });
   } catch (error) {
-    console.error("[me/settings GET] error:", error);
+    logServerError("[me/settings GET] error:", error);
     return NextResponse.json({ success: false, error: "설정을 불러오지 못했습니다." }, { status: 500 });
   }
 }
@@ -39,7 +40,7 @@ export async function PATCH(request: Request) {
     });
     return NextResponse.json({ success: true, data: settings });
   } catch (error) {
-    console.error("[me/settings PATCH] error:", error);
+    logServerError("[me/settings PATCH] error:", error);
     return NextResponse.json({ success: false, error: "설정을 저장하지 못했습니다." }, { status: 500 });
   }
 }

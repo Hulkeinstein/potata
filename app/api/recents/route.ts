@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import type { RecentAddRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { logServerError } from "@/lib/server-log";
 
 const MAX_RECENTS = 20;
 
@@ -30,7 +31,7 @@ export async function GET() {
       { status: 200 }
     );
   } catch (error) {
-    console.error("[recents GET] error:", error);
+    logServerError("[recents GET] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
-    console.error("[recents POST] error:", error);
+    logServerError("[recents POST] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
       { status: 500 }

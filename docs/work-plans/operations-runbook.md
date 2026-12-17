@@ -38,11 +38,13 @@
 | --- | --- | --- |
 | DB 연결 | `GET /api/health` 200/503 — DB `SELECT 1`만 확인 | 없음(uptime 모니터 미정) |
 | 공개 화면·권한 경계 | `npm run smoke -- https://potata.vercel.app` (읽기 전용 7항목, [health-smoke](health-smoke.md)) | 없음(수동 실행) |
-| 서버 오류 | Vercel runtime log의 `console.error/warn` | 없음(오류 모니터링 미정) |
+| 서버 오류 | Vercel runtime log의 `console.error/warn` — route가 잡은 오류는 각 태그, 잡지 못한 오류는 `[request error]`(`routePath`·`routeType`·`method`·`digest` 포함) | 없음(오류 모니터링 미정) |
 | 인증 메일 발송 실패 | 서버 로그 `[signup] Failed to send email:`·`[resend] Failed to send email:`(모든 실패), `[Email Sending Error]`·`[Email Exception]`(Resend 응답 오류·예외만) — 재시도·기록 없음 | 없음 |
 | 상품·재고·Q&A·쿠폰 데이터 | `/admin/operations` 운영 어시스턴트(요청 시점 계산) | 없음 |
 | 미답변 문의 | `/admin/questions` | 없음 |
 | 결제 검토·대조 | `/admin/payments` — `COMMERCE_SCHEMA_READY=true`일 때만 동작 | 없음 |
+
+**서버 로그에 남는 것** — 서버 오류 로그는 `lib/server-log.ts` 헬퍼로만 남긴다. 한 줄은 `태그 { name, code?, dbCode?, kind?, 추가 숫자·상수 }` 모양이다. `name`은 오류 종류, `code`는 Prisma `P2002`·DB 연결 `P1001`·Node `ECONNREFUSED`·메일 사유 `RESEND_API_KEY_MISSING` 같은 코드, `dbCode`는 PostgreSQL SQLSTATE(`23505`)다. 오류 문장·stack·입력값·요청 헤더·쿠키·이메일은 남기지 않는다(2026-12-16 결정). 그래서 원인은 코드와 태그로 위치를 좁힌 뒤 Vercel·Supabase·Resend 화면에서 확인한다. 고객·관리자 오류 화면의 "오류 번호"는 `digest`이며, 로그의 `[request error] … digest`와 같은 값이다. 새 로그를 추가할 때 `console.error(태그, error)`를 쓰면 정적 검사 테스트(`lib/server-log.static.test.ts`)가 실패한다.
 
 ## 공통 첫 대응
 
@@ -82,7 +84,7 @@
 
 ### D. 인증 메일 미도착
 
-1. 서버 로그에서 `[signup] Failed to send email:`·`[resend] Failed to send email:`을 먼저 찾는다. `EMAIL_FROM`(운영)·`RESEND_API_KEY` 미설정은 `lib/email.ts`가 로그 없이 실패를 돌려주므로 이 호출부 태그로만 보인다. Resend 응답 오류·예외는 `[Email Sending Error]`·`[Email Exception]`도 함께 남는다.
+1. 서버 로그에서 `[signup] Failed to send email:`·`[resend] Failed to send email:`을 먼저 찾고 `code`를 본다. `EMAIL_FROM_MISSING`·`RESEND_API_KEY_MISSING`은 운영 환경값 누락, `RESEND_<종류>`(예: `RESEND_VALIDATION_ERROR`)는 Resend 응답 오류, `EMAIL_EXCEPTION`은 발송 중 예외다. Resend 응답 오류·예외는 `[Email Sending Error]`(`statusCode` 포함)·`[Email Exception]`도 함께 남는다.
 2. Resend dashboard에서 발송 기록과 반송을 본다. 발신 도메인 인증 전에는 sandbox 발신자로 소유자 주소에만 보낼 수 있다.
 3. 고객 발송은 도메인 인증 후 별도로 검증한다(로드맵 #5).
 
