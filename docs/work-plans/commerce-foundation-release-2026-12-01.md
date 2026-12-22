@@ -17,7 +17,7 @@ main 병합에 따른 자동 배포를 위해 **COMMERCE_SCHEMA_READY 기본fals
 - 새 주문·취소·결제 상태·예약 만료·관리자 검토 API는 스키마 준비 전503이며 새 DB query를 실행하지 않는다. 인증·관리자 권한 검사는 먼저 수행한다. 관리자 화면은 준비중 안내를 표시한다.
 - COMMERCE_ORDERS_ENABLED도 독립적으로 기본false다. 스키마 준비가 곧 실판매 승인이라는 뜻은 아니다.
 
-운영 활성화 순서는 최신 backup/drift/복원 검토 → 세 migration(20261201120000→130000→140000) 적용·schema parity 확인 → COMMERCE_SCHEMA_READY=true로 조회·대조/cleanup QA → TTL/작업secret·scheduler/알림·PSP/사업자·실재고/법률/물류 준비 → 판매 승인 후 COMMERCE_ORDERS_ENABLED=true다. 이번 PR 작업은 운영 migration·설정 변경을 하지 않는다.
+운영 활성화 순서는 최신 backup/drift/복원 검토 → 세 migration(20261201120000→130000→140000) 적용·schema parity 확인 → COMMERCE_SCHEMA_READY=true로 조회·대조/cleanup QA → TTL/작업secret·scheduler/알림·PSP/사업자·실재고/법률/물류 준비 → [판매 시작 체크리스트](sales-launch-checklist.md) 전 항목 완료와 판매 승인 후 COMMERCE_ORDERS_ENABLED=true다. 이번 PR 작업은 운영 migration·설정 변경을 하지 않는다.
 
 **운영 거래 시작 후 주문 중단은 COMMERCE_ORDERS_ENABLED만 false로 둔다.** COMMERCE_SCHEMA_READY는 true로 유지해야 기존 예약 해제/취소·결제 상태/대조 조회가 계속 가능하다. 이 플래그는 일상적인 판매 중단용이 아니며 DB rollback 시에만 별도 검토한다.
 
