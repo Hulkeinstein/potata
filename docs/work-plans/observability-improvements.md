@@ -49,7 +49,7 @@ roadmap_refs: ["roadmap#11"]
 - [x] route가 잡지 못한 오류가 `onRequestError`에서 routePath·routeType·method·digest와 안전 필드로 기록된다 — 확인: 단위 테스트
 - [x] 관리자·고객 오류 화면이 production에서도 digest를 보여 준다 — 확인: 컴포넌트 테스트
 - [ ] 미답변 Q&A가 오래된 순으로 나오고 경과일이 보인다 — 확인: 단위 테스트 + 로컬 화면 확인
-- [ ] 타입 검사·lint(오류 0)·전체 테스트·production build가 통과한다 — 확인: 직접 실행
+- [x] 타입 검사·lint(오류 0)·전체 테스트·production build가 통과한다 — 확인: 직접 실행
 
 ---
 
@@ -97,7 +97,7 @@ roadmap_refs: ["roadmap#11"]
 - [x] route: 기존 테스트의 `console.error` spy 기대값을 새 형식으로 갱신. 태그만 남던 대표 route 3개(orders POST, payment, expire job)에 코드 출력 테스트 추가
 - [x] 정적 검사: 위반 예시 문자열을 넣은 fixture로 검사가 실제로 잡는지 확인(검사 자체의 이빨 확인)
 - [ ] 화면: Q&A 정렬은 `lib/admin-questions` 단위 테스트, 경과일·조회 시각은 컴포넌트 테스트, 로컬 화면 확인은 dev server 기동 승인 후
-- [ ] 전체: `npx tsc --noEmit`, `npm run lint`, `npm run test`, `npm run build`
+- [x] 전체: `npx tsc --noEmit`, `npm run lint`, `npm run test`, `npm run build`
 
 ---
 
@@ -127,10 +127,10 @@ roadmap_refs: ["roadmap#11"]
 
 ## Phase 3: 운영 화면 소규모 개선
 
-- [ ] T011 [P] 미답변 Q&A 오래된 순 정렬과 경과일 표시 — `lib/admin-questions.ts`, `components/admin/AdminQuestionsInbox.tsx`, 관련 test `category:visual-engineering`
-- [ ] T012 [P] `/admin`·`/admin/operations` 공용 목록에 조회 시각 표시(`now?` prop, 빈 상태·일반 목록 두 분기) — `components/admin/OperationsIssueList.tsx`, `components/admin/OperationsIssueList.test.tsx` `category:visual-engineering`
-- [ ] T013 [P] 저재고 기준 상수 통합 — `lib/inventory-thresholds.ts`(신규), `lib/admin-dashboard.ts`, `lib/admin-inventory.ts`, `lib/operations-assistant.ts`, `app/admin/page.tsx`, `components/admin/AdminInventoryAdjustmentPanel.tsx` `category:quick`
-- [ ] T014 [P] smoke 요청 timeout과 timeout FAIL 테스트 — `scripts/smoke.ts`, `scripts/smoke.test.ts` `category:quick`
+- [x] T011 [P] 미답변 Q&A 오래된 순 정렬과 경과일 표시 — `lib/admin-questions.ts`, `components/admin/AdminQuestionsInbox.tsx`, 관련 test `category:visual-engineering`
+- [x] T012 [P] `/admin`·`/admin/operations` 공용 목록에 조회 시각 표시(`now?` prop, 빈 상태·일반 목록 두 분기) — `components/admin/OperationsIssueList.tsx`, `components/admin/OperationsIssueList.test.tsx` `category:visual-engineering`
+- [x] T013 [P] 저재고 기준 상수 통합 — `lib/inventory-thresholds.ts`(신규), `lib/admin-dashboard.ts`, `lib/admin-inventory.ts`, `lib/operations-assistant.ts`, `app/admin/page.tsx`, `components/admin/AdminInventoryAdjustmentPanel.tsx` `category:quick`
+- [x] T014 [P] smoke 요청 timeout과 timeout FAIL 테스트 — `scripts/smoke.ts`, `scripts/smoke.test.ts` `category:quick`
 
 > T012는 공용 컴포넌트만 바꾸고 page 파일은 건드리지 않는다. 그래서 `app/admin/page.tsx`를 바꾸는 T013, `/admin/operations` 페이지를 바꾸는 T009와 파일이 겹치지 않는다.
 
@@ -215,9 +215,9 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 
 ## Final Verification
 
-- [ ] F1. (PR-A 통과 · PR-B에서 다시) `npx tsc --noEmit` exit 0, `npm run lint` 오류 0 — 직접 실행
-- [ ] F2. `npm run test` 전체 통과, 실패 0 — 직접 실행
-- [ ] F3. `npm run build` 성공 — 직접 실행
+- [x] F1. (PR-A·PR-B 통과) `npx tsc --noEmit` exit 0, `npm run lint` 오류 0 — 직접 실행
+- [x] F2. `npm run test` 전체 통과, 실패 0 — 직접 실행
+- [x] F3. `npm run build` 성공 — 직접 실행
 - [x] F4. 정적 검사가 위반 fixture를 잡고, 실제 코드 위반 0 — 테스트 출력
 - [x] F5. 헬퍼 출력에 개인정보·비밀값 예시 문자열이 없다 — 단위 테스트
 - [x] F6. 적대검증 1회(PR-A, `adversarial-round` workflow, 대상 = 헬퍼·instrumentation·교체된 route) 후 지적 반영
@@ -236,3 +236,4 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 - 2026-12-16 PR-A(`fix/server-safe-logging`) Phase 1·2 구현: 헬퍼·정적 검사(위반 34개 파일 → 0, 범위 밖 파일 없음), route 교체, 조용한 실패 8곳 warn, 5xx 문구 10곳 통일, `onRequestError`·`global-error`·digest 표시. 헬퍼 테스트가 route 템플릿 허용 문자에 `@`를 넣자 이메일이 extra로 통과하는 문제를 잡아 `@`는 경로 구간 맨 앞에서만 허용하게 했다. 메일 실패 결과는 문장 대신 `EmailDeliveryError(code, statusCode?)`로 바꿨다. 로컬 tsc·lint(오류 0, 경고 수 변화 없음)·테스트 1236 통과·build 58/58 성공.
 - 2026-12-16 PR-A 검증 반영: 의도 검증이 지적한 route 단위 테스트(주문·결제·만료 로그, 조용한 실패 warn, avatar·try-on 5xx 본문)를 추가했다. 적대검증 1회(지적 MAJOR 1·minor 9)에서 헬퍼가 tag를 거르지 않고 정적 검사도 헬퍼 호출의 tag를 보지 않는 구멍이 확인돼, 정적 검사가 `logServer*` 첫 인자를 상수 문자열로 강제하고 헬퍼도 이메일·줄바꿈·`=`·`?`·과다 길이 tag를 고정 문구로 바꾸게 했다. avatar 정리 실패 tag는 상수 + `stage`로, extra는 `name`·`code`·`dbCode`·`kind` 키를 쓸 수 없게, Resend 사유 코드는 32자를 넘으면 `RESEND_ERROR`로 묶었다. `/admin/operations` 조회 실패는 plan대로 warn으로 바꿨다. 변이 검사에서 살아남았던 헬퍼 변이(길이 경계·originalMessage 대체·kind 형식 검사 삭제 등)는 경계 테스트를 더해 다시 넣었을 때 모두 실패함을 확인했다.
 - 2026-12-17 PR-A 병합(PR #80, squash). GitHub 배포 기록상 운영 배포 success. 운영 도메인 health 확인은 배포 URL이 Vercel 인증으로 막혀(302) 미수집이다. F1~F3은 PR-B 전체 기준이라 열어 두었고, F7(로컬 production smoke·관리자 화면)은 서버 기동 승인 대기다. PR-B(Phase 3)는 Codex 협업 지시서 `docs/work-plans/collab/admin-ops-small-improvements/01-instruction.md`로 넘겼다.
+- 2026-12-22 PR-B(Phase 3) 구현. 사용자 지시로 구현 주체를 Codex에서 Claude로 바꿨다(Codex는 계획 초안까지만 작성). 경과일은 만 24시간마다 1일·최소 0일이며 답변 없는 문의에만 표시한다. tsc·lint 오류 0(경고 1124, 이전과 같음)·테스트 1260개·build 58/58 통과, 의도 검증 INTENT_PASS. 로컬 화면 확인(F7)은 서버 기동 승인 대기다.

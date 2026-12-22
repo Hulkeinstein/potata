@@ -1,3 +1,4 @@
+import { LOW_STOCK_MAX, LOW_STOCK_MIN } from "@/lib/inventory-thresholds";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 
@@ -18,7 +19,7 @@ export function parseAdminInventoryQuery(searchParams: URLSearchParams): AdminIn
 
 export async function listAdminInventory(input: AdminInventoryQuery) {
   const conditions = {
-    all: {}, "low-stock": { stock: { gte: 1, lte: 3 } },
+    all: {}, "low-stock": { stock: { gte: LOW_STOCK_MIN, lte: LOW_STOCK_MAX } },
     "sold-out": { stock: 0, isManuallySoldOut: false }, "manual-sold-out": { isManuallySoldOut: true },
   } satisfies Record<InventoryFilter, Prisma.ProductVariantWhereInput>;
   const where: Prisma.ProductVariantWhereInput = {

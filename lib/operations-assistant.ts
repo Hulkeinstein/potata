@@ -8,6 +8,7 @@ import type {
   OperationProductFact,
   OperationVariantFact,
 } from "@/types/operations-assistant";
+import { LOW_STOCK_MAX, LOW_STOCK_MIN } from "@/lib/inventory-thresholds";
 import { prisma } from "@/lib/prisma";
 import { getProductContentGaps, PRODUCT_CONTENT_GAP_LABELS } from "./product-content-quality";
 
@@ -56,9 +57,9 @@ function productIssues(product: OperationProductFact): readonly OperationIssue[]
       if (manualSoldOutCount > 0) {
         issues.push(createIssue("warning", "MANUAL_SOLD_OUT_WITH_STOCK", "재고가 남은 옵션이 수동 품절 상태입니다.", manualSoldOutCount, product.id, product.name, { destination: "inventory", href: "/admin/inventory", label: "재고 운영" }));
       }
-      const lowStockCount = variants.filter((variant) => !variant.isManuallySoldOut && variant.stock >= 1 && variant.stock <= 3).length;
+      const lowStockCount = variants.filter((variant) => !variant.isManuallySoldOut && variant.stock >= LOW_STOCK_MIN && variant.stock <= LOW_STOCK_MAX).length;
       if (lowStockCount > 0) {
-        issues.push(createIssue("warning", "LOW_STOCK_VARIANT", "옵션 재고가 1~3개입니다.", lowStockCount, product.id, product.name, { destination: "inventory", href: "/admin/inventory", label: "재고 운영" }));
+        issues.push(createIssue("warning", "LOW_STOCK_VARIANT", `옵션 재고가 ${LOW_STOCK_MIN}~${LOW_STOCK_MAX}개입니다.`, lowStockCount, product.id, product.name, { destination: "inventory", href: "/admin/inventory", label: "재고 운영" }));
       }
     }
   }

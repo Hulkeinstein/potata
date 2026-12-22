@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CHECKS, runSmoke } from "./smoke";
 
@@ -40,6 +40,36 @@ describe("CHECKS", () => {
 });
 
 describe("runSmoke", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("응답 없는 요청은 제한 시간에 끊어 그 점검만 FAIL 로 기록하고 나머지를 계속한다", async () => {
+    // 실제 10초를 기다리지 않도록 timeout 신호를 테스트가 직접 발생시킨다
+    const controllers: AbortController[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      return controller.signal;
+    });
+    const { fetchImpl } = healthySite();
+    const signals: (AbortSignal | null | undefined)[] = [];
+
+    const results = await runSmoke("https://x.test", (url, init) => {
+      signals.push(init?.signal);
+      if (new URL(url).pathname !== "/shop") return fetchImpl(url, init);
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        controllers.at(-1)!.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+      });
+    });
+
+    expect(timeout.mock.calls).toEqual(CHECKS.map(() => [10_000]));
+    expect(signals).toEqual(controllers.map((controller) => controller.signal));
+    expect(results).toHaveLength(CHECKS.length);
+    expect(results.filter((r) => !r.ok)).toEqual([
+      expect.objectContaining({ path: "/shop", detail: "요청 실패: The operation was aborted due to timeout" }),
+    ]);
+  });
+
   it("정상 배포면 모든 점검이 통과하고, 읽기 전용 GET 을 redirect 따라가지 않고 보낸다", async () => {
     const { fetchImpl, requested } = healthySite();
 

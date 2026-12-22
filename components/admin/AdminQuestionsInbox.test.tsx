@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminQuestionsInbox } from "@/components/admin/AdminQuestionsInbox";
 import type { AdminQuestionPage } from "@/types/admin-questions";
 
@@ -29,6 +29,32 @@ describe("AdminQuestionsInbox", () => {
   beforeEach(() => {
     replace.mockReset();
     vi.stubGlobal("fetch", vi.fn());
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows whole elapsed days for unanswered questions only", () => {
+    // Given: questions just under one day old, several days old, slightly in the future, and already answered
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-30T08:00:00.000Z"));
+    const base = page.items[0]!;
+    const items = [
+      { ...base, id: "under-a-day", content: "하루 전 직전", createdAt: "2026-08-29T08:00:00.001Z" },
+      { ...base, id: "four-days", content: "나흘 지남", createdAt: "2026-08-26T08:00:00.000Z" },
+      { ...base, id: "future", content: "시계 차이", createdAt: "2026-08-30T08:01:00.000Z" },
+      { ...base, id: "answered", content: "답변 있음", createdAt: "2026-08-20T08:00:00.000Z", answers: [{ id: "a", content: "네", createdAt: "2026-08-21T08:00:00.000Z", updatedAt: "2026-08-21T08:00:00.000Z", authorName: "운영자" }] },
+    ];
+
+    // When: the inbox renders
+    render(<AdminQuestionsInbox initialData={{ ...page, items, total: 4 }} initialStatus="all" initialQuery="" />);
+
+    // Then: each waiting question shows its own elapsed days and the answered one shows none
+    const rowText = (content: string) => screen.getByText(content).closest("li")?.textContent;
+    expect(rowText("하루 전 직전")).toContain("· 0일 경과");
+    expect(rowText("나흘 지남")).toContain("· 4일 경과");
+    expect(rowText("시계 차이")).toContain("· 0일 경과");
+    expect(rowText("답변 있음")).not.toContain("경과");
   });
 
   it("creates an answer through the existing nested answer endpoint", async () => {

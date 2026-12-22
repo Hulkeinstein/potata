@@ -29,6 +29,13 @@ function responsePage(value: unknown): AdminQuestionPage | null {
   return isQuestionPage(value.data) ? value.data : null;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 만 24시간마다 1일. 서버와 브라우저 시계가 어긋나 미래 시각처럼 보여도 음수가 되지 않게 0에서 막는다.
+function elapsedDays(createdAt: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / DAY_MS));
+}
+
 export function AdminQuestionsInbox({ initialData, initialStatus, initialQuery }: AdminQuestionsInboxProps) {
   const router = useRouter();
   const [data, setData] = useState(initialData);
@@ -74,7 +81,7 @@ export function AdminQuestionsInbox({ initialData, initialStatus, initialQuery }
     {message ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-200"><span>{message}</span><button type="button" onClick={() => void load(data.page)} className="underline">다시 시도</button></div> : null}
     <p className="text-sm text-zinc-400">{status === "unanswered" ? "미답변" : status === "answered" ? "답변 완료" : "전체"} {data.total}건</p>
     {loading ? <p role="status" className="text-sm text-zinc-400">문의 목록을 불러오는 중...</p> : null}
-    <ul className="space-y-3">{data.items.map((question) => <li key={question.id} className="rounded border border-zinc-800 bg-zinc-950 p-4"><div className="flex gap-3"><AdminQuestionThumbnail imageUrl={question.product.imageUrl} productName={question.product.name} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link href={`/product/${question.product.id}`} className="font-bold hover:underline">{question.product.name}</Link><span className="text-sm text-zinc-400">{question.product.brand}</span>{question.product.isActive ? null : <span className="rounded bg-amber-950 px-2 py-0.5 text-xs text-amber-200">판매 중지</span>}<Link href={`/admin/products/${question.product.id}/edit`} className="text-sm underline text-zinc-300 hover:text-white">상품 수정</Link></div><p className="mt-3 text-sm text-zinc-400">{question.customerName ?? "고객"} · {new Date(question.createdAt).toLocaleDateString("ko-KR")}</p><p className="mt-2 whitespace-pre-wrap text-sm text-zinc-100">{question.content}</p><AdminQuestionAnswerComposer question={question} onChanged={() => load(data.page)} /></div></div></li>)}</ul>
+    <ul className="space-y-3">{data.items.map((question) => <li key={question.id} className="rounded border border-zinc-800 bg-zinc-950 p-4"><div className="flex gap-3"><AdminQuestionThumbnail imageUrl={question.product.imageUrl} productName={question.product.name} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link href={`/product/${question.product.id}`} className="font-bold hover:underline">{question.product.name}</Link><span className="text-sm text-zinc-400">{question.product.brand}</span>{question.product.isActive ? null : <span className="rounded bg-amber-950 px-2 py-0.5 text-xs text-amber-200">판매 중지</span>}<Link href={`/admin/products/${question.product.id}/edit`} className="text-sm underline text-zinc-300 hover:text-white">상품 수정</Link></div><p className="mt-3 text-sm text-zinc-400">{question.customerName ?? "고객"} · {new Date(question.createdAt).toLocaleDateString("ko-KR")}{question.answers.length === 0 ? <span suppressHydrationWarning>{` · ${elapsedDays(question.createdAt)}일 경과`}</span> : null}</p><p className="mt-2 whitespace-pre-wrap text-sm text-zinc-100">{question.content}</p><AdminQuestionAnswerComposer question={question} onChanged={() => load(data.page)} /></div></div></li>)}</ul>
     {!loading && data.items.length === 0 ? <div className="rounded border border-zinc-800 py-16 text-center text-zinc-400">조건에 맞는 문의가 없습니다.</div> : null}
     <nav aria-label="Q&A 페이지" className="flex items-center justify-center gap-3"><button type="button" disabled={loading || data.page <= 1} onClick={() => void load(data.page - 1)} className="rounded border border-zinc-700 px-3 py-2 text-sm disabled:opacity-40">이전</button><span className="text-sm text-zinc-400">{data.page} / {pageCount}</span><button type="button" disabled={loading || !data.hasMore} onClick={() => void load(data.page + 1)} className="rounded border border-zinc-700 px-3 py-2 text-sm disabled:opacity-40">다음</button></nav>
   </section>;

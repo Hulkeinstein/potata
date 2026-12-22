@@ -1,3 +1,4 @@
+import { LOW_STOCK_MAX, LOW_STOCK_MIN } from "@/lib/inventory-thresholds";
 import { prisma } from "@/lib/prisma";
 
 export type DashboardVariant = { readonly stock: number; readonly isManuallySoldOut: boolean };
@@ -33,7 +34,7 @@ export function summarizeAdminDashboard(products: readonly DashboardProduct[]): 
     for (const variant of product.variants) {
       if (variant.isManuallySoldOut) manuallySoldOutVariants += 1;
       if (variant.stock === 0) zeroStockVariants += 1;
-      if (variant.stock >= 1 && variant.stock <= 3) lowStockVariants += 1;
+      if (variant.stock >= LOW_STOCK_MIN && variant.stock <= LOW_STOCK_MAX) lowStockVariants += 1;
     }
   }
   return { totalProducts: products.length, activeProducts, inactiveProducts, productsWithAvailableVariant, soldOutProducts, manuallySoldOutVariants, zeroStockVariants, lowStockVariants };

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { getAdminDashboardSummary } from "@/lib/admin-dashboard";
+import { LOW_STOCK_MAX, LOW_STOCK_MIN } from "@/lib/inventory-thresholds";
 import { listOperationsIssues } from "@/lib/operations-assistant";
 import { OperationsIssueList } from "@/components/admin/OperationsIssueList";
 
@@ -14,7 +15,7 @@ const FUTURE_ANALYTICS = [
 ] as const;
 
 const SHORTCUTS = [
-  { href: "/admin/inventory?filter=low-stock", label: "저재고 보충", detail: "재고 1~3개 옵션 확인" },
+  { href: "/admin/inventory?filter=low-stock", label: "저재고 보충", detail: `재고 ${LOW_STOCK_MIN}~${LOW_STOCK_MAX}개 옵션 확인` },
   { href: "/admin/inventory?filter=sold-out", label: "자동 품절 보기", detail: "수동 품절을 제외한 재고 0 옵션" },
   { href: "/admin/inventory?filter=manual-sold-out", label: "수동 품절 확인", detail: "직접 품절 처리한 옵션" },
   { href: "/admin/questions?status=unanswered", label: "미답변 문의", detail: "아직 답변하지 않은 상품 문의" },

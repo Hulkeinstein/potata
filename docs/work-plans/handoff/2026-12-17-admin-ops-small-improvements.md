@@ -1,5 +1,7 @@
 # Handoff — 운영 화면 소규모 개선(PR-B) · Codex 협업
 
+> 2026-12-22: 사용자 지시로 이 작업은 Claude가 직접 구현했다. Codex는 이 문서로 구현을 시작하지 않는다. 결과는 [plan](../observability-improvements.md) 기록을 본다.
+
 > 기준 날짜: 2026-12-17. 다음 branch: `feat/admin-ops-small-improvements`(최신 main 기반, 이 문서와 Codex 지시서가 첫 commit). 실행 주체: Codex 앱(협업 순환). 지시서: [01-instruction.md](../collab/admin-ops-small-improvements/01-instruction.md).
 
 ## 1. 직전 완료

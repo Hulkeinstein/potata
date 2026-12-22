@@ -68,13 +68,16 @@ export const CHECKS: Check[] = [
   { name: "마이페이지 비로그인 redirect", path: "/mypage", judge: redirectsToLogin },
 ];
 
+/** 응답 없는 배포에서 점검이 끝없이 멈추지 않게 요청마다 건다(본문 읽기까지 포함). */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 export async function runSmoke(baseUrl: string, fetchImpl: FetchLike = fetch): Promise<SmokeResult[]> {
   const base = new URL(baseUrl);
   const results: SmokeResult[] = [];
   for (const check of CHECKS) {
     const url = new URL(check.path, base).toString();
     try {
-      const res = await fetchImpl(url, { redirect: "manual", headers: { "user-agent": "potata-smoke" } });
+      const res = await fetchImpl(url, { redirect: "manual", headers: { "user-agent": "potata-smoke" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       const reason = await check.judge(res);
       results.push({ name: check.name, path: check.path, ok: reason === null, detail: reason ?? `status ${res.status}` });
     } catch (error) {

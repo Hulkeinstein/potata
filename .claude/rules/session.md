@@ -1,6 +1,6 @@
 # potata 세션 컨텍스트
 
-> 업데이트: 2026-12-17. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)과 [최신 handoff](../../docs/work-plans/handoff/2026-12-17-admin-ops-small-improvements.md)를 먼저 확인한다.
+> 업데이트: 2026-12-22. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)과 [최신 handoff](../../docs/work-plans/handoff/2026-12-17-admin-ops-small-improvements.md)를 먼저 확인한다.
 
 ## 제품과 현재 단계
 
@@ -8,19 +8,19 @@
 
 ## 지금 작업
 
-로드맵 #11 운영 관찰성(P1 / 공개 전) 중 [관찰성 개선 plan](../../docs/work-plans/observability-improvements.md) Phase 3(운영 화면 소규모 개선, branch `feat/admin-ops-small-improvements`)을 Codex 앱이 구현한다. 지시서는 [01-instruction](../../docs/work-plans/collab/admin-ops-small-improvements/01-instruction.md)이고, Codex가 `02-result.md`를 남기면 Claude가 검증해 `03-review.md`를 쓴다.
+로드맵 #11 운영 관찰성(P1 / 공개 전) 중 [관찰성 개선 plan](../../docs/work-plans/observability-improvements.md) Phase 3(운영 화면 소규모 개선, branch `feat/admin-ops-small-improvements`)은 Claude가 구현하고 로컬 검증을 마쳤다. Codex에는 맡기지 않는다. main 병합과 로컬 화면 확인이 남아 있다.
 
 - Goal: 미답변 문의를 오래된 순·경과일과 함께 보고, 운영 이슈 목록에 조회 시각이 보이며, 저재고 기준과 smoke timeout을 한곳에서 관리한다.
 - DoD 요지: 미답변 Q&A 오래된 순 정렬·경과일 표시, 공용 운영 이슈 목록의 Asia/Dubai 조회 시각, 저재고 1~3개 기준 상수 통합(동작 변경 없음), smoke 요청 10초 timeout이 각각 테스트로 확인되고 tsc·lint 오류 0·전체 테스트·build가 통과한다. 상세 조건은 지시서 DoD.
-- 선결: 없음(plan 승인됨). 로컬 화면 확인(plan F7)은 dev DB·서버 기동 승인 뒤.
+- 선결: 로컬 화면 확인(plan F7)은 dev DB·서버 기동 승인 뒤.
 
 서버 오류 기록 보강(plan Phase 1·2)은 main에 들어갔다. 서버 로그에는 오류 종류와 코드만 남기며(사용자 결정), 새 서버 로그는 `lib/server-log.ts` 헬퍼와 상수 tag만 쓴다(정적 검사가 막는다). 운영 담당은 대표 1인 단독이다.
 
 로컬 보존 branch `fix/audit-remediation-local`에 원격에 없던 commit 3개(audit 수정 2개·product-detail 스킬 1개)가 있다. 최신 main과 24개 파일 이상 충돌하므로 다시 올릴 때는 Prisma 7 전환과 겹치는 부분을 하나씩 판단한다.
 
-## 최신 로컬 검증 (2026-12-17)
+## 최신 로컬 검증 (2026-12-22)
 
-로컬 실행 결과이며 원문 증빙은 보존하지 않았다. TypeScript PASS, lint 0 errors(경고 1124개 대부분은 추적되지 않는 `marketing/launch-teaser/.build` 캐시), Vitest 188 files/1253 tests PASS·13 files/71 tests skip, production build 58/58. npm audit 간접 의존성 3건(cross-spawn critical·semver moderate·minimatch low)은 lockfile 변경 승인 전까지 손대지 않는다.
+로컬 실행 결과이며 원문 증빙은 보존하지 않았다. TypeScript PASS, lint 0 errors(경고 1124개 대부분은 추적되지 않는 `marketing/launch-teaser/.build` 캐시), Vitest 188 files/1260 tests PASS·13 files/71 tests skip, production build 58/58. npm audit 간접 의존성 3건(cross-spawn critical·semver moderate·minimatch low)은 lockfile 변경 승인 전까지 손대지 않는다.
 
 ## 운영 기록과 경계
 
