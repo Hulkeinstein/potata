@@ -38,7 +38,8 @@ yarn-error.log*
 .vercel
 
 # OMO runtime state (boulder/notepads/drafts)
-.omo/
+/.omo/*
+!/.omo/plans/
 
 # typescript
 *.tsbuildinfo

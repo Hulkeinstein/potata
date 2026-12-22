@@ -54,6 +54,21 @@ describe("OperationsIssueList", () => {
     expect(html).not.toContain("button");
   });
 
+  it.each([
+    ["issue list", issues],
+    ["empty state", []],
+  ])("shows when the data was read in Dubai time in the %s", (_label, currentIssues) => {
+    // Given: a moment that is already the next day in Dubai (UTC+4)
+    const now = new Date("2026-12-17T21:30:00.000Z");
+
+    // When: the list renders
+    const html = renderToStaticMarkup(<OperationsIssueList issues={currentIssues} now={now} />);
+
+    // Then: the Dubai date and time appear exactly once
+    expect(html.match(/조회 시각/g)).toHaveLength(1);
+    expect(html).toContain("2026. 12. 18. 오전 1:30");
+  });
+
   it("shows a calm healthy state when the loader returns no issue", () => {
     // Given: a healthy operational dataset
 

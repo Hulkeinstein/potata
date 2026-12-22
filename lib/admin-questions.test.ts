@@ -43,6 +43,22 @@ describe("parseAdminQuestionQuery", () => {
 });
 
 describe("listAdminQuestions", () => {
+  it.each([
+    ["unanswered", "asc"],
+    ["answered", "desc"],
+    ["all", "desc"],
+  ] as const)("sorts %s questions by createdAt %s", async (status, direction) => {
+    // Given
+    questionFindManyMock.mockClear();
+    transactionMock.mockResolvedValue([[], 0]);
+
+    // When
+    await listAdminQuestions({ status, query: "", page: 1, pageSize: 20 });
+
+    // Then
+    expect(questionFindManyMock).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { createdAt: direction } }));
+  });
+
   it("returns a sanitized answered page without customer email", async () => {
     // Given
     const createdAt = new Date("2026-08-26T00:00:00.000Z");

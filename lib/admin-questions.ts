@@ -57,7 +57,8 @@ export async function listAdminQuestions(input: AdminQuestionQuery): Promise<Adm
   const [rows, total] = await prisma.$transaction([
     prisma.question.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      // 미답변은 오래 기다린 고객부터 답하도록 오래된 순, 나머지는 최근 순으로 보여 준다.
+      orderBy: { createdAt: input.status === "unanswered" ? "asc" : "desc" },
       skip: (input.page - 1) * input.pageSize,
       take: input.pageSize,
       select: {
