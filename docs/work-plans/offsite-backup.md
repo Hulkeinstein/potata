@@ -143,7 +143,7 @@ roadmap_refs: ["roadmap#11"]
 
 운영 접속, B2 계정, 실제 secret이 필요 없다. 시험은 GitHub runner에서 돌므로 이 PC의 Docker도 필요 없다.
 
-- [ ] T001 비공개 저장소 생성과 기본 설정 — `[비공개] README.md` `category:quick`
+- [x] T001 비공개 저장소 생성과 기본 설정 — `[비공개] README.md` `category:quick`
   - **Goal**: 승인 A1 뒤 본인만 접근하는 비공개 저장소가 있고, 실행 기록 보관이 400일이다(기본 90일은 백업 보관 100일보다 짧아 해시 기록이 먼저 사라진다).
   - **References**: 위 구현 규칙 7·9. README에는 구조와 "백업 파일을 commit하지 않는다"만 먼저 적는다.
   - **Must NOT do**: secret 등록, 예약, 백업 파일 commit. `.gitignore`에 `*.dump`·`*.age`·`*.key`를 넣는다.
@@ -153,7 +153,7 @@ roadmap_refs: ["roadmap#11"]
     - `gh secret list -R <owner>/<backup-repo>` → 출력 없음
     - Settings → Actions → General의 보관 기간 → `400`(화면 확인)
 
-- [ ] T002 백업 계정 SQL과 합성 데이터 — `[비공개] sql/backup-role.sql`, `[비공개] test/fixture.sql`, `[비공개] sql/catalog-fingerprint.sql` (depends on T001) `category:ultrabrain`
+- [x] T002 백업 계정 SQL과 합성 데이터 — `[비공개] sql/backup-role.sql`, `[비공개] test/fixture.sql`, `[비공개] sql/catalog-fingerprint.sql` (depends on T001) `category:ultrabrain`
   - **Goal**: 운영에 쓸 SQL 원문을 운영과 비슷한 권한 구조에서 시험할 수 있다. 권한은 `public` 읽기로만 좁힌다.
     ```sql
     create role backup_reader login bypassrls;
@@ -170,7 +170,7 @@ roadmap_refs: ["roadmap#11"]
   - **Must NOT do**: `pg_read_all_data` 부여(실패가 확인될 때만 A3에서 다시 승인), SQL에 비밀번호 기재, 실제 고객 데이터 사용.
   - **QA**: T005의 S1·S4·S8. 시험 DB에서 `postgres`는 `NOSUPERUSER CREATEROLE BYPASSRLS`인 table 소유자다. 합성 `User`·`Product`는 각 1행 이상, `_prisma_migrations`는 `psql`로 migration을 넣으면 생기지 않으므로 fixture가 table을 만들고 폴더 수만큼 넣는다.
 
-- [ ] T003 복원 확인 script — `[비공개] restore-check.sh` (depends on T001) `category:ultrabrain`
+- [x] T003 복원 확인 script — `[비공개] restore-check.sh` (depends on T001) `category:ultrabrain`
   - **Goal**: `restore-check.sh <dump>`가 network 없는 일회용 container에 복원하고 table 수, table별 행 수, 구조 지문을 출력한다. 월 1회 복원에도 같은 script를 쓴다.
   - **References**: 구현 규칙 1·4. 핵심 명령은 다음과 같다.
     ```bash
@@ -184,7 +184,7 @@ roadmap_refs: ["roadmap#11"]
   - **Must NOT do**: DROP, host port 공개, 행 내용 출력. 백업 안의 파일이나 명령을 실행하지 않는다.
   - **QA**: 정상 dump → exit 0. 잘린 dump(앞 1000 byte)와 `User` 0행 dump → 0이 아닌 코드. 끝난 뒤 `docker ps -aq --filter name=restore-check` → 출력 없음.
 
-- [ ] T004 백업 script와 workflow — `[비공개] backup.sh`, `[비공개] .github/workflows/backup.yml` (depends on T002, T003) `category:ultrabrain`
+- [x] T004 백업 script와 workflow — `[비공개] backup.sh`, `[비공개] .github/workflows/backup.yml` (depends on T002, T003) `category:ultrabrain`
   - **Goal**: 순서가 고정된 script 하나가 있다: 입력 검사 → 시작 신호 → 원본 구조 지문 → dump → 복원 확인(원본 지문과 같고 `User`·`Product`·`_prisma_migrations`가 0보다 큼) → 암호화 → 업로드 → 파일명·크기·SHA-256·행 수를 실행 요약에 기록 → 성공 신호.
   - **References**: 구현 규칙 전부. dump 명령은 다음과 같고, 비밀번호는 `PGPASSWORD` 환경값으로만 넘긴다.
     ```bash
@@ -202,7 +202,7 @@ roadmap_refs: ["roadmap#11"]
     - 수동 실행은 workflow 파일이 기본 branch에 있어야 되므로 `backup.yml`·`selftest.yml`을 먼저 기본 branch에 올린다
     - secret 없이 `backup.yml` 수동 실행 → 입력 검사에서 실패, dump 단계에 도달하지 않음
 
-- [ ] T005 자체 시험 — `[비공개] test/selftest.sh`, `[비공개] .github/workflows/selftest.yml` (depends on T004) `category:ultrabrain`
+- [x] T005 자체 시험 — `[비공개] test/selftest.sh`, `[비공개] .github/workflows/selftest.yml` (depends on T004) `category:ultrabrain`
   - **Goal**: secret을 하나도 참조하지 않는 수동 workflow가 아래 12개를 실행하고 마지막 줄에 `SELFTEST PASS 12/12`를 출력한다. 실패 시험은 모두 "0이 아닌 코드 + 성공 신호 0회"이고, S10 말고는 업로드도 0회다.
 
     | # | 상황 | 기대 |
@@ -230,12 +230,12 @@ roadmap_refs: ["roadmap#11"]
     ```
     거꾸로 `backup.sh`에서 port 검사를 지운 임시 branch로 실행하면 S6이 실패해야 한다(시험이 실제로 잡는지 확인).
 
-- [ ] T006 적대검증 1회차 — `[비공개] backup.sh`, `[비공개] restore-check.sh`, `[비공개] .github/workflows/backup.yml`, `[비공개] sql/backup-role.sql` (depends on T005) `category:ultrabrain`
+- [x] T006 적대검증 1회차 — `[비공개] backup.sh`, `[비공개] restore-check.sh`, `[비공개] .github/workflows/backup.yml`, `[비공개] sql/backup-role.sql` (depends on T005) `category:ultrabrain`
   - **Goal**: `adversarial-round` workflow로 위 4개 파일만 검토하고 지적을 반영한다. **운영 secret을 넣기 전에** 끝낸다.
   - **Must NOT do**: 이미 결정한 것(위 결정 표, OUT)을 결함으로 처리, 시험 파일로 범위 확대.
   - **QA**: 반영 뒤 T005 재실행 → `SELFTEST PASS 12/12`. 1회차 반영 실코드 줄 수를 Implementation Log에 적는다.
 
-- [ ] T007 [P] 확정된 보관 결정을 runbook에 반영 — [operations-runbook.md](operations-runbook.md#백업-조건) `category:writing`
+- [x] T007 [P] 확정된 보관 결정을 runbook에 반영 — [operations-runbook.md](operations-runbook.md#백업-조건) `category:writing`
   - **Goal**: "보관은 일별 14개·월별 3개"를 "모든 백업 약 100일"로, 저장소 줄을 "Backblaze B2 EU Central"로 바꾸고 이 plan을 연결한다. 백업이 이미 동작하는 것처럼 쓰지 않는다.
   - **Must NOT do**: 시나리오 F 수정(실제 백업이 생기는 T014에서 고친다).
   - **QA**: `grep -n '일별 14개' docs/work-plans/operations-runbook.md` → 출력 없음. `grep -c 'offsite-backup.md' docs/work-plans/operations-runbook.md` → 1 이상.
@@ -255,7 +255,7 @@ roadmap_refs: ["roadmap#11"]
 - [ ] T010 Healthchecks 감시 2개 — `[비공개] README.md` (depends on T006) `category:quick`
   - **DoD 방향**: ① 백업: 예약과 같은 cron(UTC `17 23 * * 6`), 여유 3시간. job 제한 30분보다 길어야 한다. ② 월간 복원: 31일, 여유 7일. "계속 멈춰 있음" 이메일 알림도 켠다.
 - [ ] T011 연결 시험 — `[비공개] test/remote-check.sh` (depends on T008, T009, T010) `category:quick`
-  - **DoD 방향**: 합성 백업이 실제 B2에 올라가고, 같은 key의 내려받기·영구 삭제가 **권한 오류로** 실패한다. B2 웹에서 내려받은 파일이 열쇠 A와 B로 각각 열린다. 신호를 보내지 않은 경우와 실패 신호를 보낸 경우 모두 알림이 온다(시험 뒤 감시 설정을 원래 값으로 되돌려 조회하고, 예약을 켤 때까지 감시를 일시 정지한다. 신호를 받으면 정지가 저절로 풀리는지는 미확인이라 이때 확인하고, 풀린다면 T013 뒤에 다시 정지한다). B2 웹 다운로드가 안 되면 읽기 전용 key를 비밀번호 앱에만 둔다.
+  - **DoD 방향**: 합성 백업이 실제 B2에 올라가고, 같은 key의 내려받기·영구 삭제가 **권한 오류로** 실패한다. B2 웹에서 내려받은 파일이 열쇠 A와 B로 각각 열린다. 신호를 보내지 않은 경우와 실패 신호를 보낸 경우 모두 알림이 온다(시험 뒤 감시 설정을 원래 값으로 되돌려 조회하고, 예약을 켤 때까지 감시를 일시 정지한다. 신호를 받으면 정지가 저절로 풀리는지는 미확인이라 이때 확인하고, 풀린다면 T013 뒤에 다시 정지한다). B2 웹 다운로드가 안 되면 읽기 전용 key를 비밀번호 앱에만 둔다. 정상 신호의 응답 본문이 정확히 `OK`이고 없는 감시 주소의 본문은 다른지 실제로 확인한다(`backup.sh`가 이 차이로 판정한다).
 
 **Checkpoint**: 외부 저장소·열쇠·알림이 합성 파일로 검증됐다. 운영 접속 정보는 아직 어디에도 없다.
 
@@ -266,7 +266,7 @@ roadmap_refs: ["roadmap#11"]
     - 먼저 읽기 전용으로 public table 수·policy 수·table 소유자, bucket 공개 여부, 사진 수·용량을 확인한다. 소유자가 `postgres`가 아니면 멈추고 SQL을 고쳐 다시 승인받는다.
     - T002 SQL 원문을 보여 드리고 승인받아 실행한다. 비밀번호는 대표가 `psql`의 `\password backup_reader`로 설정한다. 그 전에는 로그인할 수 없다.
     - 생성 뒤 `rolsuper=f`, `rolbypassrls=t`, `User` table의 INSERT·UPDATE·DELETE 권한이 모두 `f`다.
-  - **영향**: 운영 DB에 계정과 읽기 권한만 추가한다. 데이터와 구조는 바뀌지 않는다. 즉시 차단: `alter role backup_reader nologin;`. [ADR-009](../adr/adr-009-prisma-migration-baseline.md)의 대상 식별과 별도 승인을 따른다.
+  - **영향**: 운영 DB에 계정과 읽기 권한만 추가한다. 데이터와 구조는 바뀌지 않는다. 차단은 `sql/backup-role.sql` 머리말의 두 단계(새 접속 차단 → 열린 접속 끊기)를 따르며, 운영 `postgres`가 다른 계정의 접속을 끊을 수 있는지 먼저 조회한다. [ADR-009](../adr/adr-009-prisma-migration-baseline.md)의 대상 식별과 별도 승인을 따른다.
 - [ ] T013 수동 백업 1회와 외부 사본 복원(**승인 A2**) — `[비공개] README.md` (depends on T012) `category:ultrabrain`
   - **DoD 방향**: 대표가 운영 secret을 입력한 뒤 수동 실행이 성공하고 artifact는 0개다. B2에서 내려받은 파일의 SHA-256이 실행 요약과 같다. 대표가 푼 dump로 `restore-check.sh`가 통과하고, table 수·행 수·구조 지문이 실행 요약과 같다(고정 숫자 30과 비교하지 않는다). 끝나면 복호화한 파일을 지우고 Docker를 종료한다.
   - **영향**: 복호화한 dump에는 개인정보가 있다. 화면에는 개수와 지문만 낸다.
@@ -338,6 +338,7 @@ Critical Path: T001 → T002 → T004 → T005 → T006 → T008 → T011 → T0
 | Supabase Free 일시 정지를 주 1회 백업이 막는지 | 막지 못한다고 가정 | 누락 알림, Supabase 안내 메일 확인 |
 | 100일 뒤 실제 자동 삭제 | 첫 업로드 100일 뒤 분기 점검 | 규칙 수정 |
 | 100일 보관과 EU 보관의 법적 적정성 | 판매 전 전문가 확인([체크리스트](sales-launch-checklist.md)) | 보관 일수 조정 |
+| enum 값을 중간에 끼워 넣는 migration을 하면 구조 지문이 달라져 백업이 계속 실패한다(시험으로 확인, 현재 그런 migration 없음) | 그런 migration을 만들 때 | 지문 SQL의 순번 계산을 바꾼다. 조용히 통과하지 않고 실패 알림이 온다 |
 | 12월 1일 백업의 위치 | 대표 확인(늦어도 Phase 3) | 없으면 "찾지 못함"으로 기록 |
 
 12월 1일 백업은 [증빙](../../evidence/production-backup-restore-2026-12-01/verification.md)에 `state/` 아래 보관으로 적혀 있지만 이 PC의 저장소에는 `state/`가 없다. 증빙에는 암호화하지 않은 CSV 2개도 같은 컴퓨터에 있다고 적혀 있으므로 위치 확인이 필요하다. 새 백업의 복원이 확인되기 전까지 유일하게 검증된 운영 백업이다.
@@ -374,4 +375,9 @@ Critical Path: T001 → T002 → T004 → T005 → T006 → T008 → T011 → T0
 
 ## Implementation Log
 
-- (착수 전)
+- 2026-12-23 Phase 1(T001~T007) 완료. 비공개 저장소 생성(A1 승인), 실행 기록 보관 400일. 운영 DB·외부 저장소 접속 0회, 비밀값 등록 0개.
+  - 자체 시험 `SELFTEST PASS 12/12`. 보호 코드를 일부러 망가뜨린 변이는 마지막 시험 기준으로 모두 실패로 잡힌다.
+  - 적대검증 1회차: 보안·로직·데이터 관점. 확인된 지적은 모두 MINOR이고 반영 실코드는 17줄이다 — 복원 오류 원문 비출력, 해시를 확인한 도구만 경로로 호출, port 가림 해제, 무시된 신호 감지, 강제 종료 때 실패 신호. 1줄 이상이므로 T017(2회차)의 조건을 충족한다.
+  - 의도 검증(validator): 첫 판정 INTENT_FAIL(실패 항목 이름 미출력, 변이 시험 부족, README 출처 누락). 세 가지를 고치고 12/12를 확인했다. 재판정은 받지 않았다.
+  - plan과 다른 점: 도구 설치와 버전 고정을 `install-tools.sh`·`versions.sh`로 나눴다. `DB_PORT`는 secret이 아니라 고정값이다(가려지면 기록된 해시가 깨진다).
+  - 미확인: GitHub 2단계 인증(대표만 볼 수 있음), 실제 B2 업로드와 Healthchecks 응답(T011).

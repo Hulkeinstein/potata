@@ -1,6 +1,6 @@
 # potata 세션 컨텍스트
 
-> 업데이트: 2026-12-22. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)과 [최신 handoff](../../docs/work-plans/handoff/2026-12-17-admin-ops-small-improvements.md)를 먼저 확인한다.
+> 업데이트: 2026-12-23. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)과 [최신 handoff](../../docs/work-plans/handoff/2026-12-23-security-audit.md)를 먼저 확인한다.
 
 ## 제품과 현재 단계
 
@@ -8,12 +8,13 @@
 
 ## 지금 작업
 
-로드맵 #11 운영 관찰성(P1 / 공개 전)의 [관찰성 개선 plan](../../docs/work-plans/observability-improvements.md)은 끝났고, 운영 기준도 정해져 [runbook](../../docs/work-plans/operations-runbook.md)에 있다. 남은 것은 그 기준을 실제로 켜는 일이다.
+취약점 찾기(수정 없이). 새 세션에서 Fable로 진행하고 순서·지킬 것은 [handoff](../../docs/work-plans/handoff/2026-12-23-security-audit.md)를 따른다.
 
-- Goal: 장애와 서버 오류가 나면 대표에게 알림이 오고, DB 백업이 외부에 안전하게 쌓인다.
-- DoD 요지: UptimeRobot 시험 알림이 휴대폰·이메일에 도착하고, Sentry에는 오류 종류·코드·route만 전송됨이 테스트로 확인되며, 암호화한 외부 백업 1회와 격리 복원이 성공한다. 조건은 runbook "운영 기준 결정".
-- 선결: UptimeRobot·Sentry 가입은 대표가 직접 한다. 외부 백업 plan 작성은 가입과 무관하게 시작할 수 있다. 이 GitHub 저장소는 public이라 백업 파일을 올리지 않는다.
-- 판매 전 필수 항목·판매 뒤 보완 조건·분기 점검은 [판매 시작 체크리스트](../../docs/work-plans/sales-launch-checklist.md)에서 관리한다.
+- Goal: 피해가 큰 곳부터 실제로 악용할 수 있는 약점을 찾아, 대표가 고칠 것을 고를 수 있는 목록을 만든다.
+- DoD 요지: 네 영역(로그인·권한 / 주문·결제·재고 / 업로드·횟수 제한 / 패키지)을 모두 보고, 지적마다 위치·공격 순서·피해·심각도가 있으며, 심각·높음은 반박 검증을 거치고, 제품 코드 변경은 0줄이다.
+- 선결: 없음. 이 저장소는 public이므로 고치기 전 취약점은 commit하지 않고 `state/security-audit/`에만 둔다.
+
+그다음은 [외부 백업 plan](../../docs/work-plans/offsite-backup.md) Phase 2다. Phase 1(합성 데이터 흐름)은 비공개 저장소에서 끝났고 **실제 백업은 아직 없다**. 대표의 Backblaze·Healthchecks.io 가입이 필요하다. 감시(UptimeRobot)·오류 알림(Sentry)도 가입 뒤 [runbook](../../docs/work-plans/operations-runbook.md) 기준대로 켠다. 판매 전 필수 항목은 [판매 시작 체크리스트](../../docs/work-plans/sales-launch-checklist.md)에서 관리한다.
 
 서버 오류 기록 보강(plan Phase 1·2)은 main에 들어갔다. 서버 로그에는 오류 종류와 코드만 남기며(사용자 결정), 새 서버 로그는 `lib/server-log.ts` 헬퍼와 상수 tag만 쓴다(정적 검사가 막는다). 운영 담당은 대표 1인 단독이다.
 
@@ -21,7 +22,7 @@
 
 ## 최신 로컬 검증 (2026-12-22)
 
-로컬 실행 결과이며 원문 증빙은 보존하지 않았다. TypeScript PASS, lint 0 errors(경고 1124개 대부분은 추적되지 않는 `marketing/launch-teaser/.build` 캐시), Vitest 188 files/1260 tests PASS·13 files/71 tests skip, production build 58/58. npm audit 간접 의존성 3건(cross-spawn critical·semver moderate·minimatch low)은 lockfile 변경 승인 전까지 손대지 않는다.
+로컬 실행 결과이며 원문 증빙은 보존하지 않았다. TypeScript PASS, lint 0 errors(경고 1124개 대부분은 추적되지 않는 `marketing/launch-teaser/.build` 캐시), Vitest 188 files/1260 tests PASS·13 files/71 tests skip, production build 58/58. npm audit는 2026-12-23 조회 기준 11건(critical 1·high 8·moderate 1·low 1)이며 의존성 변경 승인 전까지 손대지 않는다.
 
 ## 운영 기록과 경계
 
