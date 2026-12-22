@@ -8,11 +8,11 @@
 
 ## 지금 작업
 
-로드맵 #11 운영 관찰성(P1 / 공개 전) 중 [관찰성 개선 plan](../../docs/work-plans/observability-improvements.md) Phase 3(운영 화면 소규모 개선, branch `feat/admin-ops-small-improvements`)은 Claude가 구현하고 로컬 검증을 마쳤다. Codex에는 맡기지 않는다. main 병합과 로컬 화면 확인이 남아 있다.
+로드맵 #11 운영 관찰성(P1 / 공개 전)의 코드 작업([관찰성 개선 plan](../../docs/work-plans/observability-improvements.md))은 모두 main에 들어갔고 로컬 화면과 운영 도메인 확인도 마쳤다. 남은 것은 사용자 결정이다.
 
-- Goal: 미답변 문의를 오래된 순·경과일과 함께 보고, 운영 이슈 목록에 조회 시각이 보이며, 저재고 기준과 smoke timeout을 한곳에서 관리한다.
-- DoD 요지: 미답변 Q&A 오래된 순 정렬·경과일 표시, 공용 운영 이슈 목록의 Asia/Dubai 조회 시각, 저재고 1~3개 기준 상수 통합(동작 변경 없음), smoke 요청 10초 timeout이 각각 테스트로 확인되고 tsc·lint 오류 0·전체 테스트·build가 통과한다. 상세 조건은 지시서 DoD.
-- 선결: 로컬 화면 확인(plan F7)은 dev DB·서버 기동 승인 뒤.
+- Goal: 공개 전 알림·모니터링 기준을 정한다.
+- DoD 요지: 알림 채널·장애 등급별 응답 시간·uptime 감시·오류 모니터링(Sentry 등)·기록 보존 기간·백업 외부 보관의 결정이 [runbook](../../docs/work-plans/operations-runbook.md)에 기록된다.
+- 선결: 위 항목의 사용자 결정.
 
 서버 오류 기록 보강(plan Phase 1·2)은 main에 들어갔다. 서버 로그에는 오류 종류와 코드만 남기며(사용자 결정), 새 서버 로그는 `lib/server-log.ts` 헬퍼와 상수 tag만 쓴다(정적 검사가 막는다). 운영 담당은 대표 1인 단독이다.
 
@@ -24,6 +24,6 @@
 
 ## 운영 기록과 경계
 
-smoke 7/7·DB health 200까지 확인한 최신 운영 배포 증빙은 12월 1일 커머스 기반 코드 배포분이며, main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`에만 있다(병합 여부 결정 대기). 그 뒤 서버 오류 기록 보강 배포는 GitHub 배포 기록상 success이지만 운영 도메인 health 재확인은 미수집이다. 12월 1일 읽기 전용 조회 기준 운영 DB는 19개 migration 적용, 신규 commerce migration 3개는 미적용(NO-GO)이다. Supabase는 Free 플랜이라 scheduled backup·PITR이 없고, 12월 1일 수동 public 백업·격리 복원만 검증했다. 11월 30일 조회 기준 운영 옵션 40개는 모두 재고 0이다.
+smoke 7/7·DB health 200 원문 증빙 파일이 있는 최신 운영 배포는 12월 1일 커머스 기반 코드 배포분이며, main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`에만 있다(병합 여부 결정 대기). 그 뒤 서버 오류 기록 보강과 운영 화면 개선까지 배포된 상태에서 12월 22일 운영 도메인 `https://potata.vercel.app` 읽기 전용 smoke 7/7·health 200을 확인했다(기록은 관찰성 plan). 12월 1일 읽기 전용 조회 기준 운영 DB는 19개 migration 적용, 신규 commerce migration 3개는 미적용(NO-GO)이다. Supabase는 Free 플랜이라 scheduled backup·PITR이 없고, 12월 1일 수동 public 백업·격리 복원만 검증했다. 11월 30일 조회 기준 운영 옵션 40개는 모두 재고 0이다.
 
 운영 DB 변경은 [ADR-009](../../docs/adr/adr-009-prisma-migration-baseline.md)의 대상 식별·backup/restore·drift 검증과 별도 승인을 따른다. baseline 재등록 금지. 운영 RATE_LIMIT_STORE 값, 고객 메일 도메인·전달성, 공개 인증·Storage·AI, 법률 문서·실재고, uptime·오류 모니터링·알림 채널, 보존 기간과 실기기 QA가 남아 있다. 비밀값·DB 볼륨·백업·임시 도구는 Git으로 이전되지 않는다.
