@@ -48,7 +48,7 @@ roadmap_refs: ["roadmap#11"]
 - [x] 조용히 삼키던 8곳이 warn 로그를 남기고, 사용자 응답은 이전과 같다 — 확인: 단위 테스트
 - [x] route가 잡지 못한 오류가 `onRequestError`에서 routePath·routeType·method·digest와 안전 필드로 기록된다 — 확인: 단위 테스트
 - [x] 관리자·고객 오류 화면이 production에서도 digest를 보여 준다 — 확인: 컴포넌트 테스트
-- [ ] 미답변 Q&A가 오래된 순으로 나오고 경과일이 보인다 — 확인: 단위 테스트 + 로컬 화면 확인
+- [x] 미답변 Q&A가 오래된 순으로 나오고 경과일이 보인다 — 확인: 단위 테스트 + 로컬 화면 확인
 - [x] 타입 검사·lint(오류 0)·전체 테스트·production build가 통과한다 — 확인: 직접 실행
 
 ---
@@ -96,7 +96,7 @@ roadmap_refs: ["roadmap#11"]
 - [x] 헬퍼: 이메일·비밀번호·`postgresql://` 연결 문자열·Bearer 토큰이 든 `message`, 이상한 `code`(문장·소문자·너무 긴 값), 원시값·`null` 오류 입력에서 출력 고정. 추가 입력 4종: 숫자로 시작하는 SQLSTATE(`23505`·`57P01`·`53300`) 출력, `PrismaClientInitializationError`(`errorCode`), `P2039` + `meta.driverAdapterError`(`originalCode` `23505`, `originalMessage`에 이메일 포함 → 이메일 미출력), raw `DriverAdapterError`(`kind`)
 - [x] route: 기존 테스트의 `console.error` spy 기대값을 새 형식으로 갱신. 태그만 남던 대표 route 3개(orders POST, payment, expire job)에 코드 출력 테스트 추가
 - [x] 정적 검사: 위반 예시 문자열을 넣은 fixture로 검사가 실제로 잡는지 확인(검사 자체의 이빨 확인)
-- [ ] 화면: Q&A 정렬은 `lib/admin-questions` 단위 테스트, 경과일·조회 시각은 컴포넌트 테스트, 로컬 화면 확인은 dev server 기동 승인 후
+- [x] 화면: Q&A 정렬은 `lib/admin-questions` 단위 테스트, 경과일·조회 시각은 컴포넌트 테스트, 로컬 화면 확인은 dev server 기동 승인 후
 - [x] 전체: `npx tsc --noEmit`, `npm run lint`, `npm run test`, `npm run build`
 
 ---
@@ -221,7 +221,7 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 - [x] F4. 정적 검사가 위반 fixture를 잡고, 실제 코드 위반 0 — 테스트 출력
 - [x] F5. 헬퍼 출력에 개인정보·비밀값 예시 문자열이 없다 — 단위 테스트
 - [x] F6. 적대검증 1회(PR-A, `adversarial-round` workflow, 대상 = 헬퍼·instrumentation·교체된 route) 후 지적 반영
-- [ ] F7. 로컬 production 서버 smoke 7/7과 관리자 화면 확인 — dev DB·서버 기동 승인 후
+- [x] F7. 로컬 production 서버 smoke 7/7과 관리자 화면 확인 — dev DB·서버 기동 승인 후
 
 ---
 
@@ -237,3 +237,4 @@ Critical Path: T001 → T005 → T006 → T007 → T010   (5단계)
 - 2026-12-16 PR-A 검증 반영: 의도 검증이 지적한 route 단위 테스트(주문·결제·만료 로그, 조용한 실패 warn, avatar·try-on 5xx 본문)를 추가했다. 적대검증 1회(지적 MAJOR 1·minor 9)에서 헬퍼가 tag를 거르지 않고 정적 검사도 헬퍼 호출의 tag를 보지 않는 구멍이 확인돼, 정적 검사가 `logServer*` 첫 인자를 상수 문자열로 강제하고 헬퍼도 이메일·줄바꿈·`=`·`?`·과다 길이 tag를 고정 문구로 바꾸게 했다. avatar 정리 실패 tag는 상수 + `stage`로, extra는 `name`·`code`·`dbCode`·`kind` 키를 쓸 수 없게, Resend 사유 코드는 32자를 넘으면 `RESEND_ERROR`로 묶었다. `/admin/operations` 조회 실패는 plan대로 warn으로 바꿨다. 변이 검사에서 살아남았던 헬퍼 변이(길이 경계·originalMessage 대체·kind 형식 검사 삭제 등)는 경계 테스트를 더해 다시 넣었을 때 모두 실패함을 확인했다.
 - 2026-12-17 PR-A 병합(PR #80, squash). GitHub 배포 기록상 운영 배포 success. 운영 도메인 health 확인은 배포 URL이 Vercel 인증으로 막혀(302) 미수집이다. F1~F3은 PR-B 전체 기준이라 열어 두었고, F7(로컬 production smoke·관리자 화면)은 서버 기동 승인 대기다. PR-B(Phase 3)는 Codex 협업 지시서 `docs/work-plans/collab/admin-ops-small-improvements/01-instruction.md`로 넘겼다.
 - 2026-12-22 PR-B(Phase 3) 구현. 사용자 지시로 구현 주체를 Codex에서 Claude로 바꿨다(Codex는 계획 초안까지만 작성). 경과일은 만 24시간마다 1일·최소 0일이며 답변 없는 문의에만 표시한다. tsc·lint 오류 0(경고 1124, 이전과 같음)·테스트 1260개·build 58/58 통과, 의도 검증 INTENT_PASS. 로컬 화면 확인(F7)은 서버 기동 승인 대기다.
+- 2026-12-22 PR-B 병합(PR #81, squash). GitHub 배포 기록상 운영 배포 success이며, 같은 날 `https://potata.vercel.app` 읽기 전용 smoke 7/7·health 200(`db: ok`)을 확인했다. F7은 빈 임시 PostgreSQL 16 컨테이너(migration 전체·seed·테스트 데이터)와 로컬 production 서버로 확인했다. smoke 7/7, `/admin`·`/admin/operations`의 두바이 조회 시각, 미답변 문의 오래된 순(5일·1일·0일 경과), 답변된 문의에는 경과일 없음, 저재고 필터 재고 1~3개만 표시, 브라우저 console 오류 0건. 이슈가 없는 화면은 컴포넌트 테스트로만 확인했다. 서버·컨테이너·Docker는 확인 후 종료했다.
