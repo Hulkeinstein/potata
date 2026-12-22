@@ -52,6 +52,7 @@
 - `data/dummy.ts` 의존성 영구화 (P3 카탈로그 DB화 전까지 신규 의존 추가 금지)
 - signup/login/authorize 해시 알고리즘 불일치 (모두 bcrypt 통일 유지)
 - 가짜 user 객체(`user-${Date.now()}`) 코드 복원/추가
+- `docs/work-plans/sales-launch-checklist.md` 1번 목록이 모두 끝나기 전 운영 `COMMERCE_ORDERS_ENABLED=true` 설정(끝난 뒤에도 사용자 승인 필요)
 - 운영 DB에 baseline `migration.sql` 직접 실행 또는 `prisma db push` 실행
 
 ## Anti-Patterns
