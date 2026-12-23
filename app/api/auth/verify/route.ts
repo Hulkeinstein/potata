@@ -11,7 +11,7 @@ import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import type { VerifyEmailRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
-import { readSignupPendingId, SIGNUP_PENDING_COOKIE, signupPendingCookieOptions } from "@/lib/signup-pending";
+import { readSignupPendingId, SIGNUP_PENDING_COOKIE, SIGNUP_PENDING_TTL_MS, signupPendingCookieOptions } from "@/lib/signup-pending";
 
 const VERIFY_WINDOW_MS = 10 * 60 * 1000;
 // 여러 사람이 한 IP를 함께 쓰는 통신사가 있어 넉넉히 둔다. 가입 1건당 한도는 대기 기록의 attempts가 맡는다.
@@ -56,7 +56,12 @@ export async function POST(req: NextRequest) {
       ? await prisma.verificationCode.findFirst({ where: { id: pendingId, email } })
       : null;
 
-    if (!entry) {
+    const now = new Date();
+    const expired = entry !== null && entry.expiresAt <= now;
+    const resendable = entry !== null && entry.attempts < MAX_VERIFICATION_ATTEMPTS
+      && entry.createdAt.getTime() + SIGNUP_PENDING_TTL_MS > now.getTime();
+
+    if (!entry || (expired && !resendable)) {
       return NextResponse.json(
         { success: false, error: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요." },
         { status: 404 }
@@ -64,8 +69,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 만료된 기록은 남긴다 — 같은 브라우저가 재발송으로 이어서 쓴다.
-    const now = new Date();
-    if (entry.expiresAt <= now) {
+    if (expired) {
       return NextResponse.json(
         { success: false, error: "인증 코드가 만료되었습니다. 재발송을 눌러주세요.", expired: true },
         { status: 410 }

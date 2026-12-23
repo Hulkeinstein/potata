@@ -14,7 +14,7 @@ import { isLegalSignupReady } from "@/lib/onboarding";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import type { SignupRequest } from "@/types";
-import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { isJsonRequest, readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
 import {
   createSignupPendingToken,
@@ -29,17 +29,20 @@ const SIGNUP_LIMIT_PER_IP = 20;
 
 export async function POST(req: NextRequest) {
   try {
+    // 이 응답은 브라우저에 대기 표식을 남기므로 앱 화면이 보내는 JSON 요청만 받는다.
+    if (!isJsonRequest(req)) return requestBodyErrorResponse("invalid");
     const parsedBody = await readJsonBody<Partial<SignupRequest>>(req);
     if (!parsedBody.ok) return requestBodyErrorResponse(parsedBody.error);
     const body = parsedBody.value;
     const email = normalizeEmail(body.email ?? "");
-    const password = body.password?.trim() ?? "";
+    // 로그인이 입력값을 그대로 비교하므로 여기서도 다듬지 않는다.
+    const password = body.password ?? "";
     const name = DEFAULT_MEMBER_NAME;
 
     if (!isLegalSignupReady()) {
       return NextResponse.json({ success: false, error: "회원가입 준비가 완료되지 않았습니다." }, { status: 503 });
     }
-    if (!email || !password) {
+    if (!email || !password.trim()) {
       return NextResponse.json(
         { success: false, error: "이메일과 비밀번호를 모두 입력해주세요." },
         { status: 400 }
@@ -94,7 +97,8 @@ export async function POST(req: NextRequest) {
         // 심어두면, 그 이메일 주인이 나중에 Google로 로그인해 emailVerified가 true가 되는 순간
         // 남의 비밀번호로 로그인할 수 있게 된다(계정 탈취). 인증 성공 시 verify가 심는다.
         // 기존 계정은 그대로 둔다 — 위에서 확인한 뒤 다른 경로로 인증됐을 수 있다.
-        update: {},
+        // 빈 객체로 두면 조회와 생성이 나뉘어 동시 가입이 충돌하므로 같은 값을 다시 쓴다.
+        update: { email },
         create: {
           email,
           name,
@@ -116,7 +120,7 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    const emailResult = await sendVerificationEmail(email, name, code);
+    const emailResult = await sendVerificationEmail(email, code);
     if (!emailResult.success) {
       // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 응답에도 로그에도 싣지 않는다 — 로그는 사유 코드만
       logServerError("[signup] Failed to send email:", emailResult.error);

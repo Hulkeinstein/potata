@@ -22,13 +22,15 @@ vi.mock("@/lib/email", () => ({ sendVerificationEmail: sendEmail }));
 vi.mock("@/lib/onboarding", () => ({ isLegalSignupReady: () => true }));
 vi.mock("bcryptjs", () => ({ default: { hash: vi.fn(async () => "$2a$10$hashed") } }));
 
+import bcrypt from "bcryptjs";
 import { POST } from "./route";
 import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { createSignupPendingToken, SIGNUP_PENDING_COOKIE } from "@/lib/signup-pending";
 
-function signupRequest(email = "victim@example.com", password = "attacker-password") {
+function signupRequest(email = "victim@example.com", password = "attacker-password", contentType = "application/json") {
   return new Request("http://localhost/api/auth/signup", {
     method: "POST",
+    headers: { "Content-Type": contentType },
     body: JSON.stringify({ email, password }),
   }) as unknown as NextRequest;
 }
@@ -70,6 +72,26 @@ describe("signup route", () => {
     expect(await response.text()).not.toContain("entry-1");
   });
 
+  it.each(["text/plain", "application/x-www-form-urlencoded", "text/plain; charset=application/json", ""])("JSON 요청이 아니면 400이고 아무것도 만들지 않는다: %j", async (contentType) => {
+    const response = await POST(signupRequest(undefined, undefined, contentType));
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("charset이 붙은 JSON 요청은 받는다", async () => {
+    expect((await POST(signupRequest(undefined, undefined, "Application/JSON; charset=utf-8"))).status).toBe(200);
+  });
+
+  it("비밀번호는 입력한 그대로 저장하고, 공백뿐이면 받지 않는다", async () => {
+    await POST(signupRequest(undefined, " password1 "));
+    expect(bcrypt.hash).toHaveBeenCalledExactlyOnceWith(" password1 ", 10);
+
+    expect((await POST(signupRequest(undefined, " ".repeat(10)))).status).toBe(400);
+  });
+
   it("production에서는 표식을 HTTPS로만 보낸다", async () => {
     vi.stubEnv("NODE_ENV", "production");
 
@@ -81,7 +103,8 @@ describe("signup route", () => {
 
     await POST(signupRequest());
 
-    expect(userUpsert.mock.calls[0][0].update).toEqual({});
+    // 빈 객체면 조회와 생성이 나뉘어 동시 가입이 충돌하므로, 같은 값을 다시 쓴다.
+    expect(userUpsert.mock.calls[0][0].update).toEqual({ email: "victim@example.com" });
     expect(userUpsert.mock.calls[0][0].create.name).toBe("New member");
     expect(codeCreate.mock.calls[0][0].data.name).toBe("New member");
     const { where } = codeDeleteMany.mock.calls[0][0];

@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     });
     if (renewed.count !== 1) return attemptsUsedUp();
 
-    const emailResult = await sendVerificationEmail(email, user.name, newCode);
+    const emailResult = await sendVerificationEmail(email, newCode);
     if (!emailResult.success) {
       // 발송 실패 원문(설정 힌트·Resend 오류, sandbox 에선 소유자 이메일)은 응답에도 로그에도 싣지 않는다 — 로그는 사유 코드만
       logServerError("[resend] Failed to send email:", emailResult.error);

@@ -36,7 +36,6 @@ function getResendClient(): Resend | null {
 
 export async function sendVerificationEmail(
   email: string,
-  name: string,
   code: string
 ): Promise<EmailDeliveryResult> {
   try {
@@ -59,7 +58,7 @@ export async function sendVerificationEmail(
 
     // 주의: 실제 배포 환경에서는 도메인 인증 후, '인증된 도메인 이메일'로 교체해야 합니다.
     // 샌드박스 상태(테스트용)에서는 onboarding@resend.dev 에서 본인 이메일로만 발송 가능합니다.
-    const htmlContent = await render(VerificationEmail({ name, code }));
+    const htmlContent = await render(VerificationEmail({ code }));
 
     const { data, error } = await resend.emails.send({
       from: sender ?? "onboarding@resend.dev",

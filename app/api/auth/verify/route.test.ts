@@ -123,6 +123,18 @@ describe("verify route", () => {
     expect(codeDeleteMany).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["확인 횟수를 다 씀", { attempts: 5 }],
+    ["가입한 지 1시간이 지남", { createdAt: new Date(Date.now() - 61 * 60_000) }],
+  ])("만료됐고 재발송할 수 없으면(%s) 404로 다시 가입하도록 안내한다", async (_label, overrides) => {
+    storeEntry({ expiresAt: new Date(Date.now() - 1), ...overrides });
+
+    const response = await POST(verifyRequest());
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).not.toHaveProperty("expired");
+  });
+
   it("이미 인증된 계정이면 409이고 아무것도 지우지 않는다", async () => {
     userUpdateMany.mockResolvedValue({ count: 0 });
 

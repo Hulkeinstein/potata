@@ -34,11 +34,11 @@ function call(route: Route, body: Record<string, string>, cookie = "") {
   return route(new NextRequest("http://localhost/api/auth", {
     method: "POST",
     body: JSON.stringify(body),
-    headers: cookie ? { cookie } : {},
+    headers: { "Content-Type": "application/json", ...(cookie && { cookie }) },
   }));
 }
 
-const lastCode = () => sendEmail.mock.calls.at(-1)![2] as string;
+const lastCode = () => sendEmail.mock.calls.at(-1)![1] as string;
 const otherCode = (code: string) => (code === "11111111" ? "22222222" : "11111111");
 const account = () => prisma.user.findUniqueOrThrow({ where: { email } });
 
@@ -89,6 +89,14 @@ describe.skipIf(!enabled)("signup flow on isolated PostgreSQL", () => {
     expect(user.emailVerified).toBe(true);
     expect(await bcrypt.compare("password-first", user.passwordHash!)).toBe(true);
     expect(await prisma.verificationCode.count({ where: { email } })).toBe(0);
+  });
+
+  it("새 이메일로 동시에 가입해도 모두 이어서 진행할 수 있다", async () => {
+    const responses = await Promise.all(["password-one", "password-two"].map((password) => call(signup, { email, password })));
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(await prisma.verificationCode.count({ where: { email } })).toBe(2);
+    expect(await prisma.user.count({ where: { email } })).toBe(1);
   });
 
   it("다른 브라우저의 번호로는 확정되지 않는다", async () => {

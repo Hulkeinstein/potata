@@ -64,7 +64,7 @@ describe("resend route", () => {
       where: { id: "entry-1", attempts: { lt: 5 } },
       data: { code: expect.stringMatching(/^\d{8}$/), expiresAt: expect.any(Date) },
     });
-    expect(sendEmail).toHaveBeenCalledExactlyOnceWith(EMAIL, "New member", codeUpdateMany.mock.calls[0][0].data.code);
+    expect(sendEmail).toHaveBeenCalledExactlyOnceWith(EMAIL, codeUpdateMany.mock.calls[0][0].data.code);
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 

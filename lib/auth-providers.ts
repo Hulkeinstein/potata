@@ -7,6 +7,7 @@
  */
 import bcrypt from "bcryptjs";
 import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
+import { normalizeEmail } from "@/lib/normalize";
 import { prisma } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
@@ -33,16 +34,17 @@ export async function authorizeCredentials(
   ip: string
 ): Promise<AuthorizedUser | null> {
   if (!email || !password) return null;
+  const normalizedEmail = normalizeEmail(email); // 가입이 저장하는 형태와 같아야 찾을 수 있다
 
   // 무제한 비밀번호 대입을 막는다. 한도를 넘으면 비밀번호가 맞아도 실패로 돌려보낸다(성공/실패 구분 없음).
   // 발신지 버킷을 먼저 본다 — 이메일을 바꿔 가며 보내는 대입과, 그때마다 새 이메일 버킷(공유 저장소의 행)이 생기는 것을 막는다.
   // prefix 를 "login-ip:" 로 따로 둬 이메일 키("login:<email>")와 겹치지 않는다.
   if (
     !(await consumeRateLimit(`login-ip:${ip}`, LOGIN_LIMIT_PER_SOURCE, LOGIN_WINDOW_MS)) ||
-    !(await consumeRateLimit(`login:${email}`, LOGIN_LIMIT_PER_EMAIL, LOGIN_WINDOW_MS))
+    !(await consumeRateLimit(`login:${normalizedEmail}`, LOGIN_LIMIT_PER_EMAIL, LOGIN_WINDOW_MS))
   ) return null;
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (!user) return null;
   if (!user.emailVerified) return null;
   if (!user.passwordHash) return null; // OAuth 전용 유저 — 비밀번호 로그인 불가

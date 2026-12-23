@@ -28,7 +28,7 @@ describe("sendVerificationEmail", () => {
     vi.stubEnv("RESEND_API_KEY", "");
 
     // When
-    const result = await sendVerificationEmail("local@example.com", "Local", "123456");
+    const result = await sendVerificationEmail("local@example.com", "123456");
 
     // Then
     expect(result).toEqual({ success: true, messageId: "local-preview" });
@@ -42,7 +42,7 @@ describe("sendVerificationEmail", () => {
     vi.stubEnv("RESEND_API_KEY", "");
 
     // When
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     // Then
     expect(result.success).toBe(false);
@@ -57,7 +57,7 @@ describe("sendVerificationEmail", () => {
     vi.stubEnv("EMAIL_FROM", "");
 
     // When
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     // Then
     expect(result.success).toBe(false);
@@ -81,7 +81,7 @@ describe("sendVerificationEmail", () => {
     });
 
     // When
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     // Then
     expect(result.success).toBe(false);
@@ -113,7 +113,7 @@ describe("sendVerificationEmail", () => {
       return { emails: { send: resendSend } };
     });
 
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.code).toBe(code);
@@ -134,7 +134,7 @@ describe("sendVerificationEmail", () => {
     });
 
     // When
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     // Then
     expect(result.success).toBe(false);
@@ -157,7 +157,7 @@ describe("sendVerificationEmail", () => {
     });
 
     // When
-    const result = await sendVerificationEmail("user@example.com", "User", "123456");
+    const result = await sendVerificationEmail("user@example.com", "123456");
 
     // Then
     expect(result).toEqual({ success: true, messageId: "message-1" });

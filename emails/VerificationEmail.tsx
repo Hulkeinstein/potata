@@ -10,18 +10,17 @@ import {
 } from "@react-email/components";
 
 interface VerificationEmailProps {
-  name: string;
   code: string;
 }
 
-export const VerificationEmail = ({ name, code }: VerificationEmailProps) => {
+export const VerificationEmail = ({ code }: VerificationEmailProps) => {
   return (
     <Html lang="ko">
       <Head />
       <Body style={main}>
         <Container style={container}>
           <Heading style={h1}>이메일 인증 코드</Heading>
-          <Text style={text}>안녕하세요 {name}님,</Text>
+          <Text style={text}>안녕하세요,</Text>
           <Text style={text}>
             가입을 진행해 주셔서 감사합니다. 아래의 인증 코드를 입력하여 이메일 인증을 완료해 주세요.
           </Text>

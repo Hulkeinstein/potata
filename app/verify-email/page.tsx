@@ -147,6 +147,9 @@ export default function VerifyEmailPage() {
 
       if (!res.ok || !data.success) {
         setError(data.success ? "resendFailed" : authErrorKey(data.error, "resendFailed"));
+        if (!data.success && data.tooManyAttempts) {
+          setTimeout(() => router.replace("/signup"), 2000);
+        }
         return;
       }
 
