@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
@@ -65,6 +66,17 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     }
     const userId = session.user.id;
     const { id: postId } = await params;
+
+    // 프로필 설정을 마친 회원만 새로 누를 수 있다. 이미 누른 좋아요는 언제든 취소할 수 있다.
+    const profile = await getProfileStatus(userId);
+    const profileBlock = profileStatusResponse(profile);
+    if (profileBlock) {
+      if (profile.kind === "missing") return profileBlock;
+      const removed = await prisma.oOTDLike.deleteMany({ where: { userId, postId } });
+      if (removed.count === 0) return profileBlock;
+      const likeCount = await prisma.oOTDLike.count({ where: { postId } });
+      return NextResponse.json({ success: true, data: { postId, liked: false, likeCount } });
+    }
 
     // 존재하는 게시물만 좋아요 가능
     let outcome: { readonly kind: "missing" | "liked" | "unliked" };

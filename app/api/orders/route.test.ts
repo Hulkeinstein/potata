@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), findMany: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: mocks.auth }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock('@/lib/prisma', () => ({ prisma: { order: { findMany: mocks.findMany } } }));
 vi.mock('@/lib/order-service', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/order-service')>(), createReservedOrder: mocks.create }));
 import { POST, GET } from './route';
@@ -65,5 +67,22 @@ describe('orders gate and input', () => {
     expect(consoleError).toHaveBeenCalledWith('[orders POST] failed', { name: 'PrismaClientKnownRequestError', code: 'P2034' });
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain('owner@potata.example');
     consoleError.mockRestore();
+  });
+});
+
+describe("POST /api/orders — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    vi.stubEnv('COMMERCE_SCHEMA_READY', 'true');
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'true');
+    mocks.auth.mockResolvedValue({ user: { id: "member" } });
+    const req = request();
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await POST(req);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(req.bodyUsed).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

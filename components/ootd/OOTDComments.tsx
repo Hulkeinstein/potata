@@ -7,6 +7,8 @@ import { useState } from "react";
 import type { ApiResponse, OOTDCommentItem, OOTDCommentPage } from "@/types";
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { socialError, socialMessages } from '@/lib/i18n/social-messages';
+import { sharedMessages } from '@/lib/i18n/shared-messages';
+import { handleOnboardingRequired } from '@/lib/onboarding-required';
 
 type Props = {
   readonly postId: string;
@@ -76,6 +78,7 @@ export function OOTDComments({ postId, initialCount, currentUserId, authStatus, 
         body: JSON.stringify({ content: trimmed }),
       });
       const json = (await response.json()) as ApiResponse<OOTDCommentItem>;
+      if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (!response.ok || !json.success || !json.data) {
         setError(t.commentFailed);
         return;

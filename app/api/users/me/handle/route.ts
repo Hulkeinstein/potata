@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { validateHandle } from "@/lib/handle";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 
 /**
@@ -19,6 +20,8 @@ export async function PATCH(req: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
 
     // actor는 반드시 session에서만 — body의 userId를 절대 읽지 않음(IDOR 방어)
     const actorId = session.user.id;

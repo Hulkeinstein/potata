@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 
 // POST: 팔로우/언팔로우 멱등 토글 (like 패턴 복제)
@@ -18,6 +19,17 @@ export async function POST(
     // follower는 반드시 session에서만 — body/param에서 읽으면 IDOR
     const followerId = session.user.id;
     const { id: targetId } = await params;
+
+    // 프로필 설정을 마친 회원만 새로 팔로우할 수 있다. 이미 한 팔로우는 언제든 취소할 수 있다.
+    const profile = await getProfileStatus(followerId);
+    const profileBlock = profileStatusResponse(profile);
+    if (profileBlock) {
+      if (profile.kind === "missing") return profileBlock;
+      const removed = await prisma.follow.deleteMany({ where: { followerId, followingId: targetId } });
+      if (removed.count === 0) return profileBlock;
+      const followerCount = await prisma.follow.count({ where: { followingId: targetId } });
+      return NextResponse.json({ success: true, data: { targetUserId: targetId, following: false, followerCount } });
+    }
 
     // self-follow 차단
     if (followerId === targetId) {

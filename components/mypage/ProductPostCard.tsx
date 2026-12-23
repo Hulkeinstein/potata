@@ -5,12 +5,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { Pencil, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 import type { MyPostItem } from "@/types";
 
 type ProductPost = Exclude<MyPostItem, { readonly type: "ootd" }>;
 
 export function ProductPostCard({ item, onChange, onDelete }: { readonly item: ProductPost; readonly onChange: (item: ProductPost) => void; readonly onDelete: (id: string) => void }) {
   const t = useAccountMessage();
+  const { locale } = useLanguage();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.type === "review" ? item.comment : item.content);
   const [rating, setRating] = useState(item.type === "review" ? item.rating : 0);
@@ -23,6 +27,7 @@ export function ProductPostCard({ item, onChange, onDelete }: { readonly item: P
       const request = item.type === "review" ? reviewRequest(item, rating, text) : questionRequest(item, text);
       const response = await fetch(request.url, request.init);
       const json = (await response.json()) as { readonly success: boolean; readonly data?: { readonly rating?: number; readonly comment?: string | null; readonly content?: string; readonly updatedAt?: string }; readonly error?: string };
+      if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (!response.ok || !json.success) { setError("수정하지 못했어요."); return; }
       if (item.type === "review") {
         onChange({ ...item, rating: json.data?.rating ?? rating, comment: json.data?.comment ?? "", updatedAt: json.data?.updatedAt ?? item.updatedAt });

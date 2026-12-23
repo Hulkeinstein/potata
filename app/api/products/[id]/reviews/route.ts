@@ -14,6 +14,7 @@ import {
   sniffImage,
 } from "@/lib/image-validation";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 
 // sniffed ext → MIME 매핑 (공격자 제어 file.type 대신 바이트 기반 ext에서 파생)
@@ -101,6 +102,8 @@ export async function POST(
         { status: 401 },
       );
     }
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
 
     // 2. URL [id] param — body productId 불신
     const { id: productId } = await params;

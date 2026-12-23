@@ -7,6 +7,7 @@ import { uploadOOTDImage, removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { sniffImage } from "@/lib/image-validation";
 import type { OOTDFeedData, OOTDFeedItem } from "@/types";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 
 const ALLOWED_TYPES: Record<string, string> = {
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
     const userId = session.user.id;
 
     // multipart 본문은 파싱이 곧 버퍼링이므로, 선언 크기를 파싱 전에 먼저 본다.

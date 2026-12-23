@@ -76,6 +76,7 @@ beforeAll(async () => {
       name: "OrderITest",
       passwordHash: "x",
       emailVerified: true,
+      onboardingCompletedAt: new Date(),
     },
   });
   userId = user.id;
@@ -195,6 +196,24 @@ describe.skipIf(!RUN_INTEGRATION)("POST /api/orders 배송비 경계 (실 DB)", 
       expect(items[0].price).toBe(subtotal);
     } finally {
       await prisma.product.update({ where: { id: TEST_PRODUCT.id }, data: { price: TEST_PRODUCT.price } });
+    }
+  });
+});
+
+describe.skipIf(!RUN_INTEGRATION)("POST /api/orders 프로필 완료 확인 (실 DB)", () => {
+  it("프로필을 마치지 않은 회원은 주문도 재고 예약도 만들지 않는다", async () => {
+    const variantKey = { productId_size_color: { productId: TEST_PRODUCT.id, size: "", color: "" } };
+    const before = await prisma.productVariant.findUniqueOrThrow({ where: variantKey });
+    const idempotencyKey = "itest-incomplete-profile";
+    await prisma.user.update({ where: { id: userId }, data: { onboardingCompletedAt: null } });
+    try {
+      const res = await POST(makeReq("POST", { items: [{ productId: TEST_PRODUCT.id, quantity: 1 }], idempotencyKey }));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ success: false, code: "ONBOARDING_REQUIRED" });
+      expect(await prisma.order.count({ where: { userId, idempotencyKey } })).toBe(0);
+      expect((await prisma.productVariant.findUniqueOrThrow({ where: variantKey })).stock).toBe(before.stock);
+    } finally {
+      await prisma.user.update({ where: { id: userId }, data: { onboardingCompletedAt: new Date() } });
     }
   });
 });

@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   commentCreate: vi.fn(), notificationCreate: vi.fn(), transaction: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   oOTDPost: { findUnique: mocks.postFindUnique },
   oOTDComment: { findFirst: mocks.commentFindFirst, findMany: mocks.commentFindMany },
@@ -85,5 +87,20 @@ describe("/api/ootd/[id]/comments", () => {
     mocks.postFindUnique.mockRejectedValue(new Error("secret"));
     const response = await GET(getRequest(), context);
     expect(await response.json()).toEqual({ success: false, error: "서버 오류가 발생했습니다." });
+  });
+});
+
+describe("POST /api/ootd/[id]/comments — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    mocks.auth.mockResolvedValue({ user: { id: "member" } });
+    const req = postRequest(JSON.stringify({ content: "Nice" }));
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await POST(req, context);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(req.bodyUsed).toBe(false);
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });

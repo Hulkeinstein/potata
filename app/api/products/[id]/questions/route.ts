@@ -6,6 +6,7 @@ import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isAdmin } from "@/lib/admin";
 import type { Question, Answer, QuestionListResponse, CreateQuestionRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 
 // GET: 공개 질문 목록 조회 (인증 불필요 — 비로그인도 목록 조회 가능)
@@ -89,6 +90,8 @@ export async function POST(
         { status: 401 },
       );
     }
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
 
     // 2. URL [id] param — body productId 불신
     const { id: productId } = await params;

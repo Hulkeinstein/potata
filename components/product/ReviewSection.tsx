@@ -6,6 +6,9 @@ import { useSession } from "next-auth/react";
 import { Star, Trash2, Pencil, X, Plus } from "lucide-react";
 import Image from "next/image";
 import { StarRating } from "@/components/product/StarRating";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 import type { Review, ReviewListResponse } from "@/types";
 
 const MAX_IMAGES = 3;
@@ -18,6 +21,7 @@ interface ReviewSectionProps {
 
 export function ReviewSection({ productId }: ReviewSectionProps) {
   const t = useAccountMessage();
+  const { locale } = useLanguage();
   const dateLocale = useAccountDateLocale();
   const { data: session, status } = useSession();
   const isLoggedIn = status === "authenticated" && !!session?.user?.id;
@@ -137,6 +141,7 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
       });
       const json = await res.json();
 
+      if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (res.status === 401) {
         setFormError("리뷰를 작성하려면 로그인이 필요합니다.");
         return;

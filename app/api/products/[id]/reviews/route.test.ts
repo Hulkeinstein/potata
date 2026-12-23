@@ -55,6 +55,8 @@ const {
 });
 
 vi.mock("@/auth", () => ({ auth: authMock }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 
 vi.mock("@/lib/reviews", () => ({
   hasPurchasedProduct: hasPurchasedProductMock,
@@ -844,5 +846,23 @@ describe("POST reviews — Storage 정리 실패 기록", () => {
     expect(res.status).toBe(201);
     expect(warn).toHaveBeenCalledWith("[reviews POST] post-commit cleanup failed", { name: "Error" });
     vi.restoreAllMocks();
+  });
+});
+
+describe("POST /api/products/[id]/reviews — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    isAdminMock.mockReturnValue(true);
+    const formData = vi.fn();
+    const req = { headers: new Headers(), formData } as unknown as NextRequest;
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await POST(req, { params: Promise.resolve({ id: "1" }) });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(formData).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(reviewUpsertMock).not.toHaveBeenCalled();
   });
 });

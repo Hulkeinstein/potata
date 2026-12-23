@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import type { OOTDCommentItem } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
@@ -84,6 +85,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
     const { id: postId } = await params;
     const parsedBody = await readJsonBody<unknown>(request);
     if (!parsedBody.ok) {

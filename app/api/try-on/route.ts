@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 
 const replicate = new Replicate({
@@ -35,6 +36,8 @@ export async function POST(req: Request) {
         if (!session?.user?.id) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        const profileBlock = await requireCompletedProfile(session.user.id);
+        if (profileBlock) return profileBlock;
 
         // 호출 1건이 곧 비용이다 — 가입만 하면 무한히 돌릴 수 있으면 안 된다.
         if (!(await consumeRateLimit(`try-on:${session.user.id}`, TRY_ON_LIMIT_PER_USER, TRY_ON_WINDOW_MS))) {

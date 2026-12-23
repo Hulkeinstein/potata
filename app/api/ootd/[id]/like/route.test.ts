@@ -3,12 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), postFindUnique: vi.fn(), likeFindUnique: vi.fn(), likeCreate: vi.fn(),
-  likeDelete: vi.fn(), likeCount: vi.fn(), notificationCreate: vi.fn(), transaction: vi.fn(),
+  likeDelete: vi.fn(), likeDeleteMany: vi.fn(), likeCount: vi.fn(), notificationCreate: vi.fn(), transaction: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
+const profileGate = vi.hoisted(() => ({ status: vi.fn() }));
+vi.mock("@/lib/onboarding-gate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/onboarding-gate")>()),
+  getProfileStatus: profileGate.status,
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   oOTDPost: { findUnique: mocks.postFindUnique },
-  oOTDLike: { findUnique: mocks.likeFindUnique, count: mocks.likeCount },
+  oOTDLike: { findUnique: mocks.likeFindUnique, count: mocks.likeCount, deleteMany: mocks.likeDeleteMany },
   $transaction: mocks.transaction,
 } }));
 
@@ -26,6 +31,7 @@ const tx = {
 describe("POST /api/ootd/[id]/like", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    profileGate.status.mockResolvedValue({ kind: "complete" });
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
   });
 
@@ -92,5 +98,40 @@ describe("POST /api/ootd/[id]/like", () => {
     const response = await POST(request, context);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ success: false, error: "서버 오류가 발생했습니다." });
+  });
+});
+
+describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.auth.mockResolvedValue({ user: { id: "member" } });
+    profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: false });
+  });
+
+  it("이미 누른 좋아요는 취소할 수 있다", async () => {
+    mocks.likeDeleteMany.mockResolvedValue({ count: 1 });
+    mocks.likeCount.mockResolvedValue(4);
+    const response = await POST(request, context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, data: { postId: "p1", liked: false, likeCount: 4 } });
+    expect(mocks.likeDeleteMany).toHaveBeenCalledWith({ where: { userId: "member", postId: "p1" } });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("새로 누를 수 없고 행과 알림을 만들지 않는다", async () => {
+    mocks.likeDeleteMany.mockResolvedValue({ count: 0 });
+    const response = await POST(request, context);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: false });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.likeCreate).not.toHaveBeenCalled();
+    expect(mocks.notificationCreate).not.toHaveBeenCalled();
+  });
+
+  it("없는 계정은 401이고 아무것도 지우지 않는다", async () => {
+    profileGate.status.mockResolvedValue({ kind: "missing" });
+    expect((await POST(request, context)).status).toBe(401);
+    expect(mocks.likeDeleteMany).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });
