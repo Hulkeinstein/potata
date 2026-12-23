@@ -22,6 +22,11 @@ const {
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
+const profileGate = vi.hoisted(() => ({ status: vi.fn() }));
+vi.mock("@/lib/onboarding-gate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/onboarding-gate")>()),
+  getProfileStatus: profileGate.status,
+}));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock },
@@ -55,6 +60,7 @@ function makeReq(body?: Record<string, unknown>): NextRequest {
 describe("POST /api/users/[id]/follow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    profileGate.status.mockResolvedValue({ kind: "complete" });
     const tx = {
       follow: { findUnique: followFindUniqueMock, deleteMany: followDeleteManyMock, createMany: followCreateManyMock, count: followCountMock },
       notification: { create: notificationCreateMock },
@@ -210,5 +216,40 @@ describe("POST /api/users/[id]/follow", () => {
     const json = (await res.json()) as { data: { followerCount: number } };
     expect(json.data.followerCount).toBe(42);
     expect(followCountMock).toHaveBeenCalledWith({ where: { followingId: "target2" } });
+  });
+});
+
+describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: true });
+  });
+
+  it("이미 한 팔로우는 취소할 수 있다", async () => {
+    followDeleteManyMock.mockResolvedValue({ count: 1 });
+    followCountMock.mockResolvedValue(2);
+    const res = await POST(makeReq(), makeParams("target1"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { targetUserId: "target1", following: false, followerCount: 2 } });
+    expect(followDeleteManyMock).toHaveBeenCalledWith({ where: { followerId: "member", followingId: "target1" } });
+    expect(transactionMock).not.toHaveBeenCalled();
+  });
+
+  it("새로 팔로우할 수 없고 행과 알림을 만들지 않는다", async () => {
+    followDeleteManyMock.mockResolvedValue({ count: 0 });
+    const res = await POST(makeReq(), makeParams("target1"));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: true });
+    expect(transactionMock).not.toHaveBeenCalled();
+    expect(followCreateManyMock).not.toHaveBeenCalled();
+    expect(notificationCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("없는 계정은 401이고 아무것도 지우지 않는다", async () => {
+    profileGate.status.mockResolvedValue({ kind: "missing" });
+    expect((await POST(makeReq(), makeParams("target1"))).status).toBe(401);
+    expect(followDeleteManyMock).not.toHaveBeenCalled();
+    expect(transactionMock).not.toHaveBeenCalled();
   });
 });

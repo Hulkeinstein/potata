@@ -11,6 +11,8 @@ import { OOTDPostForm } from "./OOTDPostForm";
 import { OOTDFeedCard } from "./OOTDFeedCard";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { socialMessages } from "@/lib/i18n/social-messages";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { afterNextPaint, handleOnboardingRequired } from "@/lib/onboarding-required";
 import { HandleSetupBanner } from "@/components/profile/HandleSetupBanner";
 
 import type {
@@ -75,10 +77,20 @@ export function WhatToWearClient({ products }: { products: Product[] }) {
           : p
       )
     );
+    const rollback = () => setItems((prev) =>
+      prev.map((p) =>
+        p.id === post.id ? { ...p, isLiked: post.isLiked, likeCount: post.likeCount } : p
+      )
+    );
     fetch(`/api/ootd/${post.id}/like`, { method: "POST" })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`like ${res.status}`);
         const json = (await res.json()) as ApiResponse<OOTDLikeData>;
+        if (!res.ok) {
+          rollback();
+          await afterNextPaint();
+          if (handleOnboardingRequired(json, sharedMessages[locale])) return;
+          throw new Error(`like ${res.status}`);
+        }
         if (json.success && json.data) {
           const d = json.data;
           setItems((prev) =>
@@ -87,11 +99,7 @@ export function WhatToWearClient({ products }: { products: Product[] }) {
         }
       })
       .catch(() => {
-        setItems((prev) =>
-          prev.map((p) =>
-            p.id === post.id ? { ...p, isLiked: post.isLiked, likeCount: post.likeCount } : p
-          )
-        );
+        rollback();
         console.warn("[OOTD] 좋아요 저장 실패, 롤백");
       });
   };

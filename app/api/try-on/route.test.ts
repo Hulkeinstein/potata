@@ -8,6 +8,8 @@ const { authMock, runMock } = vi.hoisted(() => ({
 
 // 인증 모듈 mock — 실제 NextAuth/Prisma 로드 방지
 vi.mock("@/auth", () => ({ auth: authMock }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 // Replicate mock — 유료 API 실제 호출 방지 (new로 호출되므로 class/constructor 필요)
 vi.mock("replicate", () => ({
     default: class {
@@ -149,4 +151,33 @@ describe("POST /api/try-on", () => {
         const json = (await res.json()) as { output: string };
         expect(json.output).toBe("https://result/image.png");
     });
+});
+
+describe("POST /api/try-on — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    resetRateLimitsForTests();
+    process.env.REPLICATE_API_TOKEN = "test-token";
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    const req = makeReq(VALID);
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await POST(req);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(req.bodyUsed).toBe(false);
+    expect(runMock).not.toHaveBeenCalled();
+  });
+});
+
+it("POST /api/try-on — 프로필 완료 확인에 막힌 요청은 시간당 횟수를 쓰지 않는다", async () => {
+    vi.clearAllMocks();
+    resetRateLimitsForTests();
+    process.env.REPLICATE_API_TOKEN = "test-token";
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    profileGate.require.mockImplementation(async () => Response.json({ code: "ONBOARDING_REQUIRED" }, { status: 403 }));
+    for (let i = 0; i < 25; i++) await POST(makeReq(VALID));
+    profileGate.require.mockImplementation(async () => null);
+    runMock.mockResolvedValue("https://example.com/out.jpg");
+    expect((await POST(makeReq(VALID))).status).not.toBe(429);
 });

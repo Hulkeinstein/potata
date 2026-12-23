@@ -71,34 +71,40 @@ export async function rateLimitStorageKey(key: string, secret: string = rateLimi
  * 시간창 경계에서는 최대 2배 burst 가 가능하다(1차 방어선 용도라 허용).
  */
 export function createDbRateLimitStore(db: RateLimitDb = prisma, now: () => number = () => Date.now()): RateLimitStore {
-  let lastCleanupAt = 0;
-  return {
-    async consume(key, limit, windowMs) {
-      const at = now();
-      const windowStart = new Date(Math.floor(at / windowMs) * windowMs);
-      const expiresAt = new Date(windowStart.getTime() + windowMs);
-      const storageKey = await rateLimitStorageKey(key);
-      const rows = await db.$queryRaw<{ count: number }[]>`
-        INSERT INTO "RateLimitBucket" ("key", "windowStart", "count", "expiresAt")
-        VALUES (${storageKey}, ${windowStart}, 1, ${expiresAt})
-        ON CONFLICT ("key", "windowStart") DO UPDATE SET "count" = "RateLimitBucket"."count" + 1
-        RETURNING "count"`;
-      const count = rows[0]?.count;
-      if (typeof count !== "number") throw new Error("RateLimitBucket upsert가 count를 돌려주지 않았습니다");
+  const count = createDbCounter(db, now);
+  return { consume: async (key, limit, windowMs) => (await count(key, windowMs)) <= limit };
+}
 
-      // 만료 행 정리 — 인스턴스마다 최대 10분에 한 번, 한 번에 최대 CLEANUP_BATCH 행. 실패하면 위 DB 오류와 같이 throw 한다.
-      // 상한을 꽉 채워 지웠으면 아직 남은 만료 행이 있다는 뜻이므로 다음 호출에서 바로 이어서 지운다.
-      // (요청 1건은 행을 최대 1개 만들고 정리 1회는 최대 CLEANUP_BATCH 행을 지우므로 밀린 행은 반드시 줄어든다 — 적대 검증 2회차)
-      if (at - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
-        lastCleanupAt = at;
-        const deleted = await db.$executeRaw`
-          DELETE FROM "RateLimitBucket" WHERE ctid IN (
-            SELECT ctid FROM "RateLimitBucket" WHERE "expiresAt" < ${new Date(at)} LIMIT ${CLEANUP_BATCH}
-          )`;
-        if (deleted >= CLEANUP_BATCH) lastCleanupAt = 0;
-      }
-      return count <= limit;
-    },
+/** 호출 1회를 세고 그 시간창의 누적 횟수를 돌려준다. 거부될 호출도 센다. */
+type WindowCounter = (key: string, windowMs: number) => Promise<number>;
+
+function createDbCounter(db: RateLimitDb = prisma, now: () => number = () => Date.now()): WindowCounter {
+  let lastCleanupAt = 0;
+  return async (key, windowMs) => {
+    const at = now();
+    const windowStart = new Date(Math.floor(at / windowMs) * windowMs);
+    const expiresAt = new Date(windowStart.getTime() + windowMs);
+    const storageKey = await rateLimitStorageKey(key);
+    const rows = await db.$queryRaw<{ count: number }[]>`
+      INSERT INTO "RateLimitBucket" ("key", "windowStart", "count", "expiresAt")
+      VALUES (${storageKey}, ${windowStart}, 1, ${expiresAt})
+      ON CONFLICT ("key", "windowStart") DO UPDATE SET "count" = "RateLimitBucket"."count" + 1
+      RETURNING "count"`;
+    const count = rows[0]?.count;
+    if (typeof count !== "number") throw new Error("RateLimitBucket upsert가 count를 돌려주지 않았습니다");
+
+    // 만료 행 정리 — 인스턴스마다 최대 10분에 한 번, 한 번에 최대 CLEANUP_BATCH 행. 실패하면 위 DB 오류와 같이 throw 한다.
+    // 상한을 꽉 채워 지웠으면 아직 남은 만료 행이 있다는 뜻이므로 다음 호출에서 바로 이어서 지운다.
+    // (요청 1건은 행을 최대 1개 만들고 정리 1회는 최대 CLEANUP_BATCH 행을 지우므로 밀린 행은 반드시 줄어든다 — 적대 검증 2회차)
+    if (at - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
+      lastCleanupAt = at;
+      const deleted = await db.$executeRaw`
+        DELETE FROM "RateLimitBucket" WHERE ctid IN (
+          SELECT ctid FROM "RateLimitBucket" WHERE "expiresAt" < ${new Date(at)} LIMIT ${CLEANUP_BATCH}
+        )`;
+      if (deleted >= CLEANUP_BATCH) lastCleanupAt = 0;
+    }
+    return count;
   };
 }
 
@@ -122,9 +128,35 @@ export function consumeRateLimit(key: string, limit: number, windowMs: number): 
   return resolveStore().consume(key, limit, windowMs);
 }
 
+/** 하루 한도의 시간창. 고정 시간창이라 UTC 자정에 새로 시작한다. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+let sharedCounter: WindowCounter | null = null;
+
+/**
+ * 하루 이용 횟수를 모든 서버가 함께 센다. RATE_LIMIT_STORE 와 무관하게 항상 DB 를 쓰고,
+ * DB 오류는 그대로 throw 한다(fail-closed). 거부한 호출도 세므로 count === limit + 1 이 처음 넘은 순간이다.
+ */
+export async function consumeSharedRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+): Promise<{ allowed: boolean; count: number }> {
+  sharedCounter ??= createDbCounter();
+  const count = await sharedCounter(key, windowMs);
+  return { allowed: count <= limit, count };
+}
+
 /** 테스트용: 새 메모리 저장소로 교체한다(env 와 무관). */
 export function resetRateLimitsForTests(): void {
   store = createMemoryRateLimitStore();
+  const counts = new Map<string, number>();
+  sharedCounter = async (key, windowMs) => {
+    const id = `${key}@${Math.floor(Date.now() / windowMs)}`;
+    const next = (counts.get(id) ?? 0) + 1;
+    counts.set(id, next);
+    return next;
+  };
 }
 
 /** 프록시 뒤에서의 호출자 IP. 알 수 없으면 "unknown"(공유 버킷으로 묶인다). */

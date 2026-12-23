@@ -4,6 +4,9 @@ import { useAccountMessage, useAccountDateLocale } from "@/components/mypage/Acc
 import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Pencil, Trash2, MessageSquare } from "lucide-react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 import type { QuestionListResponse } from "@/types";
 
 interface QASectionProps {
@@ -12,6 +15,7 @@ interface QASectionProps {
 
 export function QASection({ productId }: QASectionProps) {
   const t = useAccountMessage();
+  const { locale } = useLanguage();
   const dateLocale = useAccountDateLocale();
   const { data: session, status } = useSession();
   const isLoggedIn = status === "authenticated" && !!session?.user?.id;
@@ -82,6 +86,7 @@ export function QASection({ productId }: QASectionProps) {
         body: JSON.stringify({ content: questionContent }),
       });
       const json = await res.json();
+      if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (res.status === 401) {
         setFormError("문의를 작성하려면 로그인이 필요합니다.");
         return;

@@ -11,6 +11,8 @@ const { authMock, postCreate, postFindMany, uploadMock, removeMock, getProductBy
   }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock("@/lib/prisma", () => ({
   prisma: { oOTDPost: { create: postCreate, findMany: postFindMany } },
 }));
@@ -276,5 +278,22 @@ describe("GET /api/ootd", () => {
     expect(json.data.items[0].author.name).toBe("B");
     expect(json.data.items[0].products[0]).toEqual({ id: "1", name: "N", brand: "Br", imageUrl: "img" });
     expect(json.data.nextCursor).toBeNull(); // 1개 < FEED_TAKE
+  });
+});
+
+describe("POST /api/ootd — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    const req = postReq([jpeg()]);
+    const formData = vi.spyOn(req, "formData");
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await POST(req);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(formData).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(postCreate).not.toHaveBeenCalled();
   });
 });

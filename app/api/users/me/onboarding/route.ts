@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { LEGAL_LOCALE, LEGAL_VERSION, isLegalSignupReady, parseOnboardingInput } from "@/lib/onboarding";
 import { prisma } from "@/lib/prisma";
-import { isPrelaunchOnboardingUser } from "@/lib/prelaunch-access";
+import { canCompleteOnboarding } from "@/lib/prelaunch-access";
 import { toUserSettingsData } from "@/lib/user-settings";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
@@ -36,7 +36,7 @@ export async function PATCH(request: Request) {
       const current = await tx.user.findUnique({ where: { id: session.user.id }, select: { handle: true, onboardingCompletedAt: true, email: true, emailVerified: true } });
       if (!current) throw new Error("ACCOUNT_NOT_FOUND");
       if (current.onboardingCompletedAt) return { handle: current.handle, completed: true };
-      if (!isLegalSignupReady() && !isPrelaunchOnboardingUser(current)) throw new Error("SIGNUP_NOT_READY");
+      if (!canCompleteOnboarding(current)) throw new Error("SIGNUP_NOT_READY");
       if (current.handle && current.handle !== parsed.value.handle) throw new Error("HANDLE_LOCKED");
 
       const definitions = [

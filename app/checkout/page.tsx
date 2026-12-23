@@ -14,6 +14,8 @@ import { formatPrice } from "@/lib/utils";
 import type { CreateOrderRequest, ShippingAddress } from "@/types";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { getCommerceMessages } from "@/lib/i18n/commerce-messages";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 
 import { OrderInputError, UAE_EMIRATES } from "@/lib/order-contract";
 import { completeCheckoutAttempt, getCheckoutAttemptKey } from "@/lib/checkout-idempotency";
@@ -103,6 +105,8 @@ export default function CheckoutPage() {
                 router.push("/mypage/orders");
                 return;
             }
+
+            if (handleOnboardingRequired(data, sharedMessages[locale])) return;
 
             setErrorMessage(res.status === 503 && data.code === 'COMMERCE_UNAVAILABLE'
                 ? 'commerceUnavailable' : res.status === 400 ? 'addressError' : res.status === 409 ? 'orderConflict' : 'orderError');

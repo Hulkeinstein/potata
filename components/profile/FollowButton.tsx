@@ -4,6 +4,9 @@ import { useAccountMessage } from "@/components/mypage/AccountText";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { afterNextPaint, handleOnboardingRequired } from "@/lib/onboarding-required";
 
 interface FollowButtonProps {
   targetUserId: string;
@@ -30,6 +33,7 @@ export default function FollowButton({
   initialCount,
 }: FollowButtonProps) {
   const t = useAccountMessage();
+  const { locale } = useLanguage();
   const { status } = useSession();
   const router = useRouter();
   const [following, setFollowing] = useState(initialFollowing);
@@ -54,13 +58,22 @@ export default function FollowButton({
     setCount(following ? count - 1 : count + 1);
     setLoading(true);
 
+    const rollback = () => {
+      setFollowing(prevFollowing);
+      setCount(prevCount);
+    };
+
     try {
       const res = await fetch(`/api/users/${targetUserId}/follow`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error(`follow ${res.status}`);
-
       const json = (await res.json()) as FollowResponse;
+      if (!res.ok) {
+        rollback();
+        await afterNextPaint();
+        if (handleOnboardingRequired(json, sharedMessages[locale])) return;
+        throw new Error(`follow ${res.status}`);
+      }
       if (json.success && json.data) {
         // 서버 응답으로 정정 (count 정합)
         setFollowing(json.data.following);
@@ -68,8 +81,7 @@ export default function FollowButton({
       }
     } catch {
       // 실패 시 롤백
-      setFollowing(prevFollowing);
-      setCount(prevCount);
+      rollback();
       console.warn("[FollowButton] 팔로우 저장 실패, 롤백");
     } finally {
       setLoading(false);

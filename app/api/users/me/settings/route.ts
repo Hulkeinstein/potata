@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { parseUserSettingsPatch, toUserSettingsData } from "@/lib/user-settings";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError } from "@/lib/server-log";
 
 export async function GET() {
@@ -24,6 +25,8 @@ export async function PATCH(request: Request) {
   try {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
     const parsedBody = await readJsonBody<unknown>(request);
     if (!parsedBody.ok) {
       if (parsedBody.error === "too_large") return requestBodyErrorResponse("too_large");

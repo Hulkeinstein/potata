@@ -9,6 +9,8 @@ import { useStudioStore } from "@/store/studio-store";
 import { TryOnWardrobePanel } from "./TryOnWardrobePanel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { studioError, studioMessages } from "@/lib/i18n/studio-messages";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 import type { Product, ProductCategory } from "@/types";
 import { useSearchParams } from "next/navigation";
 
@@ -127,7 +129,7 @@ export function TryOnContent({ products }: TryOnContentProps) {
             if (response.ok && data.output) {
                 setGeneratedImage(data.output);
                 addToGallery(data.output, product.id);
-            } else {
+            } else if (!handleOnboardingRequired(data, sharedMessages[locale])) {
                 const errMsg = data.error || "Unknown server error";
                 console.error("API Error:", errMsg);
                 setErrorLog(t.requestFailed);

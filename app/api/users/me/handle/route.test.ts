@@ -12,6 +12,8 @@ const {
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
+const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
+vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
@@ -197,3 +199,18 @@ describe("PATCH /api/users/me/handle", () => {
 
 });
 
+describe("PATCH /api/users/me/handle — 프로필 완료 확인", () => {
+  it.each([403, 401])("완료 확인이 %i로 막으면 그대로 돌려주고 아무것도 처리하지 않는다", async (status) => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "member" } });
+    const req = makeReq({ handle: "valid_handle" });
+    profileGate.require.mockResolvedValueOnce(Response.json({ success: false, code: "ONBOARDING_REQUIRED" }, { status }));
+    const response = await PATCH(req);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
+    expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(req.bodyUsed).toBe(false);
+    expect(userFindUniqueMock).not.toHaveBeenCalled();
+    expect(userUpdateMock).not.toHaveBeenCalled();
+  });
+});

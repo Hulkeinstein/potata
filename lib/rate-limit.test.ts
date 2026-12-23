@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 
-import { clientIp, consumeRateLimit, createDbRateLimitStore, rateLimitStorageKey, resetRateLimitsForTests } from "./rate-limit";
+import { clientIp, consumeRateLimit, consumeSharedRateLimit, createDbRateLimitStore, DAY_MS, rateLimitStorageKey, resetRateLimitsForTests } from "./rate-limit";
 
 beforeEach(() => {
   resetRateLimitsForTests();
@@ -188,6 +188,48 @@ describe("RATE_LIMIT_STORE 선택", () => {
     expect(await mod.consumeRateLimit("k", 1, 1000)).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+describe("consumeSharedRateLimit", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("@/lib/prisma");
+    vi.resetModules();
+  });
+
+  async function loadWithDb(queryRaw: () => Promise<{ count: number }[]>) {
+    vi.stubEnv("NEXTAUTH_SECRET", "test-secret");
+    vi.resetModules();
+    vi.doMock("@/lib/prisma", () => ({ prisma: { $queryRaw: queryRaw, $executeRaw: vi.fn(async () => 0) } }));
+    return import("./rate-limit");
+  }
+
+  it.each(["memory", "", "db"])("RATE_LIMIT_STORE가 '%s'여도 항상 DB로 센다", async (mode) => {
+    vi.stubEnv("RATE_LIMIT_STORE", mode);
+    const queryRaw = vi.fn(async () => [{ count: 3 }]);
+    const mod = await loadWithDb(queryRaw);
+    expect(await mod.consumeSharedRateLimit("k", 3, DAY_MS)).toEqual({ allowed: true, count: 3 });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("DB 오류면 허용하지 않고 그대로 던진다", async () => {
+    const mod = await loadWithDb(async () => { throw new Error("db down"); });
+    await expect(mod.consumeSharedRateLimit("k", 3, DAY_MS)).rejects.toThrow("db down");
+  });
+
+  it("거부한 호출도 세어, 처음 넘은 순간을 구분할 수 있다", async () => {
+    expect(await consumeSharedRateLimit("k", 1, DAY_MS)).toEqual({ allowed: true, count: 1 });
+    expect(await consumeSharedRateLimit("k", 1, DAY_MS)).toEqual({ allowed: false, count: 2 });
+    expect(await consumeSharedRateLimit("k", 1, DAY_MS)).toEqual({ allowed: false, count: 3 });
+  });
+
+  it("하루 창은 UTC 자정에 새로 시작한다", async () => {
+    vi.setSystemTime(new Date("2026-12-23T23:59:59.999Z"));
+    expect((await consumeSharedRateLimit("k", 1, DAY_MS)).allowed).toBe(true);
+    expect((await consumeSharedRateLimit("k", 1, DAY_MS)).allowed).toBe(false);
+    vi.setSystemTime(new Date("2026-12-24T00:00:00.000Z"));
+    expect(await consumeSharedRateLimit("k", 1, DAY_MS)).toEqual({ allowed: true, count: 1 });
   });
 });
 

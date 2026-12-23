@@ -6,6 +6,7 @@ import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
 import { readJsonBody, requestBodyErrorResponse } from '@/lib/request-body';
 import { normalizeOrderInput, OrderInputError } from '@/lib/order-contract';
 import { createReservedOrder, OrderServiceError } from '@/lib/order-service';
+import { requireCompletedProfile } from '@/lib/onboarding-gate';
 import { logServerError } from '@/lib/server-log';
 
 export async function POST(req: NextRequest) {
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     if (!commerceSchemaReady() || process.env.COMMERCE_ORDERS_ENABLED !== 'true') return NextResponse.json({ success: false, code: 'COMMERCE_UNAVAILABLE', error: '현재 주문을 준비 중입니다. 잠시 후 다시 확인해 주세요.' }, { status: 503 });
+    const profileBlock = await requireCompletedProfile(session.user.id);
+    if (profileBlock) return profileBlock;
     const body = await readJsonBody<unknown>(req);
     if (!body.ok) return requestBodyErrorResponse(body.error);
     const data = await createReservedOrder(session.user.id, normalizeOrderInput(body.value));

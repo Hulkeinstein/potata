@@ -5,9 +5,13 @@ import { useEffect, useState } from "react";
 import type { ApiResponse } from "@/types";
 import { PREFERRED_SIZES, type UserSettingsData } from "@/lib/user-settings";
 import { ProfilePhotoField } from "@/components/onboarding/ProfilePhotoField";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 
 export function UserSettingsForm() {
   const t = useAccountMessage();
+  const { locale } = useLanguage();
   const [settings, setSettings] = useState<UserSettingsData | null>(null);
   const [status, setStatus] = useState("설정을 불러오는 중입니다.");
   const [saving, setSaving] = useState(false);
@@ -51,14 +55,17 @@ export function UserSettingsForm() {
       if (response.ok && payload.success && payload.data) {
         setSettings(payload.data);
         setStatus("설정을 저장했습니다.");
+      } else if (handleOnboardingRequired(payload, sharedMessages[locale])) {
+        setStatus("");
       } else {
         setStatus("설정을 저장하지 못했습니다.");
       }
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       setStatus("설정을 저장하지 못했습니다.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   if (!settings) return <p role="status" className="rounded-xl border border-white/10 bg-zinc-900/50 p-5 text-sm text-zinc-400">{t(status)}</p>;

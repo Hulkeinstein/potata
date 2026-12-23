@@ -4,6 +4,8 @@ import { Plus, X, Loader2 } from "lucide-react";
 import { ProductTagPicker } from "./ProductTagPicker";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { socialError, socialMessages } from "@/lib/i18n/social-messages";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
+import { handleOnboardingRequired } from "@/lib/onboarding-required";
 import type { ApiResponse, Product } from "@/types";
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGES = 5;
@@ -62,7 +64,7 @@ export function OOTDPostForm({
       const data = (await res.json()) as ApiResponse<{ id: string }>;
       if (res.ok && data.success) {
         onPosted();
-      } else {
+      } else if (!handleOnboardingRequired(data, sharedMessages[locale])) {
         setError(t.postFailed);
       }
     } catch {
