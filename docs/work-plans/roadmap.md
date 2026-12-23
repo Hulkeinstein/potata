@@ -10,6 +10,7 @@
 - 사용자 결정: backlog #11을 **P1 / 공개 전**으로 올렸다. 운영 담당은 **대표 1인 단독**, 서버 오류 로그는 **오류 종류와 DB 오류 코드만** 남기고 오류 문장·입력값은 남기지 않는다.
 - [장애 대응 runbook 초안](operations-runbook.md)을 작성했다. [관찰성 개선 plan](observability-improvements.md)이 승인됐다(2026-12-16). 서버 오류 기록 보강(PR-A, 오류 종류·코드만 기록)은 12월 17일 main에 병합돼 운영 배포됐고, 운영 화면 소규모 개선(PR-B)은 12월 22일 main에 병합돼 운영 배포됐고 로컬 화면 확인도 마쳤다.
 - 12월 22일 운영 기준 결정: UptimeRobot 무료 감시, 첫 대응 1시간/4시간/2영업일, Sentry 무료(EU), 암호화 외부 백업, 실판매 전 Vercel Pro·Supabase Pro 전환, 기록 보존 임시 기준. 상세와 조건은 [runbook](operations-runbook.md#운영-기준-결정-2026-12-22-사용자-결정). 결정 대기는 예약 만료 job scheduler만 남았다.
+- 12월 23일 [외부 백업 plan](offsite-backup.md)이 승인됐고 Phase 1(합성 데이터 흐름)을 비공개 저장소에서 마쳤다. 실제 백업은 아직 없으며 Phase 2는 대표 가입 뒤 시작한다. 그 전에 취약점 찾기(수정 없이)를 먼저 한다 — [handoff](handoff/2026-12-23-security-audit.md).
 - 12월 1일 `3cb5aa4` 운영 배포 증빙이 main에 병합되지 않은 원격 branch `docs/archive-commerce-production-evidence-20261202`에만 있다. main으로 들일지 결정이 필요하다.
 - 이번 점검은 운영 DB·Vercel·외부 서비스를 조회하거나 변경하지 않았다.
 
