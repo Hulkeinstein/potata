@@ -85,7 +85,7 @@ describe("LoginPage", () => {
     expect(replaceMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout");
   });
 
-  it.each(["https://evil.example", "//evil.example", "/\\evil.example", "/login"])('외부 또는 로그인 순환 callbackUrl %s는 홈으로 제한한다', (callbackUrl) => {
+  it.each(["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "/.//evil.example", "/login"])('외부 또는 로그인 순환 callbackUrl %s는 홈으로 제한한다', (callbackUrl) => {
     navigation.query = new URLSearchParams({ callbackUrl }).toString();
     render(<LoginPage />);
     fireEvent.click(screen.getByRole("button", { name: /Google로 계속하기/ }));

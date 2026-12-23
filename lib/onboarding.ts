@@ -22,12 +22,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function parseSafeReturnTo(value: string | null | undefined): string {
-  // 브라우저는 URL에서 백슬래시를 슬래시로 취급한다 — "/\evil.com"은 "//evil.com"(외부 사이트)로 읽힌다.
-  if (!value?.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  const pathname = value.split(/[?#]/, 1)[0] ?? "/";
-  if (pathname.startsWith("/login") || pathname.startsWith("/signup") || pathname.startsWith("/onboarding")) return "/";
-  return value;
+const RETURN_BASE_ORIGIN = "https://app.invalid";
+
+/** 정규화한 앱 내부 경로만 돌려준다. 화면에서도 쓰므로 서버 전용 모듈을 import하지 않는다. */
+export function parseSafeReturnTo(value: unknown): string {
+  // 같은 query가 두 번 오면 배열이 들어온다.
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
+  // 해석하면서 모양이 바뀌는 문자(제어문자·백슬래시)는 받지 않는다.
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return "/";
+  const url = new URL(value, RETURN_BASE_ORIGIN);
+  // 정규화한 결과도 앱 내부 경로 모양이어야 한다.
+  if (url.origin !== RETURN_BASE_ORIGIN || url.pathname.startsWith("//")) return "/";
+  if (/^\/(?:login|signup|onboarding)/.test(url.pathname)) return "/";
+  return url.pathname + url.search + url.hash;
 }
 
 export function parseOnboardingInput(value: unknown): OnboardingParseResult {
