@@ -57,6 +57,16 @@ describe("authorizeCredentials", () => {
     expect(await authorizeCredentials("a@b.com", "pw", IP)).toBeNull();
   });
 
+  it("가입할 때처럼 이메일을 정규화해 조회하고, 같은 횟수로 센다", async () => {
+    userFindUnique.mockResolvedValue(verifiedUser);
+    bcryptCompare.mockResolvedValue(true);
+
+    expect(await authorizeCredentials(" A@B.com ", "pw", IP)).toMatchObject({ id: "u1" });
+
+    expect(userFindUnique).toHaveBeenCalledWith({ where: { email: "a@b.com" } });
+    expect(vi.mocked(consumeRateLimit).mock.calls.map(([key]) => key)).toEqual([`login-ip:${IP}`, "login:a@b.com"]);
+  });
+
   it("미인증(emailVerified=false) 유저면 null", async () => {
     userFindUnique.mockResolvedValue({ ...verifiedUser, emailVerified: false });
     expect(await authorizeCredentials("a@b.com", "pw", IP)).toBeNull();
@@ -189,11 +199,11 @@ describe("syncOAuthUser", () => {
     expect(userUpsert.mock.calls[0][0].update).toEqual({ emailVerified: true });
   });
 
-  it("이름 미제공 시 이메일을 이름으로 사용(create)", async () => {
+  it("이름 미제공 시 기본 이름을 사용(create)", async () => {
     userFindUnique.mockResolvedValue(null);
     userUpsert.mockResolvedValue({ id: "u2", onboardingCompletedAt: null });
     await syncOAuthUser({ email: "n@b.com" });
     const arg = userUpsert.mock.calls[0][0];
-    expect(arg.create.name).toBe("n@b.com");
+    expect(arg.create.name).toBe("New member");
   });
 });

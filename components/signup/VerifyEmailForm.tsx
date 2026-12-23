@@ -61,7 +61,7 @@ export function VerifyEmailForm({ codes, error, loading, resendLoading, resendCo
                 </p>
 
                 {/* Code inputs */}
-                <div className="flex gap-3 justify-center mb-6">
+                <div className="flex gap-1 sm:gap-2 justify-center mb-6">
                   {codes.map((digit, index) => (
                     <motion.input
                       key={index}
@@ -76,7 +76,7 @@ export function VerifyEmailForm({ codes, error, loading, resendLoading, resendCo
                       onPaste={index === 0 ? handlePaste : undefined}
                       whileFocus={{ scale: 1.05 }}
                       className={`
-                        w-12 h-14 text-center text-xl font-bold rounded-xl border
+                        min-w-0 flex-1 max-w-12 h-14 text-center text-xl font-bold rounded-xl border
                         bg-black/50 text-white
                         focus:outline-none transition-all
                         ${digit
@@ -106,7 +106,7 @@ export function VerifyEmailForm({ codes, error, loading, resendLoading, resendCo
                 {/* Verify button */}
                 <button
                   onClick={() => handleVerify()}
-                  disabled={loading || codes.join("").length < 6}
+                  disabled={loading || codes.join("").length < VERIFICATION_CODE_LENGTH}
                   className="w-full h-12 bg-brand-neon text-black font-bold rounded-lg flex items-center justify-center gap-2 hover:bg-brand-neon/90 transition-all shadow-[0_0_15px_rgba(204,243,129,0.4)] disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
                 >
                   {loading ? (

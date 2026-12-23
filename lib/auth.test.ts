@@ -5,6 +5,7 @@ import {
   isValidEmail,
   MIN_PASSWORD_LENGTH,
   VERIFICATION_CODE_LENGTH,
+  generateVerificationCode,
 } from "@/lib/auth";
 
 describe("normalizeEmail", () => {
@@ -49,7 +50,13 @@ describe("상수", () => {
     expect(MIN_PASSWORD_LENGTH).toBe(8);
   });
 
-  it("VERIFICATION_CODE_LENGTH는 6이다", () => {
-    expect(VERIFICATION_CODE_LENGTH).toBe(6);
+  it("VERIFICATION_CODE_LENGTH는 8이다", () => {
+    expect(VERIFICATION_CODE_LENGTH).toBe(8);
+  });
+
+  it("인증 코드는 항상 상수와 같은 자리 수의 숫자다", () => {
+    for (let index = 0; index < 200; index += 1) {
+      expect(generateVerificationCode()).toMatch(/^[1-9]\d{7}$/);
+    }
   });
 });

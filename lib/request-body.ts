@@ -87,6 +87,11 @@ export async function readLimitedBody(
   return { ok: true, value: merged };
 }
 
+/** 요청이 JSON 형식이라고 밝혔는가. HTML form은 이 형식으로 보낼 수 없다. */
+export function isJsonRequest(req: Request): boolean {
+  return req.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
+}
+
 /** JSON 본문을 상한과 함께 읽어 파싱한다. 파싱 실패와 상한 초과를 구분해 돌려준다. */
 export async function readJsonBody<T>(
   req: Request,
