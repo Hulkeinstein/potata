@@ -10,6 +10,32 @@ describe("parseSafeReturnTo", () => {
     "rejects unsafe or looping destination %s",
     (value) => expect(parseSafeReturnTo(value)).toBe("/")
   );
+
+  it.each(["/mypage/posts?tab=ootd#top", "/search?q=a%2Fb"])("앱 내부 경로만 유지한다: %j", (value) => {
+    expect(parseSafeReturnTo(value)).toBe(value);
+  });
+
+  it("정규화한 경로를 돌려준다", () => {
+    expect(parseSafeReturnTo("/a/./b?x=1#y")).toBe("/a/b?x=1#y");
+  });
+
+  it.each([
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    "/a\tb",
+    "/a\\b",
+    "/.//evil.example",
+    "/x/..//evil.example",
+    "/x/../login",
+    "/%2e%2e/login",
+  ])("정규화한 경로로 판단한다: %j", (value) => {
+    expect(parseSafeReturnTo(value)).toBe("/");
+  });
+
+  it("같은 query가 여러 번 와서 배열이 되면 홈으로 보낸다", () => {
+    expect(parseSafeReturnTo(["/checkout", "/cart"])).toBe("/");
+  });
 });
 
 describe("parseOnboardingInput", () => {
