@@ -6,6 +6,7 @@
  * 함수로 추출해 prisma mock으로 검증한다.
  */
 import bcrypt from "bcryptjs";
+import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
 import { prisma } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
@@ -83,7 +84,7 @@ export async function syncOAuthUser(profile: OAuthProfile): Promise<OAuthSyncRes
     update: existing && !existing.emailVerified ? { emailVerified: true, passwordHash: null } : { emailVerified: true },
     create: {
       email: profile.email,
-      name: profile.name ?? profile.email,
+      name: profile.name ?? DEFAULT_MEMBER_NAME,
       avatar: profile.image ?? null,
       emailVerified: true,
     },

@@ -13,13 +13,23 @@ function SwitchLanguage() {
   return <button onClick={() => setLocale("ko")}>한국어</button>;
 }
 describe("email verification view", () => {
-  it("renders six code fields and disables verification until complete", () => {
+  it("renders eight code fields and disables verification until complete", () => {
     // Given / When
     render(<LanguageProvider initialLocale="en"><VerifyEmailPage /></LanguageProvider>);
     // Then
-    expect(screen.getAllByRole("textbox")).toHaveLength(6);
+    expect(screen.getAllByRole("textbox")).toHaveLength(8);
     expect(screen.getByRole("button", { name: "Verify" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("me***@example.com")).toBeTruthy();
+  });
+  it("enables verification only after all eight digits are filled", () => {
+    render(<LanguageProvider initialLocale="en"><VerifyEmailPage /></LanguageProvider>);
+    const fields = screen.getAllByRole("textbox");
+    const verifyButton = screen.getByRole("button", { name: "Verify" });
+    // 마지막 칸을 마지막에 채우면 바로 전송되므로 먼저 채운다.
+    for (const index of [7, 0, 1, 2, 3, 4]) fireEvent.change(fields[index]!, { target: { value: "1" } });
+    expect(verifyButton.hasAttribute("disabled")).toBe(true);
+    for (const index of [5, 6]) fireEvent.change(fields[index]!, { target: { value: "1" } });
+    expect(verifyButton.hasAttribute("disabled")).toBe(false);
   });
   it("preserves code input when changing locale", () => {
     // Given

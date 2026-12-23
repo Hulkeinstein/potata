@@ -8,6 +8,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeEmail,
 } from "@/lib/auth";
+import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isLegalSignupReady } from "@/lib/onboarding";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
@@ -15,6 +16,12 @@ import { prisma } from "@/lib/prisma";
 import type { SignupRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
+import {
+  createSignupPendingToken,
+  SIGNUP_PENDING_COOKIE,
+  SIGNUP_PENDING_TTL_MS,
+  signupPendingCookieOptions,
+} from "@/lib/signup-pending";
 
 const SIGNUP_WINDOW_MS = 10 * 60 * 1000;
 const SIGNUP_LIMIT_PER_EMAIL = 5;
@@ -27,7 +34,7 @@ export async function POST(req: NextRequest) {
     const body = parsedBody.value;
     const email = normalizeEmail(body.email ?? "");
     const password = body.password?.trim() ?? "";
-    const name = email.split("@", 1)[0] ?? "New member";
+    const name = DEFAULT_MEMBER_NAME;
 
     if (!isLegalSignupReady()) {
       return NextResponse.json({ success: false, error: "회원가입 준비가 완료되지 않았습니다." }, { status: 503 });
@@ -80,25 +87,23 @@ export async function POST(req: NextRequest) {
     const expiresAt = new Date(Date.now() + VERIFICATION_EXPIRY_MS);
     const passwordHash = await bcrypt.hash(password, 10);
 
-    await prisma.$transaction([
+    const [, , entry] = await prisma.$transaction([
       prisma.user.upsert({
         where: { email },
         // passwordHash는 User가 아니라 VerificationCode에만 둔다. 인증 전 계정에 비밀번호를
         // 심어두면, 그 이메일 주인이 나중에 Google로 로그인해 emailVerified가 true가 되는 순간
         // 남의 비밀번호로 로그인할 수 있게 된다(계정 탈취). 인증 성공 시 verify가 심는다.
-        update: {
-          // 재가입 시 handle은 변경하지 않음 — 기존 핸들 보존
-          name,
-          emailVerified: false,
-        },
+        // 기존 계정은 그대로 둔다 — 위에서 확인한 뒤 다른 경로로 인증됐을 수 있다.
+        update: {},
         create: {
           email,
           name,
           emailVerified: false,
         },
       }),
+      // 유효한 대기 기록은 같은 이메일이라도 남긴다 — 가입을 시작한 브라우저마다 자기 기록을 이어서 쓴다.
       prisma.verificationCode.deleteMany({
-        where: { email },
+        where: { expiresAt: { lt: new Date(Date.now() - SIGNUP_PENDING_TTL_MS) } },
       }),
       prisma.verificationCode.create({
         data: {
@@ -121,11 +126,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: "인증 코드가 발송되었습니다. 이메일을 확인해주세요.",
       ...(process.env.NODE_ENV === "development" && { devCode: code }),
     });
+    response.cookies.set(SIGNUP_PENDING_COOKIE, createSignupPendingToken(entry.id), signupPendingCookieOptions("set"));
+    return response;
   } catch (error) {
     // Prisma unique 제약 위반(P2002) — 동시 가입 경쟁 최종 방어
     if (

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { NextRequest } from "next/server";
 
 const { userFindUnique, userUpsert, codeDeleteMany, codeCreate, transaction, sendEmail } = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ vi.mock("bcryptjs", () => ({ default: { hash: vi.fn(async () => "$2a$10$hashed")
 
 import { POST } from "./route";
 import { resetRateLimitsForTests } from "@/lib/rate-limit";
+import { createSignupPendingToken, SIGNUP_PENDING_COOKIE } from "@/lib/signup-pending";
 
 function signupRequest(email = "victim@example.com", password = "attacker-password") {
   return new Request("http://localhost/api/auth/signup", {
@@ -35,8 +37,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimitsForTests();
   userFindUnique.mockResolvedValue(null);
-  transaction.mockResolvedValue([]);
+  vi.stubEnv("AUTH_SECRET", "test-secret");
+  transaction.mockResolvedValue([{}, { count: 0 }, { id: "entry-1" }]);
   sendEmail.mockResolvedValue({ success: true });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("signup route", () => {
@@ -49,6 +55,39 @@ describe("signup route", () => {
     expect(upsertArg.update).not.toHaveProperty("passwordHash");
     expect(upsertArg.create).not.toHaveProperty("passwordHash");
     expect(codeCreate.mock.calls[0][0].data.passwordHash).toBe("$2a$10$hashed");
+  });
+
+  it("가입을 시작한 브라우저에 대기 표식을 준다", async () => {
+    const response = await POST(signupRequest());
+
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`${SIGNUP_PENDING_COOKIE}=${createSignupPendingToken("entry-1")}`);
+    expect(cookie).toContain("Path=/api/auth");
+    expect(cookie).toContain("Max-Age=4200");
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect(cookie).not.toMatch(/Secure/i);
+    expect(await response.text()).not.toContain("entry-1");
+  });
+
+  it("production에서는 표식을 HTTPS로만 보낸다", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect((await POST(signupRequest())).headers.get("set-cookie")).toMatch(/Secure/i);
+  });
+
+  it("기존 계정은 바꾸지 않고, 유효한 다른 대기 기록도 남긴다", async () => {
+    const before = Date.now();
+
+    await POST(signupRequest());
+
+    expect(userUpsert.mock.calls[0][0].update).toEqual({});
+    expect(userUpsert.mock.calls[0][0].create.name).toBe("New member");
+    expect(codeCreate.mock.calls[0][0].data.name).toBe("New member");
+    const { where } = codeDeleteMany.mock.calls[0][0];
+    expect(Object.keys(where)).toEqual(["expiresAt"]);
+    expect(where.expiresAt.lt.getTime()).toBeGreaterThanOrEqual(before - 60 * 60 * 1000);
+    expect(where.expiresAt.lt.getTime()).toBeLessThanOrEqual(Date.now() - 60 * 60 * 1000);
   });
 
   it("같은 주소로 반복 요청하면 429로 막는다(인증메일 폭탄 방지)", async () => {
@@ -81,6 +120,7 @@ describe("signup route", () => {
     const text = await response.text();
 
     expect(response.status).toBe(500);
+    expect(response.headers.get("set-cookie")).toBeNull();
     expect(JSON.parse(text)).toEqual({ success: false, error: "이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요." });
     expect(text).not.toContain("RESEND_API_KEY");
     expect(text).not.toContain("owner@potata.example");
@@ -108,6 +148,7 @@ describe("signup route", () => {
     const response = await POST(signupRequest());
 
     expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).toBeNull();
     expect(userUpsert).not.toHaveBeenCalled();
     expect(codeCreate).not.toHaveBeenCalled();
   });

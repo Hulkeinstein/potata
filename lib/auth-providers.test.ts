@@ -189,11 +189,11 @@ describe("syncOAuthUser", () => {
     expect(userUpsert.mock.calls[0][0].update).toEqual({ emailVerified: true });
   });
 
-  it("이름 미제공 시 이메일을 이름으로 사용(create)", async () => {
+  it("이름 미제공 시 기본 이름을 사용(create)", async () => {
     userFindUnique.mockResolvedValue(null);
     userUpsert.mockResolvedValue({ id: "u2", onboardingCompletedAt: null });
     await syncOAuthUser({ email: "n@b.com" });
     const arg = userUpsert.mock.calls[0][0];
-    expect(arg.create.name).toBe("n@b.com");
+    expect(arg.create.name).toBe("New member");
   });
 });
