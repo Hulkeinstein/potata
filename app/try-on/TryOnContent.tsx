@@ -6,6 +6,7 @@ import { useState } from "react";
 
 
 import { useStudioStore } from "@/store/studio-store";
+import { GeneratedPhoto } from "./GeneratedPhoto";
 import { TryOnWardrobePanel } from "./TryOnWardrobePanel";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { studioError, studioMessages } from "@/lib/i18n/studio-messages";
@@ -17,9 +18,19 @@ import { useSearchParams } from "next/navigation";
 type Tab = "wardrobe" | "gallery" | "recents";
 
 type GeneratedTryOnResponse = {
-    output?: string;
+    output?: unknown;
     error?: string;
+    code?: string;
 };
+
+const FAILURE_MESSAGES = new Map([
+    ["TRY_ON_DAILY_LIMIT", "dailyLimit"],
+    ["TRY_ON_DAILY_TOTAL_LIMIT", "dailyTotalLimit"],
+    ["TRY_ON_PRODUCT_CHANGED", "productChanged"],
+    ["TRY_ON_PRODUCT_UNAVAILABLE", "productUnavailable"],
+    ["TRY_ON_TIMEOUT", "timedOut"],
+] as const);
+type FailureCode = Parameters<typeof FAILURE_MESSAGES.get>[0];
 
 interface TryOnContentProps {
     products: Product[];
@@ -51,7 +62,9 @@ export function TryOnContent({ products }: TryOnContentProps) {
 
     const [errorLog, setErrorLog] = useState<string | null>(null);
 
-    const { gallery, recents, addToGallery, addToRecents, removeFromGallery } = useStudioStore();
+    const { gallery: savedGallery, recents, addToGallery, addToRecents, removeFromGallery } = useStudioStore();
+    // 예전에 주소가 아닌 값으로 저장된 항목은 그릴 수 없으므로 뺀다.
+    const gallery = savedGallery.filter((image) => typeof image.imageUrl === "string" && image.imageUrl !== "");
 
     // Utility: Resize image to max 1024px to prevent payload issues
     const compressImage = (file: File): Promise<string> => {
@@ -126,13 +139,13 @@ export function TryOnContent({ products }: TryOnContentProps) {
             });
 
             const data = (await response.json()) as GeneratedTryOnResponse;
-            if (response.ok && data.output) {
+            if (response.ok && typeof data.output === "string" && data.output) {
                 setGeneratedImage(data.output);
                 addToGallery(data.output, product.id);
             } else if (!handleOnboardingRequired(data, sharedMessages[locale])) {
                 const errMsg = data.error || "Unknown server error";
                 console.error("API Error:", errMsg);
-                setErrorLog(t.requestFailed);
+                setErrorLog(t[FAILURE_MESSAGES.get(data.code as FailureCode) ?? "requestFailed"]);
             }
         } catch (error) {
             console.error(error);
@@ -162,8 +175,9 @@ export function TryOnContent({ products }: TryOnContentProps) {
 
                     {/* Result View */}
                     {generatedImage ? (
+                        <>
                         <div className="w-full max-w-md aspect-3/4 relative rounded-2xl overflow-hidden shadow-[0_0_50px_-10px_rgba(168,85,247,0.5)] border border-purple-500/50">
-                            <Image src={generatedImage} alt={t.generated} fill className="object-cover" />
+                            <GeneratedPhoto src={generatedImage} />
                             <div className="absolute bottom-4 right-4 flex gap-2">
                                 <button
                                     onClick={() => setGeneratedImage(null)}
@@ -173,6 +187,8 @@ export function TryOnContent({ products }: TryOnContentProps) {
                                 </button>
                             </div>
                         </div>
+                        <p className="mt-4 text-center text-xs text-gray-400">{t.expiryNote}</p>
+                        </>
                     ) : (
                         <>
                             {/* Upload/Preview Zone */}

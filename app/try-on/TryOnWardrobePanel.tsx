@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
+import { GeneratedPhoto } from "./GeneratedPhoto";
 import { Shirt, History, Grid, Clock, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CATEGORIES } from "@/lib/constants";
@@ -101,6 +102,7 @@ export function TryOnWardrobePanel({ products, activeTab, setActiveTab, selected
                                 <div className="mb-6">
                                     <h1 className="text-3xl font-bold mb-2">{t.myGallery}</h1>
                                     <p className="text-gray-400">{t.galleryNote}</p>
+                                    <p className="mt-1 text-xs text-gray-400">{t.expiryNote}</p>
                                 </div>
 
                                 {gallery.length === 0 ? (
@@ -115,7 +117,7 @@ export function TryOnWardrobePanel({ products, activeTab, setActiveTab, selected
                                     <div className="grid grid-cols-2 gap-4 pb-24">
                                         {gallery.map((img) => (
                                             <div key={img.id} className="group relative aspect-3/4 rounded-xl overflow-hidden border border-white/10 bg-zinc-900">
-                                                <Image src={img.imageUrl} alt={t.generated} fill className="object-cover" />
+                                                <GeneratedPhoto src={img.imageUrl} />
                                                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                                                     <button
                                                         aria-label={t.viewImage}
