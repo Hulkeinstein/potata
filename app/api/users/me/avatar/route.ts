@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import sharp from "sharp";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { removeProfileImagesByUrl, uploadProfileImage } from "@/lib/supabase-storage";
+import { normalizeImage } from "@/lib/image-normalize";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-const MAX_AVATAR_PIXELS = 25_000_000;
-const MAX_AVATAR_DIMENSION = 8_000;
 const RATE_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT = 20;
 const IMAGE_EXTENSIONS = {
@@ -54,23 +52,11 @@ function hasExactImageBoundary(contentType: string, bytes: Uint8Array): boolean 
 async function decodeAndNormalizeImage(contentType: keyof typeof IMAGE_EXTENSIONS, data: ArrayBuffer): Promise<ArrayBuffer | null> {
   const bytes = new Uint8Array(data);
   if (!hasExpectedSignature(contentType, bytes) || !hasExactImageBoundary(contentType, bytes)) return null;
-  try {
-    const input = sharp(bytes, { animated: true, failOn: "error", limitInputPixels: MAX_AVATAR_PIXELS });
-    const metadata = await input.metadata();
-    if (metadata.pages !== undefined && metadata.pages !== 1) return null;
-    const width = metadata.autoOrient?.width ?? metadata.width;
-    const height = metadata.autoOrient?.height ?? metadata.pageHeight ?? metadata.height;
-    if (!width || !height || width > MAX_AVATAR_DIMENSION || height > MAX_AVATAR_DIMENSION || width * height > MAX_AVATAR_PIXELS) return null;
-    const oriented = input.rotate();
-    const output = contentType === "image/jpeg" ? await oriented.jpeg().toBuffer() : contentType === "image/png" ? await oriented.png().toBuffer() : await oriented.webp().toBuffer();
-    // sharp가 native 바이너리를 못 읽고 WASM fallback으로 동작하면 출력이 SharedArrayBuffer 기반인데,
-    // slice()로도 공유 상태가 유지돼 fetch body(BodyInit)가 거부한다. 복사해 공유되지 않는 buffer로 만든다.
-    return new Uint8Array(output).buffer;
-  } catch (error) {
-    // 사용자에게는 기존처럼 잘못된 이미지 응답만 준다. sharp 처리 실패는 운영자가 볼 수 있게 남긴다.
-    logServerWarn("[me/avatar POST] image processing failed", error);
-    return null;
-  }
+  const normalized = await normalizeImage(data);
+  if (normalized.ok) return normalized.value.data;
+  // 사용자에게는 기존처럼 잘못된 이미지 응답만 준다. sharp 처리 실패는 운영자가 볼 수 있게 남긴다.
+  if (normalized.error.cause !== undefined) logServerWarn("[me/avatar POST] image processing failed", normalized.error.cause);
+  return null;
 }
 
 type CleanupStage = "concurrent-upload" | "previous-image" | "compensation" | "delete";

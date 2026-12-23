@@ -9,11 +9,11 @@ import { StarRating } from "@/components/product/StarRating";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { handleOnboardingRequired } from "@/lib/onboarding-required";
+import { preparePhotos } from "@/lib/shrink-photo";
 import type { Review, ReviewListResponse } from "@/types";
 
 const MAX_IMAGES = 3;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
-const MAX_SIZE = 5 * 1024 * 1024;
 
 interface ReviewSectionProps {
   productId: string;
@@ -75,11 +75,6 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
         e.target.value = "";
         return;
       }
-      if (f.size > MAX_SIZE) {
-        setFormError("각 사진은 5MB 이하여야 합니다.");
-        e.target.value = "";
-        return;
-      }
     }
     setFiles((prev) => [...prev, ...picked]);
     // 같은 파일 재선택 허용
@@ -127,13 +122,18 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
 
     setSubmitting(true);
     try {
+      const photos = await preparePhotos(files);
+      if (!photos.ok) {
+        setFormError(photos.reason === "photo-size" ? "각 사진은 5MB 이하여야 합니다." : "사진을 한 번에 보내기에는 용량이 큽니다. 사진 수를 줄여 주세요.");
+        return;
+      }
       const fd = new FormData();
       fd.append("rating", String(myRating));
       if (myComment) fd.append("comment", myComment);
       // 유지할 기존 URL
       keepUrls.forEach((u) => fd.append("keepImageUrls", u));
       // 새 파일
-      files.forEach((f) => fd.append("images", f));
+      photos.files.forEach((f) => fd.append("images", f));
 
       const res = await fetch(`/api/products/${productId}/reviews`, {
         method: "POST",
@@ -152,6 +152,14 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
       }
       if (res.status === 409) {
         setFormError("이미 리뷰가 처리되었습니다. 새로고침 후 다시 시도해 주세요.");
+        return;
+      }
+      if (json.code === "REVIEW_TOO_FREQUENT") {
+        setFormError("리뷰 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요.");
+        return;
+      }
+      if (json.code === "IMAGE_UNREADABLE") {
+        setFormError("읽을 수 없는 사진이 있습니다. 다른 사진을 선택해 주세요.");
         return;
       }
       if (!json.success) {
