@@ -55,7 +55,7 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
     }
     const alreadyInCart = items.filter((item) => item.product.id === product.id && item.size === size && item.color === selectedColor).reduce((count, item) => count + item.quantity, 0);
     if (quantity + alreadyInCart > maxQuantity) {
-      const stockIsLower = selectedVariant !== undefined && selectedVariant.stock <= MAX_OPTION_QUANTITY;
+      const stockIsLower = selectedVariant !== undefined && selectedVariant.stock < MAX_OPTION_QUANTITY;
       setCopyStatus({ key: stockIsLower ? "stockRemaining" : "optionLimit", count: maxQuantity });
       return;
     }

@@ -59,6 +59,7 @@ describe("ProductPurchaseActions", () => {
 
   it.each([
     ["재고가 넉넉한 옵션", [{ id: "v1", size: "S", color: "Black", stock: 30, isManuallySoldOut: false }]],
+    ["재고가 정확히 5개인 옵션", [{ id: "v1", size: "S", color: "Black", stock: 5, isManuallySoldOut: false }]],
     ["옵션 정보가 없는 상품", undefined],
   ])("%s은 5개까지만 고르고 이미 담은 수량과 합쳐 센다", (_name, variants) => {
     cartState.items = [{ product: { id: "p1" }, quantity: 1, size: "S", color: "Black" }];

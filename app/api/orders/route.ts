@@ -28,9 +28,12 @@ export async function POST(req: NextRequest) {
       const limited = await limitActivity('order', userId);
       if (limited) return limited;
       // 안내와 하루 횟수를 위한 확인이다. 실제 한도는 createReservedOrder가 잠금 안에서 다시 확인한다.
-      await assertOrderAllowed(userId, input);
-      const dailyLimited = await limitActivity('orderDaily', userId);
-      if (dailyLimited) return dailyLimited;
+      const refusal: unknown = await assertOrderAllowed(userId, input).then(() => limitActivity('orderDaily', userId), (error: unknown) => error);
+      // 확인하는 사이 같은 주문이 저장됐으면 거절하지 않고 그 주문을 돌려준다.
+      if (refusal && !(await hasOrderForKey(userId, input.idempotencyKey))) {
+        if (refusal instanceof NextResponse) return refusal;
+        throw refusal;
+      }
     }
     const data = await createReservedOrder(userId, input);
     if (isClosedOrder(data)) return NextResponse.json({ success: false, code: 'ORDER_CLOSED', error: '이미 취소되었거나 예약이 만료된 주문입니다.', orderIds: [data.id] }, { status: 409 });

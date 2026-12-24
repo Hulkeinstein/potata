@@ -59,7 +59,7 @@ describe('주문 정책 안내', () => {
     expect((await screen.findByRole('link', { name: '결제하지 않은 주문 보기' })).getAttribute('href')).toBe('/mypage/orders#order-o1');
   });
 
-  it.each([['ORDER_CLOSED', false], ['OPEN_ORDER_LIMIT', true]])('%s 뒤에 다시 보내면 같은 key인지: %s', async (code, same) => {
+  it.each([['ORDER_CLOSED', false], ['OPEN_ORDER_LIMIT', true], ['ORDER_QUANTITY_LIMIT', true], ['ORDER_TOO_FREQUENT', true], ['ORDER_DAILY_LIMIT', true]])('%s 뒤에 다시 보내면 같은 key인지: %s', async (code, same) => {
     send.mockResolvedValueOnce(reply(409, { success: false, code })).mockResolvedValueOnce(reply(200, { success: true, data: { id: 'new' } })).mockResolvedValue(reply(200, { success: true }));
     show('ko'); fillAddress('ko'); fireEvent.click(submit('ko'));
     await screen.findByRole('alert');

@@ -113,6 +113,21 @@ describe('주문 요청 한도', () => {
     expect(mocks.allowed).not.toHaveBeenCalled(); expect(consumeSharedRateLimit).not.toHaveBeenCalled();
     expect(mocks.exists).toHaveBeenCalledWith('u1', payload.idempotencyKey);
   });
+  it('확인하는 사이 같은 주문이 저장됐으면 대기 한도에 걸려도 그 주문을 돌려준다', async () => {
+    mocks.exists.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mocks.allowed.mockRejectedValue(new OrderServiceError('limit', 409, 'OPEN_ORDER_LIMIT', ['o1']));
+    const response = await POST(request());
+    expect(response.status).toBe(200); expect(await response.json()).toMatchObject({ data: { id: 'o1' } });
+    expect(consumeSharedRateLimit).not.toHaveBeenCalled();
+  });
+  it('확인하는 사이 같은 주문이 저장됐으면 하루 한도에 걸려도 그 주문을 돌려준다', async () => {
+    startDay(); freshOrder();
+    for (let i = 0; i < 10; i++) await POST(request());
+    later();
+    mocks.exists.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect((await POST(request())).status).toBe(200);
+    expect(await codes(await POST(request()))).toEqual([429, 'ORDER_DAILY_LIMIT']);
+  });
   it('하루 횟수를 셀 수 없으면 주문을 만들지 않는다', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(consumeSharedRateLimit).mockRejectedValueOnce(new Error('db down'));

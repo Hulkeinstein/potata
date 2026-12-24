@@ -116,6 +116,7 @@ describe('결제 대기 주문 정책', () => {
     await expect(assertOrderAllowed('u1', input)).rejects.toMatchObject({ code: 'OPEN_ORDER_LIMIT', orderIds: ['a'] });
     vi.stubEnv('ORDER_RESERVATION_TTL_MINUTES', undefined);
     await expect(assertOrderAllowed('u1', input)).rejects.toMatchObject({ status: 503 });
+    await expect(assertOrderAllowed('u1', items(['p1', 6]))).rejects.toMatchObject({ code: 'ORDER_QUANTITY_LIMIT' });
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
   it('같은 회원·같은 key의 주문이 있는지 알려 준다', async () => {
