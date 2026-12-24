@@ -309,5 +309,52 @@ describe("ReviewSection", () => {
     const previewImg = screen.queryByAltText("새 리뷰 이미지 미리보기");
     expect(previewImg).not.toBeNull();
   });
+
+  async function submitWithPhoto(size: number) {
+    render(<ReviewSection productId="p1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "리뷰 작성하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "별점 4점" }));
+    const files = [new File([new Uint8Array(size)], "a.jpg", { type: "image/jpeg" })];
+    fireEvent.change(screen.getByLabelText("사진 파일 선택"), { target: { files } });
+    fireEvent.click(screen.getByRole("button", { name: "리뷰 등록" }));
+  }
+
+  it.each([
+    ["REVIEW_TOO_FREQUENT", 429, "리뷰 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요."],
+    ["IMAGE_UNREADABLE", 400, "읽을 수 없는 사진이 있습니다. 다른 사진을 선택해 주세요."],
+  ])("%s 응답은 전용 안내를 보여 주고 사진을 유지한다", async (code, status, message) => {
+    setAuth(true);
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(makeGetResponse([]));
+    fetchMock.mockResolvedValueOnce({ ok: false, status, json: async () => ({ success: false, code }) });
+    await submitWithPhoto(1000);
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByAltText("새 리뷰 이미지 미리보기")).not.toBeNull();
+  });
+
+  it("원본이 아니라 줄인 사진을 보낸다", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 4000, height: 3000, close: vi.fn() })));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn() } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob([new Uint8Array(77)], { type: "image/jpeg" })));
+    setAuth(true);
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(makeGetResponse([]));
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ success: false }) });
+    await submitWithPhoto(6 * 1024 * 1024);
+    expect(await screen.findByText("리뷰 제출에 실패했습니다.")).toBeTruthy();
+    const sent = (fetchMock.mock.calls[1][1].body as FormData).getAll("images") as File[];
+    expect(sent.map((file) => file.size)).toEqual([77]);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("사진이 너무 크면 보내지 않고 안내한다", async () => {
+    setAuth(true);
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(makeGetResponse([]));
+    await submitWithPhoto(4 * 1024 * 1024 + 1);
+    expect(await screen.findByText(/사진 수를 줄여 주세요/)).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
 });
 function render(children: ReactNode) { return renderView(<LanguageProvider initialLocale="ko">{children}</LanguageProvider>); }

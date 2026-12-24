@@ -26,9 +26,9 @@ export function ProductPostCard({ item, onChange, onDelete }: { readonly item: P
     try {
       const request = item.type === "review" ? reviewRequest(item, rating, text) : questionRequest(item, text);
       const response = await fetch(request.url, request.init);
-      const json = (await response.json()) as { readonly success: boolean; readonly data?: { readonly rating?: number; readonly comment?: string | null; readonly content?: string; readonly updatedAt?: string }; readonly error?: string };
+      const json = (await response.json()) as { readonly success: boolean; readonly data?: { readonly rating?: number; readonly comment?: string | null; readonly content?: string; readonly updatedAt?: string }; readonly error?: string; readonly code?: string };
       if (handleOnboardingRequired(json, sharedMessages[locale])) return;
-      if (!response.ok || !json.success) { setError("수정하지 못했어요."); return; }
+      if (!response.ok || !json.success) { setError(json.code === "REVIEW_TOO_FREQUENT" ? "리뷰 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요." : "수정하지 못했어요."); return; }
       if (item.type === "review") {
         onChange({ ...item, rating: json.data?.rating ?? rating, comment: json.data?.comment ?? "", updatedAt: json.data?.updatedAt ?? item.updatedAt });
       } else {

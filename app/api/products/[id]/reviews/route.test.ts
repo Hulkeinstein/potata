@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import sharp from "sharp";
 
 // vi.hoisted: mock 참조를 vi.mock 호이스팅보다 먼저 초기화
 const {
@@ -95,9 +96,10 @@ vi.mock("@/lib/admin", () => ({
   isAdmin: isAdminMock,
 }));
 
-// image-validation은 mock하지 않음 — 실제 sniffImage 검증 보존
+// image-normalize는 mock하지 않음 — 실제 디코드 검증 보존
 
 import { GET, POST, DELETE } from "./route";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import type { NextRequest } from "next/server";
 
 // 공통 params 헬퍼
@@ -135,13 +137,15 @@ function makeGetReq(): NextRequest {
   }) as unknown as NextRequest;
 }
 
-// magic-byte fixture — 실제 JPEG 시그니처 (0xFF 0xD8 0xFF)
+beforeEach(() => resetRateLimitsForTests());
+
+// 라우트가 사진을 실제로 디코드하므로 sharp로 만든 진짜 JPEG를 쓴다.
+let jpegBytes: Uint8Array<ArrayBuffer>;
+beforeAll(async () => {
+  jpegBytes = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "teal" } }).jpeg().toBuffer());
+});
 function jpgFile(name = "a.jpg"): File {
-  return new File(
-    [new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])],
-    name,
-    { type: "image/jpeg" },
-  );
+  return new File([jpegBytes], name, { type: "image/jpeg" });
 }
 
 // 위조 fixture — 0x00 4바이트 → sniff null → 400
@@ -846,6 +850,55 @@ describe("POST reviews — Storage 정리 실패 기록", () => {
     expect(res.status).toBe(201);
     expect(warn).toHaveBeenCalledWith("[reviews POST] post-commit cleanup failed", { name: "Error" });
     vi.restoreAllMocks();
+  });
+});
+
+describe("POST reviews — 사진 처리와 빈도", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authMock.mockResolvedValue({ user: { id: "u1", email: "a@b.com" } });
+    isAdminMock.mockReturnValue(false);
+    productFindUniqueMock.mockResolvedValue({ id: "p1" });
+    hasPurchasedProductMock.mockResolvedValue(true);
+    reviewFindUniqueMock.mockResolvedValue(null);
+    uploadMock.mockResolvedValue({ publicUrl: "https://x/new.webp" });
+    reviewUpsertMock.mockResolvedValue(upsertResult);
+  });
+
+  it("새 사진은 1600 이하 WebP로 줄고 위치 정보가 없다", async () => {
+    const photo = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "teal" } })
+      .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "25/1 12/1 0/1" } })
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    const res = await POST(postReq({ rating: "4" }, [new File([new Uint8Array(photo)], "a.jpg", { type: "image/jpeg" })]), { params: makeParams() });
+    expect(res.status).toBe(201);
+    const image = uploadMock.mock.calls[0][1];
+    expect(image).toMatchObject({ contentType: "image/webp", ext: "webp" });
+    const stored = await sharp(new Uint8Array(image.data)).metadata();
+    expect(stored).toMatchObject({ format: "webp", width: 800, height: 1600 });
+    expect([stored.exif, stored.xmp]).toEqual([undefined, undefined]);
+  });
+
+  it("앞부분만 사진인 파일은 400 IMAGE_UNREADABLE", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16])], "a.jpg", { type: "image/jpeg" });
+    const res = await POST(postReq({ rating: "4" }, [fake]), { params: makeParams() });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "IMAGE_UNREADABLE" });
+    expect(uploadMock).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("10분에 11번째 요청은 사진을 읽기 전에 429", async () => {
+    for (let i = 0; i < 10; i++) expect((await POST(postReq({ rating: "4" }), { params: makeParams() })).status).toBe(201);
+    const file = jpgFile();
+    const read = vi.spyOn(file, "arrayBuffer");
+    const res = await POST(postReq({ rating: "4" }, [file]), { params: makeParams() });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "REVIEW_TOO_FREQUENT" });
+    expect(read).not.toHaveBeenCalled();
+    expect(reviewUpsertMock).toHaveBeenCalledTimes(10);
   });
 });
 

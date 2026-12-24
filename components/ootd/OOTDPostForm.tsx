@@ -6,10 +6,18 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { socialError, socialMessages } from "@/lib/i18n/social-messages";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { handleOnboardingRequired } from "@/lib/onboarding-required";
+import { OOTD_CAPTION_MAX } from "@/lib/ootd-policy";
+import { preparePhotos } from "@/lib/shrink-photo";
 import type { ApiResponse, Product } from "@/types";
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGES = 5;
-const MAX_SIZE = 5 * 1024 * 1024;
+const FAILURE_MESSAGES = new Map([
+  ["OOTD_DAILY_LIMIT", "dailyLimit"],
+  ["OOTD_STORED_LIMIT", "storedLimit"],
+  ["OOTD_TOO_FREQUENT", "tooFrequent"],
+  ["IMAGE_UNREADABLE", "imageUnreadable"],
+] as const);
+type FailureCode = Parameters<typeof FAILURE_MESSAGES.get>[0];
 export function OOTDPostForm({
   products,
   onClose,
@@ -39,10 +47,6 @@ export function OOTDPostForm({
         setError(t.imageType);
         return;
       }
-      if (f.size > MAX_SIZE) {
-        setError(t.imageSize);
-        return;
-      }
     }
     setFiles(picked);
   };
@@ -55,17 +59,22 @@ export function OOTDPostForm({
     setSubmitting(true);
     setError(null);
     try {
+      const photos = await preparePhotos(files);
+      if (!photos.ok) {
+        setError(photos.reason === "photo-size" ? t.imageSize : t.totalSize);
+        return;
+      }
       const fd = new FormData();
-      files.forEach((f) => fd.append("images", f));
+      photos.files.forEach((f) => fd.append("images", f));
       if (caption.trim()) fd.append("caption", caption.trim());
       selected.forEach((id) => fd.append("productIds", id));
 
       const res = await fetch("/api/ootd", { method: "POST", body: fd });
-      const data = (await res.json()) as ApiResponse<{ id: string }>;
+      const data = (await res.json()) as ApiResponse<{ id: string }> & { code?: string };
       if (res.ok && data.success) {
         onPosted();
       } else if (!handleOnboardingRequired(data, sharedMessages[locale])) {
-        setError(t.postFailed);
+        setError(t[FAILURE_MESSAGES.get(data.code as FailureCode) ?? "postFailed"]);
       }
     } catch {
       setError(t.network);
@@ -116,6 +125,7 @@ export function OOTDPostForm({
           placeholder={t.caption}
           aria-label={t.caption}
           rows={2}
+          maxLength={OOTD_CAPTION_MAX}
           className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-sm text-white mb-4 focus:outline-none focus:border-purple-500"
         />
 

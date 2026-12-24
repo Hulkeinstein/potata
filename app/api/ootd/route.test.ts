@@ -1,37 +1,50 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import sharp from "sharp";
 
-const { authMock, postCreate, postFindMany, uploadMock, removeMock, getProductByIdMock } =
+const { authMock, postCount, sharedLimit, postCreate, postFindMany, uploadMock, removeMock, productFindMany } =
   vi.hoisted(() => ({
     authMock: vi.fn(),
+    postCount: vi.fn(),
+    sharedLimit: vi.fn(),
     postCreate: vi.fn(),
     postFindMany: vi.fn(),
     uploadMock: vi.fn(),
     removeMock: vi.fn(),
-    getProductByIdMock: vi.fn(),
+    productFindMany: vi.fn(),
   }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
 const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
 vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { oOTDPost: { create: postCreate, findMany: postFindMany } },
+  prisma: {
+    oOTDPost: { create: postCreate, findMany: postFindMany, count: postCount },
+    product: { findMany: productFindMany },
+  },
 }));
 vi.mock("@/lib/supabase-storage", () => ({
   uploadOOTDImage: uploadMock,
   removeOOTDImagesByUrl: removeMock,
   publicUrlToPath: vi.fn(),
 }));
-vi.mock("@/lib/products", () => ({ getProductById: getProductByIdMock }));
+vi.mock("@/lib/rate-limit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/rate-limit")>();
+  sharedLimit.mockImplementation(actual.consumeSharedRateLimit);
+  return { ...actual, consumeSharedRateLimit: sharedLimit };
+});
 
 import { POST, GET } from "./route";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import type { NextRequest } from "next/server";
 import { multipartBodyLimit } from "@/lib/request-body";
 
-function jpeg(name = "a.jpg", size = 1000): File {
-  // 라우트가 magic-byte로 실제 형식을 판별하므로 JPEG 시그니처(FF D8 FF)로 시작해야 한다.
-  const bytes = new Uint8Array(size);
-  bytes.set([0xff, 0xd8, 0xff]);
-  return new File([bytes], name, { type: "image/jpeg" });
+// 라우트가 사진을 실제로 디코드하므로 sharp로 만든 진짜 이미지를 쓴다.
+let jpegBytes: Uint8Array<ArrayBuffer>;
+beforeAll(async () => {
+  jpegBytes = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "teal" } }).jpeg().toBuffer());
+});
+function jpeg(name = "a.jpg"): File {
+  return new File([jpegBytes], name, { type: "image/jpeg" });
 }
 // 라우트는 req.formData()만 호출하므로, 멀티파트 round-trip 대신 formData()를 가진 fake req로 주입
 // (jsdom 환경에서 Request(body: FormData) → formData() 파싱이 불안정하므로 안정적인 방식)
@@ -64,7 +77,14 @@ interface FeedJson {
 }
 
 describe("POST /api/ootd", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetRateLimitsForTests();
+    postCount.mockResolvedValue(0);
+    productFindMany.mockImplementation(async ({ where }: { where: { id: { in: string[] }; isActive: boolean } }) =>
+      where.id.in.filter((id) => !(where.isActive && id === "hidden") && id !== "999").map((id) => ({ id })),
+    );
+  });
 
   it("미인증은 401, 업로드 미호출", async () => {
     authMock.mockResolvedValue(null);
@@ -125,7 +145,7 @@ describe("POST /api/ootd", () => {
     expect(uploadMock).not.toHaveBeenCalled();
   });
 
-  it("업로드에는 선언된 형식이 아니라 실제로 판별한 형식을 쓴다", async () => {
+  it("선언된 형식과 내용이 달라도 읽을 수 있으면 저장 형식(WebP)으로 올린다", async () => {
     authMock.mockResolvedValue({ user: { id: "u1" } });
     uploadMock.mockResolvedValue({ path: "u1/a.jpg", publicUrl: "https://x/p/a.jpg" });
     postCreate.mockResolvedValue({ id: "post1" });
@@ -134,19 +154,18 @@ describe("POST /api/ootd", () => {
     const res = await POST(postReq([mislabeled]));
 
     expect(res.status).toBe(200);
-    expect(uploadMock.mock.calls[0][1]).toMatchObject({ contentType: "image/jpeg", ext: "jpg" });
+    expect(uploadMock.mock.calls[0][1]).toMatchObject({ contentType: "image/webp", ext: "webp" });
   });
 
   it("5MB 초과는 400", async () => {
     authMock.mockResolvedValue({ user: { id: "u1" } });
-    const res = await POST(postReq([jpeg("big.jpg", 5 * 1024 * 1024 + 1)]));
+    const res = await POST(postReq([new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" })]));
     expect(res.status).toBe(400);
     expect(uploadMock).not.toHaveBeenCalled();
   });
 
   it("존재하지 않는 태그 상품은 400(업로드 전 차단)", async () => {
     authMock.mockResolvedValue({ user: { id: "u1" } });
-    getProductByIdMock.mockResolvedValue(null);
     const res = await POST(postReq([jpeg()], { productIds: "999" }));
     expect(res.status).toBe(400);
     expect(uploadMock).not.toHaveBeenCalled();
@@ -154,7 +173,6 @@ describe("POST /api/ootd", () => {
 
   it("정상: 여러 장 업로드 후 post 생성 200", async () => {
     authMock.mockResolvedValue({ user: { id: "u1" } });
-    getProductByIdMock.mockResolvedValue({ id: "1" });
     uploadMock
       .mockResolvedValueOnce({ path: "u1/a.jpg", publicUrl: "https://x/p/a.jpg" })
       .mockResolvedValueOnce({ path: "u1/b.jpg", publicUrl: "https://x/p/b.jpg" });
@@ -193,6 +211,129 @@ describe("POST /api/ootd", () => {
     expect(res.status).toBe(500);
     expect(warn).toHaveBeenCalledWith("[ootd POST] compensation cleanup failed", { name: "Error" });
     vi.restoreAllMocks();
+  });
+});
+
+describe("POST /api/ootd — 한도와 사진 처리 순서", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetRateLimitsForTests();
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    postCount.mockResolvedValue(0);
+    productFindMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id })));
+    uploadMock.mockResolvedValue({ path: "u1/a.webp", publicUrl: "https://x/p/a.webp" });
+    postCreate.mockResolvedValue({ id: "post1" });
+  });
+
+  it("큰 사진은 긴 변 1600 이하로 줄고 위치 정보 없이 바로 선 채 저장된다", async () => {
+    const photo = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "teal" } })
+      .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "25/1 12/1 0/1" } })
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(photo).metadata()).exif).toBeDefined();
+
+    const res = await POST(postReq([new File([new Uint8Array(photo)], "a.jpg", { type: "image/jpeg" })]));
+
+    expect(res.status).toBe(200);
+    const stored = await sharp(new Uint8Array(uploadMock.mock.calls[0][1].data)).metadata();
+    expect(stored).toMatchObject({ format: "webp", width: 800, height: 1600 });
+    expect([stored.exif, stored.xmp, stored.orientation]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("앞 3바이트만 사진인 파일은 400이고 하루 횟수를 쓰지 않는다", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = new Uint8Array(500);
+    fake.set([0xff, 0xd8, 0xff]);
+    const res = await POST(postReq([jpeg(), new File([fake], "b.jpg", { type: "image/jpeg" })]));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "IMAGE_UNREADABLE" });
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(sharedLimit).not.toHaveBeenCalled();
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("글 2000자와 태그 10개는 통과한다", async () => {
+    const productIds = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    expect((await POST(postReq([jpeg()], { caption: "가".repeat(2000), productIds }))).status).toBe(200);
+    expect(productFindMany).toHaveBeenCalledTimes(1);
+    expect(productFindMany.mock.calls[0][0].where).toEqual({ id: { in: productIds }, isActive: true });
+  });
+
+  it.each([
+    ["글 2001자", { caption: "가".repeat(2001) }],
+    ["태그 11개", { productIds: Array.from({ length: 11 }, (_, i) => `p${i}`) }],
+  ])("%s는 사진을 읽기 전에 400", async (_name, fields) => {
+    const file = jpeg();
+    const read = vi.spyOn(file, "arrayBuffer");
+    const res = await POST(postReq([file], fields));
+    expect(res.status).toBe(400);
+    expect(read).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it("판매하지 않는 상품 태그는 400", async () => {
+    productFindMany.mockResolvedValue([{ id: "p1" }]);
+    expect((await POST(postReq([jpeg()], { productIds: ["p1", "hidden"] }))).status).toBe(400);
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it("깨진 본문은 400", async () => {
+    const req = postReq([]);
+    vi.spyOn(req, "formData").mockRejectedValue(new TypeError("bad multipart"));
+    expect((await POST(req)).status).toBe(400);
+  });
+
+  it("하루 10개까지 올리고 11번째는 429, 다른 계정은 영향이 없다", async () => {
+    for (let i = 0; i < 10; i++) expect((await POST(postReq([jpeg()]))).status).toBe(200);
+    const res = await POST(postReq([jpeg()]));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "OOTD_DAILY_LIMIT" });
+    expect(uploadMock).toHaveBeenCalledTimes(10);
+    authMock.mockResolvedValue({ user: { id: "u2" } });
+    expect((await POST(postReq([jpeg()]))).status).toBe(200);
+  });
+
+  it("보관 99개는 통과하고 100개면 본문을 읽기 전에 409", async () => {
+    postCount.mockResolvedValue(99);
+    expect((await POST(postReq([jpeg()]))).status).toBe(200);
+    expect(postCount).toHaveBeenCalledWith({ where: { userId: "u1" } });
+    postCount.mockResolvedValue(100);
+    const req = postReq([jpeg()]);
+    const formData = vi.spyOn(req, "formData");
+    const res = await POST(req);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "OOTD_STORED_LIMIT" });
+    expect(formData).not.toHaveBeenCalled();
+  });
+
+  it("10분에 21번째 요청은 본문을 읽기 전에 429", async () => {
+    for (let i = 0; i < 20; i++) expect((await POST(postReq([]))).status).toBe(400);
+    const req = postReq([jpeg()]);
+    const formData = vi.spyOn(req, "formData");
+    const res = await POST(req);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "OOTD_TOO_FREQUENT" });
+    expect(formData).not.toHaveBeenCalled();
+  });
+
+  it("하루 횟수를 셀 수 없으면 500이고 올리지 않는다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sharedLimit.mockRejectedValueOnce(new Error("db down"));
+    expect((await POST(postReq([jpeg()]))).status).toBe(500);
+    expect(uploadMock).not.toHaveBeenCalled();
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("두 번째 업로드가 실패하면 먼저 올라간 사진을 지운다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    removeMock.mockResolvedValue(undefined);
+    uploadMock.mockReset();
+    uploadMock.mockResolvedValueOnce({ path: "1", publicUrl: "https://x/p/1.webp" }).mockRejectedValueOnce(new Error("storage down"));
+    expect((await POST(postReq([jpeg(), jpeg(), jpeg()]))).status).toBe(500);
+    expect(removeMock).toHaveBeenCalledWith(["https://x/p/1.webp"]);
+    expect(postCreate).not.toHaveBeenCalled();
+    vi.mocked(console.error).mockRestore();
   });
 });
 

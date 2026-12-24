@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { OOTD_CAPTION_MAX } from "@/lib/ootd-policy";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 
 // PATCH: 본인 게시물 caption만 수정. 이미지·상품 태그·작성자는 변경하지 않는다.
@@ -36,9 +37,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     const normalizedCaption = caption.trim() || null;
-    if (normalizedCaption !== null && normalizedCaption.length > 2000) {
+    if (normalizedCaption !== null && normalizedCaption.length > OOTD_CAPTION_MAX) {
       return NextResponse.json(
-        { success: false, error: "caption은 2000자 이하여야 합니다." },
+        { success: false, error: `caption은 ${OOTD_CAPTION_MAX}자 이하여야 합니다.` },
         { status: 400 }
       );
     }

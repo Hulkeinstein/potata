@@ -11,18 +11,15 @@ import { uploadReviewImage, removeReviewImagesByUrl } from "@/lib/supabase-stora
 import {
   MAX_IMAGE_SIZE,
   MAX_REVIEW_IMAGES,
-  sniffImage,
 } from "@/lib/image-validation";
+import { POST_PHOTO_FORMAT, normalizeImage, type NormalizedImage } from "@/lib/image-normalize";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
 import { requireCompletedProfile } from "@/lib/onboarding-gate";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 
-// sniffed ext → MIME 매핑 (공격자 제어 file.type 대신 바이트 기반 ext에서 파생)
-const EXT_TO_MIME: Record<"jpg" | "png" | "webp", string> = {
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-};
+const REVIEW_WINDOW_MS = 10 * 60 * 1000;
+const REVIEW_WINDOW_LIMIT = 10;
 
 // GET: 공개 리뷰 목록 조회 (인증 불필요)
 // 해당 productId 리뷰 최신순 목록 + Product.rating(denormalized SSoT) 반환
@@ -178,6 +175,14 @@ export async function POST(
       );
     }
 
+    // 6-b. 작성·수정 빈도 — 사진을 읽기 전에 끊는다
+    if (!(await consumeRateLimit(`review:write:${session.user.id}`, REVIEW_WINDOW_LIMIT, REVIEW_WINDOW_MS))) {
+      return NextResponse.json(
+        { success: false, code: "REVIEW_TOO_FREQUENT", error: "리뷰 요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 429 },
+      );
+    }
+
     // 7. 이미지 개수 검증 — kept(유지) + 신규 파일 총합 ≤ MAX_REVIEW_IMAGES
     if (keepImageUrls.length + files.length > MAX_REVIEW_IMAGES) {
       return NextResponse.json(
@@ -185,8 +190,8 @@ export async function POST(
         { status: 400 },
       );
     }
-    // 검증과 동시에 ArrayBuffer를 수집(sniff + upload에서 동일 buf 재사용)
-    const validated: { file: File; buf: ArrayBuffer; ext: "jpg" | "png" | "webp" }[] = [];
+    // 새 파일만 저장 규격으로 다시 만든다. 유지하는 기존 URL은 다시 처리하지 않는다.
+    const photos: NormalizedImage[] = [];
     for (const f of files) {
       if (f.size > MAX_IMAGE_SIZE) {
         return NextResponse.json(
@@ -194,15 +199,15 @@ export async function POST(
           { status: 400 },
         );
       }
-      const buf = await f.arrayBuffer();
-      const ext = sniffImage(buf);
-      if (!ext) {
+      const normalized = await normalizeImage(await f.arrayBuffer(), POST_PHOTO_FORMAT);
+      if (!normalized.ok) {
+        if (normalized.error.cause !== undefined) logServerWarn("[reviews POST] image processing failed", normalized.error.cause);
         return NextResponse.json(
-          { success: false, error: "유효한 이미지가 아닙니다." },
+          { success: false, code: "IMAGE_UNREADABLE", error: "읽을 수 없는 사진이 있습니다." },
           { status: 400 },
         );
       }
-      validated.push({ file: f, buf, ext });
+      photos.push(normalized.value);
     }
 
     // 8. 기존 imageUrls 조회 — kept 보안 필터 + 차집합 계산용
@@ -219,12 +224,8 @@ export async function POST(
     // 9. 이미지 업로드 — $transaction 밖 / 부분 실패 시 업로드 완료분 보상 삭제
     const uploaded: string[] = [];
     try {
-      for (const it of validated) {
-        const { publicUrl } = await uploadReviewImage(session.user.id, {
-          data: it.buf,
-          contentType: EXT_TO_MIME[it.ext],
-          ext: it.ext,
-        });
+      for (const photo of photos) {
+        const { publicUrl } = await uploadReviewImage(session.user.id, photo);
         uploaded.push(publicUrl);
       }
     } catch (e) {
