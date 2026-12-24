@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
 
 // POST: 팔로우/언팔로우 멱등 토글 (like 패턴 복제)
@@ -50,6 +51,9 @@ export async function POST(
         { status: 404 }
       );
     }
+
+    const activityLimit = (await limitActivity("follow", followerId)) ?? (await limitActivity("followOnUser", followerId, targetId));
+    if (activityLimit) return activityLimit;
 
     const state = await prisma.$transaction(async (tx) => {
       const pair = { followerId, followingId: targetId };

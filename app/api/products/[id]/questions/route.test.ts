@@ -5,6 +5,7 @@ const {
   authMock,
   isAdminMock,
   revalidatePathMock,
+  questionFindFirstMock,
   questionFindManyMock,
   questionCountMock,
   questionCreateMock,
@@ -14,6 +15,7 @@ const {
     authMock: vi.fn(),
     isAdminMock: vi.fn(),
     revalidatePathMock: vi.fn(),
+    questionFindFirstMock: vi.fn(),
     questionFindManyMock: vi.fn(),
     questionCountMock: vi.fn(),
     questionCreateMock: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock("@/lib/admin", () => ({ isAdmin: isAdminMock }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     question: {
+      findFirst: questionFindFirstMock,
       findMany: questionFindManyMock,
       count: questionCountMock,
       create: questionCreateMock,
@@ -46,15 +49,18 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
 }));
 
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { GET, POST } from "./route";
 import type { NextRequest } from "next/server";
+
+beforeEach(() => resetRateLimitsForTests());
 
 // 공통 params 헬퍼
 const makeParams = (id = "1") => Promise.resolve({ id });
 
 // GET용 fake req
-function makeGetReq(productId = "1"): NextRequest {
-  return new Request(`http://localhost/api/products/${productId}/questions`, {
+function makeGetReq(productId = "1", cursor?: string): NextRequest {
+  return new Request(`http://localhost/api/products/${productId}/questions${cursor ? `?cursor=${cursor}` : ""}`, {
     method: "GET",
   }) as unknown as NextRequest;
 }
@@ -114,6 +120,32 @@ describe("GET /api/products/[id]/questions", () => {
     expect(json.data.questions[0].userName).toBe("홍길동");
     expect(json.data.questionCount).toBe(1);
     expect(json.data.viewerIsAdmin).toBe(false);
+  });
+
+  it.each([[20, null], [21, "r19"]])("%i건을 읽으면 20건과 nextCursor %s를 준다", async (count, nextCursor) => {
+    authMock.mockResolvedValue(null);
+    questionCountMock.mockResolvedValue(45);
+    questionFindFirstMock.mockResolvedValue({ id: "before" });
+    questionFindManyMock.mockResolvedValue(Array.from({ length: count }, (_, i) => (makeQuestionRow({ id: `r${i}` }))));
+    const res = await GET(makeGetReq("1", "before"), { params: makeParams("1") });
+    const { data } = await res.json();
+    expect(data.questions).toHaveLength(20);
+    expect(data.nextCursor).toBe(nextCursor);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(questionFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "before", productId: "1" } }));
+    expect(questionFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { productId: "1" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 21, cursor: { id: "before" }, skip: 1,
+    }));
+  });
+
+  it("cursor가 없어졌거나 다른 상품의 문의이면 첫 페이지를 준다", async () => {
+    authMock.mockResolvedValue(null);
+    questionCountMock.mockResolvedValue(45);
+    questionFindFirstMock.mockResolvedValue(null);
+    questionFindManyMock.mockResolvedValue([]);
+    const res = await GET(makeGetReq("1", "foreign"), { params: makeParams("1") });
+    expect(res.status).toBe(200);
+    expect(questionFindManyMock.mock.calls[0][0]).not.toHaveProperty("cursor");
   });
 
   it("② 빈 목록 → questions:[], questionCount:0 / 비admin 로그인 → viewerIsAdmin false", async () => {

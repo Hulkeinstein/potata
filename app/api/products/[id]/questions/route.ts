@@ -7,13 +7,17 @@ import { isAdmin } from "@/lib/admin";
 import type { Question, Answer, QuestionListResponse, CreateQuestionRequest } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { requireCompletedProfile } from "@/lib/onboarding-gate";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
+
+const PAGE_SIZE = 20;
+const QUERY_SIZE = PAGE_SIZE + 1;
 
 // GET: 공개 질문 목록 조회 (인증 불필요 — 비로그인도 목록 조회 가능)
 // viewerIsAdmin: 로그인 + admin allowlist 해당 시 true, 그 외 false
-// 해당 productId 질문 최신순 목록 + 답변 include(createdAt asc) + userName 평탄화
+// 해당 productId 질문 최신순 목록(20건씩) + 답변 include(createdAt asc) + userName 평탄화
 export async function GET(
-  _req: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -23,10 +27,18 @@ export async function GET(
     const session = await auth();
     const viewerIsAdmin = isAdmin(session?.user?.email);
 
+    // 그 사이 지워졌거나 이 상품의 문의가 아니면 첫 페이지를 돌려준다. 화면이 중복을 뺀다.
+    const cursor = new URL(request.url).searchParams.get("cursor");
+    const start = cursor
+      ? await prisma.question.findFirst({ where: { id: cursor, productId }, select: { id: true } })
+      : null;
+
     const [rows, questionCount] = await Promise.all([
       prisma.question.findMany({
         where: { productId },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: QUERY_SIZE,
+        ...(start ? { cursor: { id: start.id }, skip: 1 } : {}),
         include: {
           answers: {
             orderBy: { createdAt: "asc" },
@@ -45,7 +57,7 @@ export async function GET(
       prisma.question.count({ where: { productId } }),
     ]);
 
-    const questions: Question[] = rows.map((r) => ({
+    const questions: Question[] = rows.slice(0, PAGE_SIZE).map((r) => ({
       id: r.id,
       userId: r.userId,
       userName: r.user.name ?? "",
@@ -63,9 +75,15 @@ export async function GET(
       updatedAt: r.updatedAt.toISOString(),
     }));
 
-    const data: QuestionListResponse = { questions, questionCount, viewerIsAdmin };
+    const data: QuestionListResponse = {
+      questions,
+      questionCount,
+      viewerIsAdmin,
+      nextCursor: rows.length > PAGE_SIZE ? questions[PAGE_SIZE - 1]?.id ?? null : null,
+    };
 
-    return NextResponse.json({ success: true, data }, { status: 200 });
+    // viewerIsAdmin이 보는 사람마다 다르다.
+    return NextResponse.json({ success: true, data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logServerError("[questions GET] error:", error);
     return NextResponse.json(
@@ -92,6 +110,9 @@ export async function POST(
     }
     const profileBlock = await requireCompletedProfile(session.user.id);
     if (profileBlock) return profileBlock;
+
+    const burstLimit = await limitActivity("question", session.user.id);
+    if (burstLimit) return burstLimit;
 
     // 2. URL [id] param — body productId 불신
     const { id: productId } = await params;
@@ -134,6 +155,10 @@ export async function POST(
         { status: 400 },
       );
     }
+
+    // 잘못된 요청이 하루 횟수를 쓰지 않도록 저장 직전에 센다.
+    const dailyLimit = await limitActivity("questionDaily", session.user.id);
+    if (dailyLimit) return dailyLimit;
 
     // 6. 질문 생성 — content.trim() 저장 (앞뒤 공백 제거)
     const question = await prisma.question.create({

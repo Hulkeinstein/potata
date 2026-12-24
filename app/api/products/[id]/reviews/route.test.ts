@@ -8,6 +8,7 @@ const {
   recomputeProductRatingMock,
   revalidateTagMock,
   revalidatePathMock,
+  reviewFindFirstMock,
   reviewFindManyMock,
   reviewFindUniqueMock,
   reviewUpsertMock,
@@ -43,6 +44,7 @@ const {
     recomputeProductRatingMock: vi.fn(),
     revalidateTagMock: vi.fn(),
     revalidatePathMock: vi.fn(),
+    reviewFindFirstMock: vi.fn(),
     reviewFindManyMock: vi.fn(),
     reviewFindUniqueMock: vi.fn(),
     reviewUpsertMock,
@@ -67,6 +69,7 @@ vi.mock("@/lib/reviews", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     review: {
+      findFirst: reviewFindFirstMock,
       findMany: reviewFindManyMock,
       findUnique: reviewFindUniqueMock,
       upsert: reviewUpsertMock,
@@ -131,8 +134,8 @@ function makeDeleteReq(): NextRequest {
 }
 
 // GET용 fake req
-function makeGetReq(): NextRequest {
-  return new Request(`http://localhost/api/products/p1/reviews`, {
+function makeGetReq(productId = "p1", cursor?: string): NextRequest {
+  return new Request(`http://localhost/api/products/${productId}/reviews${cursor ? `?cursor=${cursor}` : ""}`, {
     method: "GET",
   }) as unknown as NextRequest;
 }
@@ -177,6 +180,50 @@ const upsertResult = {
 describe("GET /api/products/[id]/reviews", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authMock.mockResolvedValue(null);
+    productFindUniqueMock.mockResolvedValue({ rating: 4.2, reviewCount: 45 });
+  });
+
+  it.each([[20, null], [21, "r19"]])("%i건을 읽으면 20건과 nextCursor %s를 준다", async (count, nextCursor) => {
+    reviewFindFirstMock.mockResolvedValue({ id: "before" });
+    reviewFindManyMock.mockResolvedValue(Array.from({ length: count }, (_, i) => ({ ...upsertResult, id: `r${i}`, user: { name: "Kim" } })));
+    const res = await GET(makeGetReq("1", "before"), { params: makeParams("1") });
+    const { data } = await res.json();
+    expect(data.reviews).toHaveLength(20);
+    expect(data.nextCursor).toBe(nextCursor);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(reviewFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "before", productId: "1" } }));
+    expect(reviewFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { productId: "1" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 21, cursor: { id: "before" }, skip: 1,
+    }));
+  });
+
+  it("cursor가 없어졌거나 다른 상품의 리뷰이면 첫 페이지를 준다", async () => {
+    reviewFindFirstMock.mockResolvedValue(null);
+    reviewFindManyMock.mockResolvedValue([]);
+    const res = await GET(makeGetReq("1", "foreign"), { params: makeParams("1") });
+    expect(res.status).toBe(200);
+    expect(reviewFindManyMock.mock.calls[0][0]).not.toHaveProperty("cursor");
+  });
+
+  it("첫 페이지에는 목록 밖의 본인 리뷰를 함께 주고 평균과 개수는 전체 기준이다", async () => {
+    authMock.mockResolvedValue({ user: { id: "me" } });
+    reviewFindManyMock.mockResolvedValue([{ ...upsertResult, user: { name: "Kim" } }]);
+    reviewFindUniqueMock.mockResolvedValue({ ...upsertResult, id: "mine", userId: "me", user: { name: "Me" } });
+    const { data } = await (await GET(makeGetReq(), { params: makeParams() })).json();
+    expect(data.myReview).toMatchObject({ id: "mine", userId: "me", userName: "Me" });
+    expect(data.reviews).toHaveLength(1);
+    expect([data.averageRating, data.reviewCount]).toEqual([4.2, 45]);
+    expect(reviewFindUniqueMock).toHaveBeenCalledWith(expect.objectContaining({ where: { userId_productId: { userId: "me", productId: "p1" } } }));
+  });
+
+  it("비로그인은 myReview가 null이고 다음 페이지에는 myReview를 넣지 않는다", async () => {
+    reviewFindManyMock.mockResolvedValue([]);
+    expect((await (await GET(makeGetReq(), { params: makeParams() })).json()).data.myReview).toBeNull();
+    authMock.mockResolvedValue({ user: { id: "me" } });
+    reviewFindFirstMock.mockResolvedValue({ id: "before" });
+    expect((await (await GET(makeGetReq("p1", "before"), { params: makeParams() })).json()).data).not.toHaveProperty("myReview");
+    expect(reviewFindUniqueMock).not.toHaveBeenCalled();
   });
 
   // 케이스 ①: 리뷰 없을 때 빈 목록 + averageRating null

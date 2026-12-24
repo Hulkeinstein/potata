@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isAdmin } from "@/lib/admin";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
 
 // PATCH: 질문 수정 — 본인만(admin도 타인 질문 수정 불가)
@@ -22,6 +23,9 @@ export async function PATCH(
         { status: 401 },
       );
     }
+
+    const editLimit = await limitActivity("edit", session.user.id);
+    if (editLimit) return editLimit;
 
     // 2. URL params 분해 — body productId/questionId 불신
     const { id: productId, questionId } = await params;

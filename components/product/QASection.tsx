@@ -1,9 +1,10 @@
 "use client";
 import { useAccountMessage, useAccountDateLocale } from "@/components/mypage/AccountText";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { Pencil, Trash2, MessageSquare } from "lucide-react";
+import { LoadMore } from "@/components/product/LoadMore";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { handleOnboardingRequired } from "@/lib/onboarding-required";
@@ -23,6 +24,10 @@ export function QASection({ productId }: QASectionProps) {
   // 목록 상태
   const [data, setData] = useState<QuestionListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  // 목록을 새로 받거나 상품이 바뀌면 늦게 온 이전 응답을 버린다.
+  const loadId = useRef(0);
 
   // 질문 작성 폼 상태
   const [asking, setAsking] = useState(false);
@@ -49,19 +54,48 @@ export function QASection({ productId }: QASectionProps) {
   const viewerIsAdmin = data?.viewerIsAdmin ?? false;
 
   const loadQuestions = useCallback(async () => {
+    const id = ++loadId.current;
     setLoading(true);
+    setLoadingMore(false);
+    setMoreFailed(false);
     try {
       const res = await fetch(`/api/products/${productId}/questions`);
       const json = await res.json();
+      if (id !== loadId.current) return;
       if (json.success && json.data) {
         setData(json.data as QuestionListResponse);
       }
     } catch {
       // 로드 실패는 조용히 처리 — 빈 상태로 렌더
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
   }, [productId]);
+
+  const loadMore = async (cursor: string) => {
+    const id = loadId.current;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const res = await fetch(`/api/products/${productId}/questions?cursor=${encodeURIComponent(cursor)}`);
+      const json = await res.json();
+      if (id !== loadId.current) return;
+      if (!json.success || !json.data) {
+        setMoreFailed(true);
+        return;
+      }
+      const next = json.data as QuestionListResponse;
+      setData((current) => {
+        if (!current) return next;
+        const seen = new Set(current.questions.map((item) => item.id));
+        return { ...current, questions: [...current.questions, ...next.questions.filter((item) => !seen.has(item.id))], nextCursor: next.nextCursor };
+      });
+    } catch {
+      if (id === loadId.current) setMoreFailed(true);
+    } finally {
+      if (id === loadId.current) setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     // Synchronize this product with the remote Q&A list.
@@ -89,6 +123,14 @@ export function QASection({ productId }: QASectionProps) {
       if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (res.status === 401) {
         setFormError("문의를 작성하려면 로그인이 필요합니다.");
+        return;
+      }
+      if (json.code === "QUESTION_TOO_FREQUENT") {
+        setFormError("문의 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요.");
+        return;
+      }
+      if (json.code === "QUESTION_DAILY_LIMIT") {
+        setFormError("오늘 쓸 수 있는 문의를 모두 썼습니다. 한국 시간 오전 9시(두바이 오전 4시)에 다시 쓸 수 있습니다.");
         return;
       }
       if (!json.success) {
@@ -129,6 +171,10 @@ export function QASection({ productId }: QASectionProps) {
       }
       if (res.status === 403) {
         setFormError("본인의 문의만 수정할 수 있습니다.");
+        return;
+      }
+      if (json.code === "EDIT_TOO_FREQUENT") {
+        setFormError("수정 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요.");
         return;
       }
       if (!json.success) {
@@ -401,6 +447,7 @@ export function QASection({ productId }: QASectionProps) {
           ))}
         </div>
       ) : data && data.questions.length > 0 ? (
+        <>
         <ul className="space-y-4">
           {data.questions.map((question) => {
             const isMyQuestion =
@@ -655,6 +702,10 @@ export function QASection({ productId }: QASectionProps) {
             );
           })}
         </ul>
+        {data.nextCursor && (
+          <LoadMore loading={loadingMore} failed={moreFailed} onLoad={() => data.nextCursor && void loadMore(data.nextCursor)} />
+        )}
+        </>
       ) : (
         /* 빈 상태 */
         <div className="py-20 flex flex-col items-center justify-center text-center gap-3 bg-zinc-900/20 rounded-xl border border-white/5">

@@ -20,58 +20,82 @@ import { logServerError, logServerWarn } from "@/lib/server-log";
 
 const REVIEW_WINDOW_MS = 10 * 60 * 1000;
 const REVIEW_WINDOW_LIMIT = 10;
+const PAGE_SIZE = 20;
+const QUERY_SIZE = PAGE_SIZE + 1;
+
+const reviewSelect = {
+  id: true,
+  userId: true,
+  productId: true,
+  rating: true,
+  comment: true,
+  createdAt: true,
+  updatedAt: true,
+  imageUrls: true,
+  user: { select: { name: true } },
+} as const satisfies Prisma.ReviewSelect;
+
+function toReview(r: Prisma.ReviewGetPayload<{ select: typeof reviewSelect }>): Review {
+  return {
+    id: r.id,
+    userId: r.userId,
+    userName: r.user.name ?? "",
+    productId: r.productId,
+    rating: r.rating,
+    comment: r.comment,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    imageUrls: r.imageUrls,
+  };
+}
 
 // GET: 공개 리뷰 목록 조회 (인증 불필요)
-// 해당 productId 리뷰 최신순 목록 + Product.rating(denormalized SSoT) 반환
+// 해당 productId 리뷰 최신순 목록(20건씩) + 첫 페이지의 본인 리뷰 + Product.rating(denormalized SSoT) 반환
 export async function GET(
-  _req: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id: productId } = await params;
+    const viewerId = (await auth())?.user?.id;
 
-    const [rows, product] = await Promise.all([
+    // 그 사이 지워졌거나 이 상품의 리뷰가 아니면 첫 페이지를 돌려준다. 화면이 중복을 뺀다.
+    const cursor = new URL(request.url).searchParams.get("cursor");
+    const start = cursor
+      ? await prisma.review.findFirst({ where: { id: cursor, productId }, select: { id: true } })
+      : null;
+
+    const [rows, product, own] = await Promise.all([
       prisma.review.findMany({
         where: { productId },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          userId: true,
-          productId: true,
-          rating: true,
-          comment: true,
-          createdAt: true,
-          updatedAt: true,
-          imageUrls: true,
-          user: { select: { name: true } },
-        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: QUERY_SIZE,
+        ...(start ? { cursor: { id: start.id }, skip: 1 } : {}),
+        select: reviewSelect,
       }),
       // rating/reviewCount는 Product 컬럼이 denormalized SSoT
       prisma.product.findUnique({
         where: { id: productId },
         select: { rating: true, reviewCount: true },
       }),
+      // 뒤 페이지에 있어도 본인 리뷰는 바로 고칠 수 있어야 한다.
+      viewerId && !start
+        ? prisma.review.findUnique({ where: { userId_productId: { userId: viewerId, productId } }, select: reviewSelect })
+        : null,
     ]);
 
-    const reviews: Review[] = rows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      userName: r.user.name ?? "",
-      productId: r.productId,
-      rating: r.rating,
-      comment: r.comment,
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-      imageUrls: r.imageUrls,
-    }));
+    const reviews = rows.slice(0, PAGE_SIZE).map(toReview);
 
     const data: ReviewListResponse = {
       reviews,
       averageRating: product?.rating ?? null,
-      reviewCount: product?.reviewCount ?? rows.length,
+      reviewCount: product?.reviewCount ?? reviews.length,
+      nextCursor: rows.length > PAGE_SIZE ? reviews[PAGE_SIZE - 1]?.id ?? null : null,
+      ...(start ? {} : { myReview: own ? toReview(own) : null }),
     };
 
-    return NextResponse.json({ success: true, data }, { status: 200 });
+    // myReview가 보는 사람마다 다르다.
+    return NextResponse.json({ success: true, data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logServerError("[reviews GET] error:", error);
     return NextResponse.json(

@@ -42,6 +42,7 @@ vi.mock("@/lib/admin", () => ({
   isAdmin: isAdminMock,
 }));
 
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { PATCH, DELETE } from "./route";
 import type { NextRequest } from "next/server";
 
@@ -85,6 +86,8 @@ const updateResult = {
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-02T00:00:00Z"),
 };
+
+beforeEach(() => resetRateLimitsForTests());
 
 describe("PATCH /api/products/[id]/questions/[questionId]", () => {
   beforeEach(() => {

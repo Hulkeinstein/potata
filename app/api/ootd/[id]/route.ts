@@ -5,6 +5,7 @@ import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { OOTD_CAPTION_MAX } from "@/lib/ootd-policy";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError, logServerWarn } from "@/lib/server-log";
 
 // PATCH: 본인 게시물 caption만 수정. 이미지·상품 태그·작성자는 변경하지 않는다.
@@ -14,6 +15,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    const editLimit = await limitActivity("edit", session.user.id);
+    if (editLimit) return editLimit;
 
     const parsedBody = await readJsonBody<unknown>(request);
     if (!parsedBody.ok) {

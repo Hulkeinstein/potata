@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
 } }));
 
 import type { NextRequest } from "next/server";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { GET, POST } from "./route";
 
 const context = { params: Promise.resolve({ id: "p1" }) };
@@ -25,6 +26,7 @@ const tx = { oOTDComment: { create: mocks.commentCreate }, notification: { creat
 describe("/api/ootd/[id]/comments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRateLimitsForTests();
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
   });
 
@@ -34,16 +36,29 @@ describe("/api/ootd/[id]/comments", () => {
     mocks.commentFindMany.mockResolvedValue([row]);
     const response = await GET(getRequest(), context);
     expect(await response.json()).toMatchObject({ data: { items: [{ isMine: true, author: { name: "A" } }], nextCursor: null } });
-    expect(mocks.commentFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { postId: "p1" }, take: 20, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }));
+    expect(mocks.commentFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { postId: "p1" }, take: 21, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }));
   });
 
-  it("rejects a cursor from another post", async () => {
+  it("starts over when the cursor is gone or belongs to another post", async () => {
     mocks.auth.mockResolvedValue(null);
     mocks.postFindUnique.mockResolvedValue({ id: "p1" });
     mocks.commentFindFirst.mockResolvedValue(null);
+    mocks.commentFindMany.mockResolvedValue([row]);
     const response = await GET(getRequest("foreign"), context);
-    expect(response.status).toBe(400);
-    expect(mocks.commentFindMany).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mocks.commentFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "foreign", postId: "p1" } }));
+    expect(mocks.commentFindMany.mock.calls[0][0]).not.toHaveProperty("cursor");
+  });
+
+  it.each([[20, null], [21, "c19"]])("returns %i rows with next cursor %s", async (count, nextCursor) => {
+    mocks.auth.mockResolvedValue(null);
+    mocks.postFindUnique.mockResolvedValue({ id: "p1" });
+    mocks.commentFindFirst.mockResolvedValue({ id: "before" });
+    mocks.commentFindMany.mockResolvedValue(Array.from({ length: count }, (_, i) => ({ ...row, id: `c${i}` })));
+    const { data } = await (await GET(getRequest("before"), context)).json();
+    expect(data.items).toHaveLength(20);
+    expect(data.nextCursor).toBe(nextCursor);
+    expect(mocks.commentFindMany).toHaveBeenCalledWith(expect.objectContaining({ cursor: { id: "before" }, skip: 1 }));
   });
 
   it("returns 404 when listing a missing post", async () => {

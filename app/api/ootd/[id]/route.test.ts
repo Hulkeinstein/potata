@@ -18,6 +18,7 @@ vi.mock("@/lib/supabase-storage", () => ({
   publicUrlToPath: vi.fn(),
 }));
 
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { DELETE, PATCH } from "./route";
 import type { NextRequest } from "next/server";
 
@@ -31,6 +32,8 @@ const patchReq = (body: string) =>
     headers: { "Content-Type": "application/json" },
     body,
   }) as unknown as NextRequest;
+
+beforeEach(() => resetRateLimitsForTests());
 
 describe("PATCH /api/ootd/[id]", () => {
   beforeEach(() => vi.clearAllMocks());

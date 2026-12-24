@@ -18,6 +18,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
 } }));
 
 import type { NextRequest } from "next/server";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { POST } from "./route";
 
 const request = new Request("http://localhost/api/ootd/p1/like", { method: "POST" }) as NextRequest;
@@ -27,6 +28,8 @@ const tx = {
   oOTDLike: { findUnique: mocks.likeFindUnique, create: mocks.likeCreate, delete: mocks.likeDelete, count: mocks.likeCount },
   notification: { create: mocks.notificationCreate },
 };
+
+beforeEach(() => resetRateLimitsForTests());
 
 describe("POST /api/ootd/[id]/like", () => {
   beforeEach(() => {
