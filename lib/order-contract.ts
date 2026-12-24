@@ -10,6 +10,25 @@ export type ShippingAddress = {
 export type OrderLine = { productId: string; quantity: number; size: string; color: string };
 export type NormalizedOrderInput = { items: OrderLine[]; idempotencyKey: string; shippingAddress: ShippingAddress };
 export class OrderInputError extends Error {}
+
+// 결제 대기 주문 수와 수량은 판매 정책을 따른다.
+export const MAX_OPTION_QUANTITY = 5;
+export const MAX_OPEN_ORDERS = 2;
+export const MAX_OPEN_ORDER_QUANTITY = 10;
+export type QuantityProblem = 'option' | 'total';
+type QuantityLine = { productId: string; quantity: number; size?: string | null; color?: string | null };
+/** 같은 옵션을 합친 뒤 수량 정책을 넘는지 본다. 형식 확인(normalizeOrderInput)과 달리 재전송에는 적용하지 않는다. */
+export function findQuantityProblem(lines: readonly QuantityLine[]): QuantityProblem | null {
+  const options = new Map<string, number>();
+  let total = 0;
+  for (const line of lines) {
+    const key = JSON.stringify([line.productId, line.size ?? '', line.color ?? '']);
+    options.set(key, (options.get(key) ?? 0) + line.quantity);
+    total += line.quantity;
+  }
+  if ([...options.values()].some(quantity => quantity > MAX_OPTION_QUANTITY)) return 'option';
+  return total > MAX_OPEN_ORDER_QUANTITY ? 'total' : null;
+}
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new OrderInputError('Invalid order request.');
   return value as Record<string, unknown>;

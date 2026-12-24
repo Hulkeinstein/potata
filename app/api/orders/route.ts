@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
 import { readJsonBody, requestBodyErrorResponse } from '@/lib/request-body';
 import { normalizeOrderInput, OrderInputError } from '@/lib/order-contract';
-import { createReservedOrder, OrderServiceError } from '@/lib/order-service';
+import { assertOrderAllowed, createReservedOrder, hasOrderForKey, isClosedOrder, OrderServiceError } from '@/lib/order-service';
+import { limitActivity } from '@/lib/activity-limit';
 import { requireCompletedProfile } from '@/lib/onboarding-gate';
 import { logServerError } from '@/lib/server-log';
 
@@ -18,11 +19,25 @@ export async function POST(req: NextRequest) {
     if (profileBlock) return profileBlock;
     const body = await readJsonBody<unknown>(req);
     if (!body.ok) return requestBodyErrorResponse(body.error);
-    const data = await createReservedOrder(session.user.id, normalizeOrderInput(body.value));
+    const userId = session.user.id;
+    const input = normalizeOrderInput(body.value);
+    if (await hasOrderForKey(userId, input.idempotencyKey)) {
+      const limited = await limitActivity('orderResend', userId);
+      if (limited) return limited;
+    } else {
+      const limited = await limitActivity('order', userId);
+      if (limited) return limited;
+      // 안내와 하루 횟수를 위한 확인이다. 실제 한도는 createReservedOrder가 잠금 안에서 다시 확인한다.
+      await assertOrderAllowed(userId, input);
+      const dailyLimited = await limitActivity('orderDaily', userId);
+      if (dailyLimited) return dailyLimited;
+    }
+    const data = await createReservedOrder(userId, input);
+    if (isClosedOrder(data)) return NextResponse.json({ success: false, code: 'ORDER_CLOSED', error: '이미 취소되었거나 예약이 만료된 주문입니다.', orderIds: [data.id] }, { status: 409 });
     return NextResponse.json({ success: true, data });
   } catch (error) {
     if (error instanceof OrderInputError) return NextResponse.json({ success: false, code: 'INVALID_ORDER', error: error.message }, { status: 400 });
-    if (error instanceof OrderServiceError) return NextResponse.json({ success: false, code: error.code, error: error.message }, { status: error.status });
+    if (error instanceof OrderServiceError) return NextResponse.json({ success: false, code: error.code, error: error.message, ...(error.orderIds ? { orderIds: error.orderIds } : {}) }, { status: error.status });
     logServerError('[orders POST] failed', error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

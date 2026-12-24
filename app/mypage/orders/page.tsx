@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { isClosedOrder } from "@/lib/order-service";
 import { formatPrice } from "@/lib/utils";
 import type { OrderItemSnapshot, OrderStatus, ShippingAddress } from "@/types";
 import { CommerceText, OrderDate, OrderStatusText, PaymentStatusText } from '@/components/cart/CommerceText';
@@ -32,6 +33,8 @@ export default async function OrdersPage() {
         ...order, shippingAddress: null, reservationStatus: 'NONE' as const,
         reservationExpiresAt: null, paymentAttempt: null,
       }));
+
+  const now = new Date();
 
   return (
     <div className="min-h-screen bg-black pt-20 pb-24 text-white">
@@ -83,7 +86,8 @@ export default async function OrdersPage() {
             return (
               <div
                 key={order.id}
-                className="bg-zinc-900/50 border border-white/5 rounded-xl p-5 space-y-4"
+                id={`order-${order.id}`}
+                className="scroll-mt-24 bg-zinc-900/50 border border-white/5 rounded-xl p-5 space-y-4"
               >
                 {/* 주문 헤더 */}
                 <div className="flex items-start justify-between gap-3">
@@ -132,7 +136,9 @@ export default async function OrdersPage() {
                   <p>{address.addressLine1}{address.addressLine2 ? `, ${address.addressLine2}` : ''}</p>
                   <p>{address.emirate}, {address.countryCode}</p>
                 </section>}
-                {order.reservationStatus === 'ACTIVE' && order.reservationExpiresAt && <p className="text-xs text-zinc-400"><CommerceText name="reservationUntil" />: <OrderDate date={order.reservationExpiresAt.toISOString()} /></p>}
+                {order.reservationStatus === 'ACTIVE' && order.reservationExpiresAt && (isClosedOrder(order, now)
+                  ? <p className="text-xs text-yellow-400"><CommerceText name="reservationExpired" /></p>
+                  : <p className="text-xs text-zinc-400"><CommerceText name="reservationUntil" />: <OrderDate date={order.reservationExpiresAt.toISOString()} /></p>)}
                 {order.reservationStatus === 'RELEASED' && <p className="text-xs text-zinc-400"><CommerceText name="reservationReleased" /></p>}
                 {order.status === 'PENDING' && order.reservationStatus === 'ACTIVE' && <CancelOrderButton orderId={order.id} />}
                 {/* 결제 요약 */}

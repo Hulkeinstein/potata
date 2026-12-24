@@ -5,7 +5,7 @@
  * (CI: postgres:16 컨테이너 / 로컬: 명시적으로 설정한 격리 개발 DB)
  * CI 또는 RUN_INTEGRATION 설정 시에만 실행한다. 운영 DB를 대상으로 실행하지 않는다.
  */
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
 
 // vi.hoisted: mock 참조를 vi.mock 호이스팅보다 먼저 초기화 (TDZ 회피)
 const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
@@ -13,6 +13,8 @@ vi.mock("@/auth", () => ({ auth: authMock }));
 
 import { POST, GET } from "./route";
 import { prisma } from "@/lib/prisma";
+import { cancelReservedOrder } from "@/lib/order-service";
+import { rateLimitStorageKey } from "@/lib/rate-limit";
 import type { NextRequest } from "next/server";
 
 const TEST_EMAIL = "order-itest@example.test";
@@ -87,7 +89,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!RUN_INTEGRATION) return;
-  if (userId) await prisma.order.deleteMany({ where: { userId } });
+  if (userId) {
+    await prisma.order.deleteMany({ where: { userId } });
+    await prisma.rateLimitBucket.deleteMany({ where: { key: await rateLimitStorageKey(`activity:orderDaily:${userId}`) } });
+  }
   await prisma.user.deleteMany({ where: { email: TEST_EMAIL } });
   await prisma.product.deleteMany({ where: { id: TEST_PRODUCT.id } });
   await prisma.$disconnect();
@@ -174,6 +179,11 @@ describe.skipIf(!RUN_INTEGRATION)("GET /api/orders (통합 — 실 DB)", () => {
 });
 
 describe.skipIf(!RUN_INTEGRATION)("POST /api/orders 배송비 경계 (실 DB)", () => {
+  // 결제 대기 주문은 회원당 2건까지라 앞 주문을 취소하고 시작한다.
+  beforeEach(async () => {
+    const open = await prisma.order.findMany({ where: { userId, status: "PENDING", reservationStatus: "ACTIVE" }, select: { id: true } });
+    for (const order of open) await cancelReservedOrder(userId, order.id);
+  });
   it.each([
     { subtotal: 499, shipping: 30, total: 529 },
     { subtotal: 500, shipping: 0, total: 500 },

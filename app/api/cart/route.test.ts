@@ -57,6 +57,22 @@ describe("/api/cart", () => {
     txMock.mockImplementation(async (arr: unknown) => arr);
   });
 
+  it.each([
+    ["재고가 넉넉한 옵션", [{ size: "M", color: "Black", stock: 30, isManuallySoldOut: false }]],
+    ["옵션 정보가 없는 상품", undefined],
+  ])("GET·PUT은 %s의 수량을 5개로 맞춘다", async (_name, variants) => {
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    ciFindMany.mockResolvedValue([{ productId: "1", quantity: 8, size: "M", color: "Black" }]);
+    getProductByIdMock.mockResolvedValue({ ...product, variants });
+    const read = (await (await GET()).json()) as { data: { items: { quantity: number }[] } };
+    expect(read.data.items[0].quantity).toBe(5);
+
+    productFindMany.mockResolvedValue([{ id: "1", variants }]);
+    const line = { productId: "1", size: "M", color: "Black" };
+    expect((await PUT(makeReq("PUT", { items: [{ ...line, quantity: 4 }, { ...line, quantity: 4 }] }))).status).toBe(200);
+    expect(ciCreateMany).toHaveBeenCalledWith({ data: [{ userId: "u1", ...line, quantity: 5 }] });
+  });
+
   it("GET 미인증은 401이며 DB를 호출하지 않는다", async () => {
     authMock.mockResolvedValue(null);
     const res = await GET();

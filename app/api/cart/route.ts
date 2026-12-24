@@ -1,3 +1,4 @@
+import { MAX_OPTION_QUANTITY } from "@/lib/order-contract";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -32,7 +33,7 @@ export async function GET() {
       if (product.variants !== undefined && !variant) continue;
       items.push({
         product,
-        quantity: variant ? Math.min(row.quantity, variant.stock) : row.quantity,
+        quantity: Math.min(row.quantity, variant?.stock ?? MAX_OPTION_QUANTITY, MAX_OPTION_QUANTITY),
         size: row.size || undefined, // "" → undefined (앱 CartItem 타입 정합)
         color: row.color || undefined,
       });
@@ -102,9 +103,9 @@ export async function PUT(req: NextRequest) {
       lines = lines.flatMap((line) => {
         const product = products.get(line.productId);
         if (!product) return [];
-        if (product.variants === undefined) return [line];
+        if (product.variants === undefined) return [{ ...line, quantity: Math.min(line.quantity, MAX_OPTION_QUANTITY) }];
         const variant = findPurchasableVariant(product.variants, { ...line, quantity: 1 });
-        return variant ? [{ ...line, quantity: Math.min(line.quantity, variant.stock) }] : [];
+        return variant ? [{ ...line, quantity: Math.min(line.quantity, variant.stock, MAX_OPTION_QUANTITY) }] : [];
       });
     }
 

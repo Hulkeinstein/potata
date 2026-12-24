@@ -11,11 +11,13 @@ import { X, Minus, Plus, ShoppingBag, ArrowRight } from "lucide-react";
 import { useCartStore } from "@/store/cart-store";
 import { formatPrice } from "@/lib/utils";
 import { getInventoryStatus } from "@/lib/inventory";
+import { MAX_OPTION_QUANTITY } from "@/lib/order-contract";
 import type { CartItem } from "@/types";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { getCommerceMessages, removeCartLabel } from "@/lib/i18n/commerce-messages";
 
 function canIncreaseQuantity(item: CartItem) {
+    if (item.quantity >= MAX_OPTION_QUANTITY) return false;
     if (item.product.variants === undefined) return true;
     const variant = item.product.variants.find((value) => value.size === item.size && value.color === item.color);
     return Boolean(variant && getInventoryStatus(variant) === "ON_SALE" && item.quantity < variant.stock);

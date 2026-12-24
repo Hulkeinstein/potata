@@ -40,11 +40,11 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs(); if (!enabled) return;
-  const orders = await prisma.order.findMany({ where: { userId }, select: { id: true } });
+  const orders = await prisma.order.findMany({ where: { userId: { in: [userId, otherUserId] } }, select: { id: true } });
   const orderIds = orders.map(order => order.id);
   await prisma.paymentEvent.deleteMany({ where: { attempt: { orderId: { in: orderIds } } } });
   await prisma.paymentAttempt.deleteMany({ where: { orderId: { in: orderIds } } });
-  await prisma.order.deleteMany({ where: { userId } });
+  await prisma.order.deleteMany({ where: { userId: { in: [userId, otherUserId] } } });
   await prisma.product.deleteMany({ where: { id: productId } });
   await prisma.user.deleteMany({ where: { id: { in: [userId, otherUserId] } } });
 });
@@ -116,8 +116,8 @@ describe.skipIf(!enabled)('payment ledger and reservation lifecycle on isolated 
   });
   it('does not bind the same provider payment to two orders', async () => {
     const first = await pendingPayment(); const second = await pendingPayment();
-    const thirdOrder = await createReservedOrder(userId, normalizeOrderInput({ idempotencyKey: randomUUID(), items: [{ productId, quantity: 1 }], shippingAddress: address }));
-    const unbound = await beginPaymentAttempt(userId, thirdOrder.id, 'qa_psp');
+    const thirdOrder = await createReservedOrder(otherUserId, normalizeOrderInput({ idempotencyKey: randomUUID(), items: [{ productId, quantity: 1 }], shippingAddress: address }));
+    const unbound = await beginPaymentAttempt(otherUserId, thirdOrder.id, 'qa_psp');
     await expect(bindProviderPayment(unbound.id, 'qa_psp', first.event.externalPaymentId)).rejects.toMatchObject({ status: 409 });
     expect(second.attempt.id).not.toBe(first.attempt.id);
   });
