@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import { OOTDComments } from "./OOTDComments";
 
 const page = {
@@ -49,6 +50,57 @@ describe("OOTDComments", () => {
     resolvePost?.(new Response(JSON.stringify({ success: true, data: created }), { status: 201 }));
     expect(await screen.findByText("새 댓글")).toBeTruthy();
     expect(onCountChange).toHaveBeenCalledWith(1);
+  });
+
+  it.each([
+    ["COMMENT_TOO_FREQUENT", /Too many attempts/],
+    ["COMMENT_POST_LIMIT", /10 comments an hour/],
+    ["COMMENT_DAILY_LIMIT", /today's comment limit/],
+    [undefined, /Could not post the comment/],
+  ])("%s 응답은 맞는 안내를 보여 주고 쓰던 댓글을 유지한다", async (code, message) => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, code }), { status: 429 }));
+    render(<OOTDComments postId="p1" initialCount={1} currentUserId="u1" authStatus="authenticated" onCountChange={vi.fn()} onRequireLogin={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand comments (1)" }));
+    await screen.findByText("멋진 룩이에요");
+    fireEvent.change(screen.getByLabelText("Comment content"), { target: { value: "쓰던 댓글" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByDisplayValue("쓰던 댓글")).toBeTruthy();
+  });
+
+  it.each([
+    ["COMMENT_TOO_FREQUENT", /요청이 너무 잦아요/],
+    ["COMMENT_POST_LIMIT", /한 시간에 댓글을 10개까지/],
+    ["COMMENT_DAILY_LIMIT", /오늘 쓸 수 있는 댓글을 모두/],
+  ])("%s 안내를 한국어로도 보여 준다", async (code, message) => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, code }), { status: 429 }));
+    render(<LanguageProvider initialLocale="ko"><OOTDComments postId="p1" initialCount={1} currentUserId="u1" authStatus="authenticated" onCountChange={vi.fn()} onRequireLogin={vi.fn()} /></LanguageProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "댓글 펼치기 (1)" }));
+    await screen.findByText("멋진 룩이에요");
+    fireEvent.change(screen.getByLabelText("댓글 내용"), { target: { value: "쓰던 댓글" } });
+    fireEvent.click(screen.getByRole("button", { name: "댓글 작성" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+
+  it("다음 시작점이던 댓글을 지우면 남은 마지막 댓글부터 이어 받는다", async () => {
+    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
+    const older = { ...page.data.items[0], id: "c0", content: "마지막" };
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { items: [page.data.items[0], older], nextCursor: "c0" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { items: [{ ...older, id: "c-1", content: "더 오래된 댓글" }], nextCursor: null } }), { status: 200 }));
+    render(<OOTDComments postId="p1" initialCount={3} currentUserId="u1" authStatus="authenticated" onCountChange={vi.fn()} onRequireLogin={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand comments (3)" }));
+    await screen.findByText("마지막");
+    fireEvent.click(screen.getAllByRole("button", { name: /Delete/ })[1]!);
+    await waitFor(() => expect(screen.queryByText("마지막")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Load earlier comments" }));
+    expect(await screen.findByText("더 오래된 댓글")).toBeTruthy();
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/ootd/p1/comments?cursor=c1");
   });
 
   it("삭제 실패 시 댓글을 유지하고 성공 후에만 제거한다", async () => {

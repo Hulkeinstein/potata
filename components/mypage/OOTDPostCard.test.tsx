@@ -39,6 +39,14 @@ describe("OOTDPostCard", () => {
     expect(screen.getByText("기존 룩")).toBeTruthy();
   });
 
+  it("수정이 너무 잦으면 전용 안내를 보여 준다", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: false, code: "EDIT_TOO_FREQUENT" }), { status: 429 }));
+    render(<OOTDPostCard item={item} onChange={vi.fn()} onDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("수정 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요.");
+  });
+
   it("삭제 확인을 취소하면 요청과 row 제거를 하지 않는다", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const fetchMock = vi.spyOn(globalThis, "fetch");

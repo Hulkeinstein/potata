@@ -19,6 +19,13 @@ type Props = {
   readonly onRequireLogin: () => void;
 };
 
+const FAILURE_MESSAGES = new Map([
+  ["COMMENT_TOO_FREQUENT", "tooFrequent"],
+  ["COMMENT_POST_LIMIT", "commentPostLimit"],
+  ["COMMENT_DAILY_LIMIT", "commentDailyLimit"],
+] as const);
+type FailureCode = Parameters<typeof FAILURE_MESSAGES.get>[0];
+
 export function OOTDComments({ postId, initialCount, currentUserId, authStatus, onCountChange, onRequireLogin }: Props) {
   const { locale } = useLanguage();
   const t = socialMessages[locale];
@@ -77,10 +84,10 @@ export function OOTDComments({ postId, initialCount, currentUserId, authStatus, 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: trimmed }),
       });
-      const json = (await response.json()) as ApiResponse<OOTDCommentItem>;
+      const json = (await response.json()) as ApiResponse<OOTDCommentItem> & { code?: string };
       if (handleOnboardingRequired(json, sharedMessages[locale])) return;
       if (!response.ok || !json.success || !json.data) {
-        setError(t.commentFailed);
+        setError(t[FAILURE_MESSAGES.get(json.code as FailureCode) ?? "commentFailed"]);
         return;
       }
       const created = json.data;
@@ -104,7 +111,10 @@ export function OOTDComments({ postId, initialCount, currentUserId, authStatus, 
         setError(t.removeFailed);
         return;
       }
+      const remaining = items.filter((item) => item.id !== comment.id);
       setItems((current) => current.filter((item) => item.id !== comment.id));
+      // 지운 댓글이 다음 페이지의 시작점이었으면 남은 마지막 댓글로 옮긴다.
+      setNextCursor((cursor) => (cursor === comment.id ? remaining.at(-1)?.id ?? cursor : cursor));
       onCountChange(-1);
     } catch {
       setError(t.removeFailed);

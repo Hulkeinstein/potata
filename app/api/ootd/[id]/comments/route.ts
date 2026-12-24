@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import type { OOTDCommentItem } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { requireCompletedProfile } from "@/lib/onboarding-gate";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
 const PAGE_SIZE = 20;
+const QUERY_SIZE = PAGE_SIZE + 1;
 const publicAuthor = { id: true, name: true, handle: true, avatar: true } as const;
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -42,21 +44,16 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     if (!post) {
       return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
     }
-    if (cursor) {
-      const validCursor = await prisma.oOTDComment.findFirst({
-        where: { id: cursor, postId },
-        select: { id: true },
-      });
-      if (!validCursor) {
-        return NextResponse.json({ success: false, error: "Invalid cursor" }, { status: 400 });
-      }
-    }
+    // 그 사이 지워졌거나 이 게시물의 댓글이 아니면 첫 페이지를 돌려준다. 화면이 중복을 뺀다.
+    const start = cursor
+      ? await prisma.oOTDComment.findFirst({ where: { id: cursor, postId }, select: { id: true } })
+      : null;
 
     const rows = await prisma.oOTDComment.findMany({
       where: { postId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: PAGE_SIZE,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      take: QUERY_SIZE,
+      ...(start ? { cursor: { id: start.id }, skip: 1 } : {}),
       select: {
         id: true,
         postId: true,
@@ -66,11 +63,12 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       },
     });
     const viewerId = session?.user?.id;
+    const items = rows.slice(0, PAGE_SIZE);
     return NextResponse.json({
       success: true,
       data: {
-        items: rows.map((row) => mapComment(row, viewerId)),
-        nextCursor: rows.length === PAGE_SIZE ? rows[PAGE_SIZE - 1]?.id ?? null : null,
+        items: items.map((row) => mapComment(row, viewerId)),
+        nextCursor: rows.length > PAGE_SIZE ? items[PAGE_SIZE - 1]?.id ?? null : null,
       },
     });
   } catch (error) {
@@ -87,6 +85,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     }
     const profileBlock = await requireCompletedProfile(session.user.id);
     if (profileBlock) return profileBlock;
+    const burstLimit = await limitActivity("comment", session.user.id);
+    if (burstLimit) return burstLimit;
     const { id: postId } = await params;
     const parsedBody = await readJsonBody<unknown>(request);
     if (!parsedBody.ok) {
@@ -108,6 +108,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     if (!post) {
       return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
     }
+
+    // 잘못된 요청이 하루 횟수를 쓰지 않도록 저장 직전에 센다.
+    const activityLimit =
+      (await limitActivity("commentOnPost", session.user.id, postId)) ?? (await limitActivity("commentDaily", session.user.id));
+    if (activityLimit) return activityLimit;
 
     const comment = await prisma.$transaction(async (tx) => {
       const created = await tx.oOTDComment.create({

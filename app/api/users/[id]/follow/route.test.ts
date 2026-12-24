@@ -41,6 +41,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 import { POST } from "./route";
 import type { NextRequest } from "next/server";
 
@@ -56,6 +57,8 @@ function makeReq(body?: Record<string, unknown>): NextRequest {
     json: async () => body ?? {},
   } as unknown as NextRequest;
 }
+
+beforeEach(() => resetRateLimitsForTests());
 
 describe("POST /api/users/[id]/follow", () => {
   beforeEach(() => {

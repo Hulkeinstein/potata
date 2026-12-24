@@ -28,12 +28,15 @@ describe("ProductPostCard", () => {
     expect((init?.body as FormData).getAll("keepImageUrls")).toEqual(["/review.jpg"]);
   });
 
-  it("리뷰 수정이 너무 잦으면 전용 안내를 보여 준다", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: false, code: "REVIEW_TOO_FREQUENT" }), { status: 429 }));
-    render(<ProductPostCard item={review} onChange={vi.fn()} onDelete={vi.fn()} />);
+  it.each([
+    [review, "REVIEW_TOO_FREQUENT", "리뷰 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요."],
+    [question, "EDIT_TOO_FREQUENT", "수정 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요."],
+  ])("수정이 너무 잦으면 전용 안내를 보여 준다", async (target, code, message) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: false, code }), { status: 429 }));
+    render(<ProductPostCard item={target} onChange={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "수정" }));
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("리뷰 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요.");
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
   });
 
   it("Q&A 수정 성공 시 서버가 정규화한 내용을 반영한다", async () => {

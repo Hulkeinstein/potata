@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
+import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 
@@ -77,6 +78,9 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
       const likeCount = await prisma.oOTDLike.count({ where: { postId } });
       return NextResponse.json({ success: true, data: { postId, liked: false, likeCount } });
     }
+
+    const activityLimit = (await limitActivity("like", userId)) ?? (await limitActivity("likeOnPost", userId, postId));
+    if (activityLimit) return activityLimit;
 
     // 존재하는 게시물만 좋아요 가능
     let outcome: { readonly kind: "missing" | "liked" | "unliked" };

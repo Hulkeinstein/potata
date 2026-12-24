@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { Star, Trash2, Pencil, X, Plus } from "lucide-react";
 import Image from "next/image";
+import { LoadMore } from "@/components/product/LoadMore";
 import { StarRating } from "@/components/product/StarRating";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
@@ -29,6 +30,10 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
   // 목록 상태
   const [data, setData] = useState<ReviewListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  // 목록을 새로 받거나 상품이 바뀌면 늦게 온 이전 응답을 버린다.
+  const loadId = useRef(0);
 
   // 폼 상태
   const [editing, setEditing] = useState(false);
@@ -82,21 +87,52 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
   };
 
   const loadReviews = useCallback(async () => {
+    const id = ++loadId.current;
     setLoading(true);
+    setLoadingMore(false);
+    setMoreFailed(false);
     try {
       const res = await fetch(`/api/products/${productId}/reviews`);
       const json = await res.json();
+      if (id !== loadId.current) return;
       if (json.success && json.data) {
         const listData = json.data as ReviewListResponse;
-        setData(listData);
+        const { myReview: own, reviews } = listData;
+        // 뒤 페이지에 있는 본인 리뷰도 바로 고칠 수 있게 맨 위에 둔다.
+        setData(own && !reviews.some((review) => review.id === own.id) ? { ...listData, reviews: [own, ...reviews] } : listData);
         // 자동 prefill 제거 — 수정 클릭 시 명시적 세팅으로 대체
       }
     } catch {
       // 로드 실패는 조용히 처리 — 빈 상태로 렌더
     } finally {
-      setLoading(false);
+      if (id === loadId.current) setLoading(false);
     }
   }, [productId]);
+
+  const loadMore = async (cursor: string) => {
+    const id = loadId.current;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const res = await fetch(`/api/products/${productId}/reviews?cursor=${encodeURIComponent(cursor)}`);
+      const json = await res.json();
+      if (id !== loadId.current) return;
+      if (!json.success || !json.data) {
+        setMoreFailed(true);
+        return;
+      }
+      const next = json.data as ReviewListResponse;
+      setData((current) => {
+        if (!current) return next;
+        const seen = new Set(current.reviews.map((item) => item.id));
+        return { ...current, reviews: [...current.reviews, ...next.reviews.filter((item) => !seen.has(item.id))], nextCursor: next.nextCursor };
+      });
+    } catch {
+      if (id === loadId.current) setMoreFailed(true);
+    } finally {
+      if (id === loadId.current) setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     // Synchronize this product with its remote reviews.
@@ -440,6 +476,7 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
           ))}
         </div>
       ) : data && data.reviews.length > 0 ? (
+        <>
         <ul className="space-y-4">
           {data.reviews.map((review) => (
             <li
@@ -514,6 +551,10 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
             </li>
           ))}
         </ul>
+        {data.nextCursor && (
+          <LoadMore loading={loadingMore} failed={moreFailed} onLoad={() => data.nextCursor && void loadMore(data.nextCursor)} />
+        )}
+        </>
       ) : (
         /* 빈 상태 — ProductDetailClient 톤 일치 */
         <div className="py-20 flex flex-col items-center justify-center text-center gap-3 bg-zinc-900/20 rounded-xl border border-white/5">

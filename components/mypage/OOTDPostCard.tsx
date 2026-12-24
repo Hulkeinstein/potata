@@ -19,8 +19,8 @@ export function OOTDPostCard({ item, onChange, onDelete }: { readonly item: MyOO
     setPending(true); setError(null);
     try {
       const response = await fetch(`/api/ootd/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caption }) });
-      const json = (await response.json()) as { readonly success: boolean; readonly data?: { readonly caption: string | null }; readonly error?: string };
-      if (!response.ok || !json.success || !json.data) { setError("수정하지 못했어요."); return; }
+      const json = (await response.json()) as { readonly success: boolean; readonly data?: { readonly caption: string | null }; readonly error?: string; readonly code?: string };
+      if (!response.ok || !json.success || !json.data) { setError(json.code === "EDIT_TOO_FREQUENT" ? "수정 요청이 너무 잦습니다. 몇 분 뒤에 다시 시도해 주세요." : "수정하지 못했어요."); return; }
       onChange({ ...item, caption: json.data.caption }); setEditing(false);
     } catch { setError("네트워크 오류가 발생했어요."); } finally { setPending(false); }
   };
