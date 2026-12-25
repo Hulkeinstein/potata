@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { hasPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 
 const MAX_ATTEMPTS = 5;
@@ -15,7 +16,7 @@ export async function verifyAdminReauth(userId: string, password: string): Promi
   if (current && current.resetAt <= now) attempts.delete(userId);
   if (!password || password.length > 200) return false;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
-  const valid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
+  const valid = user && hasPassword(user.passwordHash) ? await bcrypt.compare(password, user.passwordHash) : false;
   if (valid) attempts.delete(userId);
   else attempts.set(userId, { count: (attempts.get(userId)?.count ?? 0) + 1, resetAt: now + WINDOW_MS });
   return valid;

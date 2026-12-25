@@ -6,6 +6,7 @@ import { parseAdminCommand } from "@/lib/benefits/admin-command";
 import { AdminReauthRateLimitError, verifyAdminReauth } from "@/lib/benefits/admin-reauth";
 import { consumeGoogleStepUp } from "@/lib/benefits/admin-step-up";
 import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
+import { hasPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
@@ -21,7 +22,7 @@ export async function GET() {
   const gate = await adminSession();
   if (gate.error) return gate.error;
   const user = await prisma.user.findUnique({ where: { id: gate.userId }, select: { passwordHash: true } });
-  return NextResponse.json({ success: true, data: { ...(await listAdminBenefits()), reauthMethod: user?.passwordHash ? "PASSWORD" : "GOOGLE" } });
+  return NextResponse.json({ success: true, data: { ...(await listAdminBenefits()), reauthMethod: hasPassword(user?.passwordHash) ? "PASSWORD" : "GOOGLE" } });
 }
 
 export async function POST(request: Request) {

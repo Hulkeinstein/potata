@@ -10,10 +10,15 @@ vi.mock("next-auth", () => ({ default: (config: NextAuthConfig) => { captured.se
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/auth-providers", () => ({ authorizeCredentials, syncOAuthUser: vi.fn() }));
 import "@/auth";
+import { authLogger } from "@/lib/auth-logger";
 
 type CredentialsOptions = { authorize: (credentials: Record<string, unknown>, request: Request) => Promise<unknown> };
 
 describe("auth.ts Credentials 배선", () => {
+  it("오류 기록은 공용 logger를 쓴다", () => {
+    expect(captured.get("auth")?.logger).toBe(authLogger);
+  });
+
   it("로그인 요청의 발신지 IP(x-forwarded-for 첫 값)를 authorizeCredentials 에 넘긴다", async () => {
     const providers = captured.get("auth")?.providers ?? [];
     const credentials = providers.find((provider) => typeof provider === "object" && "id" in provider && provider.id === "credentials") as

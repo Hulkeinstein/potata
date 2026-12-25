@@ -47,3 +47,26 @@ describe("Google prelaunch account exception", () => {
     expect(await attempt("other@example.com")).toBe(true);
   });
 });
+
+describe("Google email verification", () => {
+  const completed = { email: "other@example.com", emailVerified: true, onboardingCompletedAt: new Date() };
+  const incomplete = { ...completed, onboardingCompletedAt: null };
+  const members = [["completed", completed], ["incomplete", incomplete], ["new", null]] as const;
+
+  describe.each(["true", "false"])("with sign-up ready=%s", (ready) => {
+    beforeEach(() => vi.stubEnv("LEGAL_DOCS_PRODUCTION_READY", ready));
+
+    it.each(members)("rejects an unverified email for a %s member", async (_label, member) => {
+      findUser.mockResolvedValue(member);
+      expect(await attempt("other@example.com", false)).toBe(false);
+      expect(sync).not.toHaveBeenCalled();
+    });
+    it.each(members)("rejects a missing verification value for a %s member", async (_label, member) => {
+      findUser.mockResolvedValue(member);
+      const callback = captured.get("auth")?.callbacks?.signIn;
+      const result = await callback?.({ user: { id: "google-id", email: "other@example.com" }, account: { provider: "google", type: "oauth", providerAccountId: "google-id" }, profile: { email: "other@example.com" } });
+      expect(result).toBe(false);
+      expect(sync).not.toHaveBeenCalled();
+    });
+  });
+});

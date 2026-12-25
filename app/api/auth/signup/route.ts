@@ -11,6 +11,7 @@ import {
 import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isLegalSignupReady } from "@/lib/onboarding";
+import { findPasswordProblem } from "@/lib/password-policy";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import type { SignupRequest } from "@/types";
@@ -68,11 +69,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      return NextResponse.json(
-        { success: false, error: `비밀번호는 ${MIN_PASSWORD_LENGTH}자 이상이어야 합니다.` },
-        { status: 400 }
-      );
+    const passwordProblem = findPasswordProblem(password);
+    if (passwordProblem) {
+      const error = passwordProblem === "short"
+        ? `비밀번호는 ${MIN_PASSWORD_LENGTH}자 이상이어야 합니다.`
+        : "비밀번호가 너무 깁니다. 더 짧게 입력해주세요.";
+      return NextResponse.json({ success: false, error }, { status: 400 });
     }
 
     const existingUser = await prisma.user.findUnique({

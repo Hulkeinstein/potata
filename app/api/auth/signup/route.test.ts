@@ -92,6 +92,14 @@ describe("signup route", () => {
     expect((await POST(signupRequest(undefined, " ".repeat(10)))).status).toBe(400);
   });
 
+  it.each([["a".repeat(7), "비밀번호는 8자 이상이어야 합니다."], ["가".repeat(25), "비밀번호가 너무 깁니다. 더 짧게 입력해주세요."]])("길이 규칙에 맞지 않으면 이유와 함께 400: %j", async (password, error) => {
+    const response = await POST(signupRequest(undefined, password));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ success: false, error });
+    expect(bcrypt.hash).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("production에서는 표식을 HTTPS로만 보낸다", async () => {
     vi.stubEnv("NODE_ENV", "production");
 

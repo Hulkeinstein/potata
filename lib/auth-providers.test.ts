@@ -67,6 +67,13 @@ describe("authorizeCredentials", () => {
     expect(vi.mocked(consumeRateLimit).mock.calls.map(([key]) => key)).toEqual([`login-ip:${IP}`, "login:a@b.com"]);
   });
 
+  it("잠금 값이 저장된 유저는 비교하지 않고 null", async () => {
+    userFindUnique.mockResolvedValue({ ...verifiedUser, passwordHash: "!locked-value" });
+    bcryptCompare.mockResolvedValue(true);
+    expect(await authorizeCredentials("a@b.com", "!locked-value", IP)).toBeNull();
+    expect(bcryptCompare).not.toHaveBeenCalled();
+  });
+
   it("미인증(emailVerified=false) 유저면 null", async () => {
     userFindUnique.mockResolvedValue({ ...verifiedUser, emailVerified: false });
     expect(await authorizeCredentials("a@b.com", "pw", IP)).toBeNull();
