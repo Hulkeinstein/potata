@@ -146,7 +146,8 @@ export async function POST(
     }
     const rating = Number(form.get("rating"));
     const commentRaw = form.get("comment");
-    const comment = typeof commentRaw === "string" ? commentRaw : null;
+    // form 전송은 줄바꿈을 CRLF로 바꾼다. 화면과 같은 글자 수로 세도록 되돌린다.
+    const comment = typeof commentRaw === "string" ? commentRaw.replace(/\r\n/g, "\n") : null;
     const files = form
       .getAll("images")
       .filter((f): f is File => f instanceof File);

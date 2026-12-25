@@ -58,7 +58,8 @@ export async function POST(req: NextRequest) {
     }
     const files = form.getAll("images").filter((f): f is File => f instanceof File);
     const captionRaw = form.get("caption");
-    const caption = typeof captionRaw === "string" && captionRaw.trim() ? captionRaw.trim() : null;
+    // form 전송은 줄바꿈을 CRLF로 바꾼다. 화면과 같은 글자 수로 세도록 되돌린다.
+    const caption = typeof captionRaw === "string" && captionRaw.trim() ? captionRaw.replace(/\r\n/g, "\n").trim() : null;
     const productIds = [
       ...new Set(form.getAll("productIds").map((v) => String(v)).filter((v) => v.length > 0)),
     ];

@@ -253,6 +253,13 @@ describe("POST /api/ootd — 한도와 사진 처리 순서", () => {
     vi.mocked(console.warn).mockRestore();
   });
 
+  it("전송 중 줄바꿈이 CRLF로 바뀌어도 화면과 같은 글자 수로 세고 원래 줄바꿈으로 저장한다", async () => {
+    const written = (("가".repeat(99) + "\n").repeat(20)).slice(0, -1) + "가";
+    expect(written).toHaveLength(2000);
+    expect((await POST(postReq([jpeg()], { caption: written.replace(/\n/g, "\r\n") }))).status).toBe(200);
+    expect(postCreate.mock.calls[0][0].data.caption).toBe(written);
+  });
+
   it("글 2000자와 태그 10개는 통과한다", async () => {
     const productIds = Array.from({ length: 10 }, (_, i) => `p${i}`);
     expect((await POST(postReq([jpeg()], { caption: "가".repeat(2000), productIds }))).status).toBe(200);
