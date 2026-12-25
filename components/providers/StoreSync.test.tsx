@@ -142,6 +142,50 @@ describe("guest cart ownership and transfer", () => {
         await waitFor(() => expect(writes).toHaveLength(1));
         expect(writes[0].map((line) => [line.product.id, line.quantity])).toEqual([["held", 3], ["other-device", 1]]);
     });
+    it("keeps items added on another device when the first load after restoring fails", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        holdCart({ ownerId: "a", items: [item("held")], transfer: "replace" });
+        server = [item("other-device")]; login();
+        const implementation = fetchMock.getMockImplementation()!;
+        let first = true;
+        fetchMock.mockImplementation(async (...args) => {
+            if (args[0] === "/api/cart" && first) { first = false; throw Error("offline"); }
+            return implementation(...args);
+        });
+        render(<StoreSync />);
+        await waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+        await act(async () => { window.dispatchEvent(new Event("online")); });
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(ids(writes[0])).toEqual(["held", "other-device"]);
+        expect(readHeldCart()).toBeNull();
+        vi.mocked(console.warn).mockRestore();
+    });
+    it("drops a held cart when this browser still shows another member's unsaved cart", async () => {
+        holdCart({ ownerId: "a", items: [item("held")], transfer: "replace" });
+        useCartStore.getState().setOwnership("b", [item("b-unsaved")], "replace");
+        server = [item("a-saved")]; login();
+        render(<StoreSync />);
+        await waitFor(() => expect(ids(useCartStore.getState().items)).toEqual(["a-saved"]));
+        expect(readHeldCart()).toBeNull();
+        expect(writes).toHaveLength(0);
+    });
+    it("does not bring back an item removed while a restored cart is loading", async () => {
+        let resolve!: () => void;
+        holdCart({ ownerId: "a", items: [item("removed"), item("kept")], transfer: "replace" });
+        server = [item("removed"), item("kept")]; login();
+        const implementation = fetchMock.getMockImplementation()!;
+        let first = true;
+        fetchMock.mockImplementation((...args) => {
+            if (args[0] === "/api/cart" && first) { first = false; return new Promise((r) => { resolve = () => r(response(server)); }); }
+            return implementation(...args);
+        });
+        render(<StoreSync />);
+        await waitFor(() => expect(resolve).toBeTypeOf("function"));
+        useCartStore.getState().removeItem(item("removed"));
+        await act(async () => { resolve(); });
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(ids(writes[0])).toEqual(["kept"]);
+    });
     it("holds this tab's unsaved cart even when another tab has rewritten the stored one", async () => {
         useCartStore.getState().setOwnership("a", [item("unsaved")], "replace");
         localStorage.setItem("cart-storage", JSON.stringify({ state: { items: [item("old")], ownerId: "a", transfer: "none" }, version: 1 }));
@@ -365,10 +409,10 @@ describe("cart kept across a sign-in that ended without signing out", () => {
         fetchMock.mockImplementation((...args) => args[0] === "/api/cart" && fail ? Promise.reject(Error("offline")) : implementation(...args));
         login("a"); view.rerender(<StoreSync />);
         await waitFor(() => expect(useCartStore.getState()).toMatchObject({ ownerId: "a", transfer: "replace" }));
-        expect(readHeldCart()).toBeNull();
         fail = false; view.unmount(); render(<StoreSync />);
         await waitFor(() => expect(useCartStore.getState().transfer).toBe("none"));
         expect(server.map((line) => line.quantity)).toEqual([2]);
+        expect(readHeldCart()).toBeNull();
     });
     it("tells a member without unsaved items only to sign in again, and can be dismissed", async () => {
         ended = true; login("a");

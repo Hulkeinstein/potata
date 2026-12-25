@@ -111,7 +111,6 @@ export function StoreSync() {
             if (!useCartStore.getState().hasHydrated) await useCartStore.persist.rehydrate();
             if (!active()) return;
             let cart = useCartStore.getState();
-            let restoredReplace = false;
             if (!userId) {
                 const own = cart; // 다른 탭이 저장 값을 다시 썼어도 이 탭이 저장하지 못한 것을 잃지 않게 한다
                 if (cart.ownerId !== null) {
@@ -137,11 +136,12 @@ export function StoreSync() {
                 // 보존해 둔 장바구니는 같은 회원이 다시 로그인했을 때만 되살린다. 그 사이 담은 것이 있으면 합친다.
                 if (held.ownerId === userId && cart.ownerId === null) {
                     cart.setOwnership(userId, cart.items.length ? mergeGuestCart(held.items, cart.items) : held.items, held.transfer);
-                    restoredReplace = held.transfer === "replace";
                     cart = useCartStore.getState();
                 }
-                clearHeldCart();
             }
+            // 전체를 바꾸는 저장이면 서버 목록과 합칠 때까지 보존분을 남긴다 — 첫 조회가 실패해도 다음 시도에서 합칠 수 있다.
+            const restored = held?.ownerId === userId && held.transfer === "replace" && cart.ownerId === userId && cart.transfer === "replace" ? held : null;
+            if (held && !restored) clearHeldCart();
             // Claim the anonymous cart before network I/O. Failure binds it to this
             // account; signing out or switching accounts discards it, never re-merges it.
             if (cart.ownerId === null) {
@@ -176,10 +176,12 @@ export function StoreSync() {
                     current.setOwnership(userId, mergeGuestCart(server, current.items), "replace");
                     await saveCart();
                 } else if (current.transfer === "replace") {
-                    if (restoredReplace) {
+                    if (restored) {
                         // 보존한 동안 다른 기기에서 담은 상품은 남긴다. 같은 상품은 보존한 수량을 쓴다(더하지 않는다).
-                        const own = new Set(current.items.map(itemKey));
+                        // 되살린 뒤 회원이 지운 상품은 다시 넣지 않는다.
+                        const own = new Set([...restored.items, ...beforeLoad, ...current.items].map(itemKey));
                         current.setOwnership(userId, [...current.items, ...server.filter((line) => !own.has(itemKey(line)))], "replace");
+                        clearHeldCart();
                     }
                     await saveCart();
                 } else {
