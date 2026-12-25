@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { getSession, useSession } from "next-auth/react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { useWishlistStore } from "@/store/wishlist-store";
-import { useCartStore } from "@/store/cart-store";
+import { clearHeldCart, holdCart, readHeldCart, useCartStore } from "@/store/cart-store";
 import { useStudioStore } from "@/store/studio-store";
 import { mergeGuestCart } from "@/lib/merge-guest-cart";
 import type { ApiResponse, WishlistGetData, CartGetData, RecentsGetData } from "@/types";
+
+// 서버가 이 화면의 로그인을 더 이상 인정하지 않는다는 표시(다른 실패와 구분한다).
+const SIGN_IN_ENDED = new Error("Sign-in ended");
 
 /** Account-owned caches never become anonymous carts. Transfers persist a replacement
  * snapshot before PUT, so retrying an ambiguous network failure cannot add twice. */
@@ -15,6 +22,9 @@ export function StoreSync() {
     const userId = status === "authenticated" ? session?.user?.id : undefined;
     const identity = status === "loading" ? "loading" : userId ?? "guest";
     const [retry, setRetry] = useState(0);
+    const [notice, setNotice] = useState<{ readonly cart: boolean } | null>(null);
+    const { locale } = useLanguage();
+    const pathname = usePathname();
 
     useEffect(() => {
         const retrySync = () => setRetry((value) => value + 1);
@@ -33,6 +43,7 @@ export function StoreSync() {
         const options = { signal: controller.signal };
         const readCart = async () => {
             const res = await fetch("/api/cart", options);
+            if (res.status === 401) throw SIGN_IN_ENDED;
             if (!res.ok) throw new Error("Cart load failed");
             const json = await res.json() as ApiResponse<CartGetData>;
             if (!json.success || !json.data) throw new Error("Cart load failed");
@@ -54,6 +65,7 @@ export function StoreSync() {
                             productId: item.product.id, size: item.size ?? "", color: item.color ?? "", quantity: item.quantity,
                         })) }),
                     });
+                    if (res.status === 401) throw SIGN_IN_ENDED;
                     if (!res.ok) throw new Error("Cart save failed");
                     const result = await res.json() as ApiResponse<unknown>;
                     if (!result.success) throw new Error("Cart save failed");
@@ -72,27 +84,58 @@ export function StoreSync() {
                 writing = false;
             }
         };
+        const reportFailure = (error: unknown) => {
+            if (!active()) return;
+            if (error !== SIGN_IN_ENDED) {
+                console.warn("[StoreSync] Cart sync pending; retry on reconnect or reload.");
+                return;
+            }
+            // 화면에 남은 로그인 상태가 서버와 다르다. 서버에 다시 물어 이 화면의 상태를 맞춘다.
+            // 저장하지 못한 장바구니가 있었는지는 상태가 바뀌기 전에 본다(바뀌면 아래에서 따로 보존한다).
+            const cart = useCartStore.getState().transfer !== "none";
+            void getSession().then((current) => {
+                if (!current) setNotice({ cart });
+            });
+        };
         const unsubscribe = useCartStore.subscribe((state, previous) => {
             if (applyingServer || !ready || !userId || !active() || state.ownerId !== userId || state.items === previous.items) return;
             state.setOwnership(userId, state.items, "replace");
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => {
-                void saveCart().catch(() => {
-                    if (active()) console.warn("[StoreSync] Cart sync pending; retry on reconnect or reload.");
-                });
+                void saveCart().catch(reportFailure);
             }, 600);
         });
 
         void (async () => {
             if (!useCartStore.getState().hasHydrated) await useCartStore.persist.rehydrate();
             if (!active()) return;
-            const cart = useCartStore.getState();
+            let cart = useCartStore.getState();
             if (!userId) {
-                if (cart.ownerId !== null) cart.setOwnership(null, []);
+                if (cart.ownerId !== null) {
+                    // 직접 로그아웃은 저장 값을 먼저 비운다(clearCartForSignOut). 다른 탭에서 한 것도 여기서 보인다.
+                    await useCartStore.persist.rehydrate();
+                    if (!active()) return;
+                    cart = useCartStore.getState();
+                }
+                if (cart.ownerId !== null) {
+                    // 직접 로그아웃한 것이 아닌데 로그인이 끝났다. 서버에 저장하지 못한 장바구니만 회원 id와 함께 보존하고
+                    // 화면에서는 비운다 — 로그인하지 않은 화면에 계정의 장바구니를 보여 주지 않는다.
+                    if (cart.transfer !== "none") holdCart({ ownerId: cart.ownerId, items: cart.items, transfer: cart.transfer });
+                    cart.setOwnership(null, []);
+                }
                 useWishlistStore.getState().loadFromServer([]);
                 useStudioStore.getState().loadRecentsFromServer([]);
                 try { localStorage.removeItem("wishlist-storage"); } catch { /* Storage unavailable. */ }
                 return;
+            }
+            const held = readHeldCart();
+            if (held) {
+                // 보존해 둔 장바구니는 같은 회원이 다시 로그인했을 때만 되살린다. 그 사이 담은 것이 있으면 합친다.
+                if (held.ownerId === userId && cart.ownerId === null) {
+                    cart.setOwnership(userId, cart.items.length ? mergeGuestCart(held.items, cart.items) : held.items, held.transfer);
+                    cart = useCartStore.getState();
+                }
+                clearHeldCart();
             }
             // Claim the anonymous cart before network I/O. Failure binds it to this
             // account; signing out or switching accounts discards it, never re-merges it.
@@ -148,9 +191,12 @@ export function StoreSync() {
                         await saveCart();
                     } else current.setOwnership(userId, server);
                 }
-                if (active()) ready = true;
-            } catch {
-                if (active()) console.warn("[StoreSync] Cart sync pending; retry on reconnect or reload.");
+                if (active()) {
+                    ready = true;
+                    setNotice(null);
+                }
+            } catch (error) {
+                reportFailure(error);
             }
         })();
 
@@ -161,5 +207,13 @@ export function StoreSync() {
         };
     }, [status, userId, identity, retry]);
 
-    return null;
+    if (!notice) return null;
+    const text = sharedMessages[locale];
+    return (
+        <div role="status" className="fixed bottom-4 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-zinc-200 shadow-2xl">
+            <p className="flex-1">{text.signInEnded}{notice.cart ? ` ${text.signInEndedCart}` : ""}</p>
+            <Link href={`/login?callbackUrl=${encodeURIComponent(pathname ?? "/")}`} className="font-bold text-brand-neon">{text.login}</Link>
+            <button type="button" aria-label={text.dismiss} onClick={() => setNotice(null)} className="text-zinc-400 hover:text-white">×</button>
+        </div>
+    );
 }

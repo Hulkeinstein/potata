@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // vi.hoisted: mock 참조를 vi.mock 호이스팅보다 먼저 초기화 (TDZ 회피)
 const { userFindUnique, userUpsert, bcryptCompare } = vi.hoisted(() => ({
@@ -26,8 +26,9 @@ vi.mock("@/lib/rate-limit", async (importOriginal) => {
   return { ...actual, consumeRateLimit: vi.fn(actual.consumeRateLimit) };
 });
 
-import { authorizeCredentials, syncOAuthUser } from "./auth-providers";
+import { authorizeCredentials, refreshSessionToken, SESSION_MAX_LIFETIME_SECONDS, signInSessionToken, syncOAuthUser } from "./auth-providers";
 import { consumeRateLimit, resetRateLimitsForTests } from "./rate-limit";
+import { sessionStamp } from "./session-stamp";
 
 const verifiedUser = {
   id: "u1",
@@ -41,6 +42,12 @@ const verifiedUser = {
 beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimitsForTests();
+  vi.stubEnv("AUTH_SECRET", "unit-test-secret");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const IP = "203.0.113.7";
@@ -63,7 +70,10 @@ describe("authorizeCredentials", () => {
 
     expect(await authorizeCredentials(" A@B.com ", "pw", IP)).toMatchObject({ id: "u1" });
 
-    expect(userFindUnique).toHaveBeenCalledWith({ where: { email: "a@b.com" } });
+    expect(userFindUnique).toHaveBeenCalledWith({
+      where: { email: "a@b.com" },
+      select: { id: true, email: true, name: true, avatar: true, passwordHash: true, emailVerified: true },
+    });
     expect(vi.mocked(consumeRateLimit).mock.calls.map(([key]) => key)).toEqual([`login-ip:${IP}`, "login:a@b.com"]);
   });
 
@@ -100,7 +110,19 @@ describe("authorizeCredentials", () => {
       email: "a@b.com",
       name: "A",
       image: null,
+      sessionStamp: sessionStamp("u1", verifiedUser.passwordHash),
     });
+  });
+
+  it("비교한 행을 다시 읽지 않고 그 행의 값으로 상태 값을 만든다", async () => {
+    userFindUnique.mockResolvedValueOnce(verifiedUser).mockResolvedValue({ ...verifiedUser, passwordHash: "$2a$10$newer" });
+    bcryptCompare.mockResolvedValue(true);
+
+    const user = await authorizeCredentials("a@b.com", "pw", IP);
+
+    expect(bcryptCompare).toHaveBeenCalledWith("pw", verifiedUser.passwordHash);
+    expect(user?.sessionStamp).toBe(sessionStamp("u1", verifiedUser.passwordHash));
+    expect(userFindUnique).toHaveBeenCalledOnce();
   });
 });
 
@@ -212,5 +234,182 @@ describe("syncOAuthUser", () => {
     await syncOAuthUser({ email: "n@b.com" });
     const arg = userUpsert.mock.calls[0][0];
     expect(arg.create.name).toBe("New member");
+  });
+});
+
+const NOW_SECONDS = 1_800_000_000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const member = { name: "Member", avatar: "member.png", passwordHash: "$2a$10$hash" };
+const liveToken = (overrides: Record<string, unknown> = {}) => ({
+  sub: "u1", name: "Old", email: "a@b.com", picture: "old.png", id: "u1", googleAuthTime: 1_799_999_000,
+  sessionStamp: sessionStamp("u1", member.passwordHash), signedInAt: NOW_SECONDS - 60, signInId: "8d0f7f0e-2d0b-4c53-9b1a-0d6b0c1c2a10",
+  ...overrides,
+});
+
+describe("signInSessionToken", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW_SECONDS * 1000); });
+
+  it("이메일 로그인은 비교한 행의 상태 값과 로그인 시각·식별자를 싣는다", async () => {
+    const stamp = sessionStamp("u1", member.passwordHash);
+    const token = await signInSessionToken({ sub: "u1" }, { id: "u1", email: "a@b.com", sessionStamp: stamp }, { provider: "credentials" });
+
+    expect(token).toMatchObject({ id: "u1", sessionStamp: stamp, signedInAt: NOW_SECONDS });
+    expect(token?.signInId).toMatch(UUID_PATTERN);
+    expect(token?.googleAuthTime).toBeUndefined();
+    expect(userFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("로그인할 때마다 식별자가 다르다", async () => {
+    const stamp = sessionStamp("u1", member.passwordHash);
+    const account = { provider: "credentials" };
+    const first = await signInSessionToken({}, { id: "u1", sessionStamp: stamp }, account);
+    const second = await signInSessionToken({}, { id: "u1", sessionStamp: stamp }, account);
+    expect(first?.signInId).not.toBe(second?.signInId);
+  });
+
+  it.each([
+    ["상태 값이 없는", { id: "u1" }],
+    ["id가 없는", { sessionStamp: "x" }],
+  ])("%s 이메일 로그인은 null", async (_label, user) => {
+    expect(await signInSessionToken({}, user, { provider: "credentials" })).toBeNull();
+  });
+
+  it("Google 로그인은 DB 회원의 id·이름·사진과 현재 상태 값을 싣는다", async () => {
+    userFindUnique.mockResolvedValue({ id: "u7", ...member });
+    const token = await signInSessionToken({ sub: "google-sub", name: "Google", picture: "google.png" }, { id: "google-sub", email: "g@b.com" }, { provider: "google" });
+
+    expect(userFindUnique).toHaveBeenCalledWith({ where: { email: "g@b.com" }, select: { id: true, name: true, avatar: true, passwordHash: true } });
+    expect(token).toMatchObject({
+      id: "u7", name: "Member", picture: "member.png", googleAuthTime: NOW_SECONDS,
+      sessionStamp: sessionStamp("u7", member.passwordHash), signedInAt: NOW_SECONDS,
+    });
+    expect(token?.signInId).toMatch(UUID_PATTERN);
+  });
+
+  it("Google이 준 인증 시각이 있으면 그 값을 쓴다", async () => {
+    userFindUnique.mockResolvedValue({ id: "u7", ...member, passwordHash: null });
+    const idToken = `h.${Buffer.from(JSON.stringify({ auth_time: 1_799_990_000 })).toString("base64url")}.s`;
+    const token = await signInSessionToken({}, { id: "google-sub", email: "g@b.com" }, { provider: "google", id_token: idToken });
+    expect(token).toMatchObject({ googleAuthTime: 1_799_990_000, sessionStamp: sessionStamp("u7", null) });
+  });
+
+  it("Google 로그인인데 회원 행이 없으면 null", async () => {
+    userFindUnique.mockResolvedValue(null);
+    expect(await signInSessionToken({ sub: "google-sub" }, { id: "google-sub", email: "g@b.com" }, { provider: "google" })).toBeNull();
+  });
+
+  it("Google 로그인인데 이메일이 없으면 조회하지 않고 null", async () => {
+    expect(await signInSessionToken({}, { id: "google-sub" }, { provider: "google" })).toBeNull();
+    expect(userFindUnique).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined, { provider: "other" }])("알 수 없는 로그인 방식은 null: %j", async (account) => {
+    expect(await signInSessionToken({}, { id: "u1", email: "a@b.com", sessionStamp: "x" }, account)).toBeNull();
+  });
+});
+
+describe("refreshSessionToken", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW_SECONDS * 1000); userFindUnique.mockResolvedValue(member); });
+
+  it("현재 상태와 같으면 token을 그대로 돌려주고 회원을 id로 한 번만 읽는다", async () => {
+    const token = liveToken();
+    expect(await refreshSessionToken(token)).toEqual(liveToken());
+    expect(userFindUnique.mock.calls).toEqual([[{ where: { id: "u1" }, select: { name: true, avatar: true, passwordHash: true } }]]);
+    expect(userUpsert).not.toHaveBeenCalled();
+  });
+
+  it("저장된 비밀번호 값이 바뀌면 null", async () => {
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: "$2a$10$changed" });
+    expect(await refreshSessionToken(liveToken())).toBeNull();
+  });
+
+  it("비밀번호가 없던 회원에게 값이 생기면 null", async () => {
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: "!locked" });
+    expect(await refreshSessionToken(liveToken({ sessionStamp: sessionStamp("u1", null) }))).toBeNull();
+  });
+
+  it("비밀번호가 없는 회원도 상태가 같으면 통과한다", async () => {
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: null });
+    expect(await refreshSessionToken(liveToken({ sessionStamp: sessionStamp("u1", null) }))).not.toBeNull();
+  });
+
+  it("회원 행이 없으면 null", async () => {
+    userFindUnique.mockResolvedValue(null);
+    expect(await refreshSessionToken(liveToken())).toBeNull();
+  });
+
+  it("다른 회원의 상태 값은 통과하지 않는다", async () => {
+    expect(await refreshSessionToken(liveToken({ sessionStamp: sessionStamp("u2", member.passwordHash) }))).toBeNull();
+  });
+
+  it.each([
+    ["id", { id: undefined }],
+    ["상태 값", { sessionStamp: undefined }],
+    ["로그인 시각", { signedInAt: undefined }],
+    ["숫자가 아닌 로그인 시각", { signedInAt: String(NOW_SECONDS - 60) }],
+    ["로그인 식별자", { signInId: undefined }],
+    ["빈 로그인 식별자", { signInId: "" }],
+  ])("%s 없는 token은 조회하지 않고 null", async (_label, overrides) => {
+    expect(await refreshSessionToken(liveToken(overrides))).toBeNull();
+    expect(userFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("90일 안이면 통과하고 90일이 지나면 null", async () => {
+    expect(await refreshSessionToken(liveToken({ signedInAt: NOW_SECONDS - SESSION_MAX_LIFETIME_SECONDS + 1 }))).not.toBeNull();
+    expect(await refreshSessionToken(liveToken({ signedInAt: NOW_SECONDS - SESSION_MAX_LIFETIME_SECONDS }))).toBeNull();
+    expect(SESSION_MAX_LIFETIME_SECONDS).toBe(90 * 24 * 60 * 60);
+  });
+
+  it("조회가 실패하면 종류와 코드만 남기고 null", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    userFindUnique.mockRejectedValue(Object.assign(new Error("connect failed for a@b.com at postgresql://user:pw@host/db"), { code: "P1001" }));
+
+    expect(await refreshSessionToken(liveToken())).toBeNull();
+    expect(consoleError.mock.calls).toEqual([["[auth] session check failed:", { name: "Error", code: "P1001" }]]);
+  });
+
+  it("secret이 없어 상태 값을 만들 수 없으면 null", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const token = liveToken();
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NEXTAUTH_SECRET", "");
+    expect(await refreshSessionToken(token)).toBeNull();
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it("update는 이름·사진만 바꾸고 상태 값·로그인 시각·식별자는 그대로 둔다", async () => {
+    const before = liveToken();
+    const token = await refreshSessionToken(liveToken(), "update");
+    expect(token).toEqual({ ...before, name: "Member", picture: "member.png" });
+    expect(userFindUnique).toHaveBeenCalledOnce();
+  });
+
+  it("update가 아니면 이름·사진을 바꾸지 않는다", async () => {
+    expect(await refreshSessionToken(liveToken())).toMatchObject({ name: "Old", picture: "old.png" });
+  });
+
+  it("update도 현재 상태와 다르면 null", async () => {
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: "$2a$10$changed" });
+    expect(await refreshSessionToken(liveToken(), "update")).toBeNull();
+  });
+
+  it.each([
+    ["회원 행이 없는", {}, null],
+    ["상태 값이 없는", { sessionStamp: undefined }, member],
+    ["90일이 지난", { signedInAt: NOW_SECONDS - SESSION_MAX_LIFETIME_SECONDS }, member],
+  ])("update도 %s token은 null", async (_label, overrides, row) => {
+    userFindUnique.mockResolvedValue(row);
+    expect(await refreshSessionToken(liveToken(overrides), "update")).toBeNull();
+  });
+
+  it("예전 비밀번호로 로그인한 직후 저장된 값이 바뀌면 다음 확인에서 null", async () => {
+    userFindUnique.mockResolvedValueOnce(verifiedUser);
+    bcryptCompare.mockResolvedValue(true);
+    const user = await authorizeCredentials("a@b.com", "old-password", IP);
+    const token = await signInSessionToken({ sub: "u1" }, user!, { provider: "credentials" });
+    expect(token).not.toBeNull();
+
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: "$2a$10$replaced" });
+    expect(await refreshSessionToken(token!)).toBeNull();
   });
 });
