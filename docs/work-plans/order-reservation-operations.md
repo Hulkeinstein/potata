@@ -24,7 +24,7 @@ ProductVariant.stock은 **예약을 제외한 판매 가능 수량**이다. 신�
 
 ## 예약 만료 작업 설정 — 운영 대기
 
-1. 사업자가 ORDER_RESERVATION_TTL_MINUTES를1~1440분 중 결정한다. 미설정/오타면 신규 주문503. 로컬 QA15분은 운영 정책이 아니다.
+1. 운영 ORDER_RESERVATION_TTL_MINUTES는30으로 정했다(2026-12-24 사용자 결정). 아직 설정하지 않았으며 주문을 열기 전에 넣는다. 허용 범위는1~1440분이고 미설정/오타면 신규 주문503. 로컬 QA15분은 운영 정책이 아니다.
 2. ORDER_RESERVATION_JOB_SECRET에 최소32자 난수를 서버에만 설정한다. .env.example에는 빈값만 둔다. 운영 값은 이번에 생성/설정하지 않았다.
 3. 신뢰하는 scheduler가 POST /api/orders/reservations/expire에 Authorization: Bearer {secret}을 전달하도록 등록한다. 쿼리스트링·클라이언트·로그에 비밀값을 넣지 않는다. 현재 scheduler는 등록하지 않았다.
 4. 한 호출 최대50개를 처리하므로 processed가50이면 추가 호출로 backlog를 해소한다. 권장 호출 주기/경보는 허용하는 해제 지연·부하로 결정한다. 시각 도달만으로 서버가 자동 실행되는 것은 아니다.
