@@ -414,6 +414,12 @@ describe("cart kept across a sign-in that ended without signing out", () => {
         expect(server.map((line) => line.quantity)).toEqual([2]);
         expect(readHeldCart()).toBeNull();
     });
+    it("closes the cart drawer so that the notice is not covered", async () => {
+        ended = true; login("a"); useCartStore.getState().openCart();
+        render(<StoreSync />);
+        await waitFor(() => expect(screen.getByRole("status").textContent).toContain(NOTICE));
+        expect(useCartStore.getState().isOpen).toBe(false);
+    });
     it("tells a member without unsaved items only to sign in again, and can be dismissed", async () => {
         ended = true; login("a");
         render(<StoreSync />);

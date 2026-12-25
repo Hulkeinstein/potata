@@ -95,7 +95,9 @@ export function StoreSync() {
             // 저장하지 못한 장바구니가 있었는지는 상태가 바뀌기 전에 본다(바뀌면 아래에서 따로 보존한다).
             const cart = useCartStore.getState().transfer !== "none";
             void getSession().then((current) => {
-                if (!current) setNotice({ cart });
+                if (current) return;
+                setNotice({ cart });
+                useCartStore.getState().closeCart(); // 열린 서랍의 배경이 안내를 가린다
             });
         };
         const unsubscribe = useCartStore.subscribe((state, previous) => {
