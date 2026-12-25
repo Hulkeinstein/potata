@@ -314,6 +314,20 @@ describe("POST /api/products/[id]/reviews", () => {
     expect(json.error).toBe("Comment too long (max 2000)");
   });
 
+  it("전송 중 줄바꿈이 CRLF로 바뀌어도 화면과 같은 글자 수로 세고 원래 줄바꿈으로 저장한다", async () => {
+    authMock.mockResolvedValue({ user: { id: "u1", email: "a@b.com" } });
+    productFindUniqueMock.mockResolvedValue({ id: "p1" });
+    hasPurchasedProductMock.mockResolvedValue(true);
+    reviewFindUniqueMock.mockResolvedValue(null);
+    reviewUpsertMock.mockResolvedValue({ ...upsertResult });
+    const written = (("가".repeat(99) + "\n").repeat(20)).slice(0, -1) + "가";
+
+    const res = await POST(postReq({ rating: "4", comment: written.replace(/\n/g, "\r\n") }), { params: makeParams() });
+
+    expect(res.status).toBe(201);
+    expect(reviewUpsertMock.mock.calls[0][0].create.comment).toBe(written);
+  });
+
   // 케이스 ③: 비구매자(일반 유저) → 403
   it("③ 비구매자(일반 유저) → 403", async () => {
     authMock.mockResolvedValue({ user: { id: "u1", email: "a@b.com" } });

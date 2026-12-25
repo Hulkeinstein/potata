@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ProfileOnboardingPage from "@/app/onboarding/profile/page";
 import { ProfileOnboardingForm } from "./ProfileOnboardingForm";
 
 const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
@@ -87,5 +88,26 @@ describe("ProfileOnboardingForm", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 500, ok: false, json: async () => { throw new SyntaxError("html"); } }));
     render(<ProfileOnboardingForm returnTo="/" />);
     expect((await screen.findByRole("alert")).textContent).toContain("프로필을 불러오지 못했습니다");
+  });
+
+  const outside = "/\t/other.example";
+  it.each([["앱 밖 주소", outside, "/"], ["앱 안 주소", "/shop?tag=summer", "/shop?tag=summer"]])("이미 마친 회원은 %s 대신 앱 안의 화면으로 이동한다", async (_name, returnTo, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => ({ success: true, data: { ...profile.data, handle: "mina", onboardingCompletedAt: "2026-01-01T00:00:00.000Z" } }) }));
+    render(<ProfileOnboardingForm returnTo={returnTo} />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(expected));
+  });
+
+  it.each([["앱 밖 주소", outside, "/"], ["앱 안 주소", "/shop?tag=summer", "/shop?tag=summer"]])("프로필을 저장하면 %s 대신 앱 안의 화면으로 이동한다", async (_name, returnTo, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => ({ ...profile, data: { ...profile.data, handle: "mina_2026" } }) }));
+    const { container } = render(<ProfileOnboardingForm returnTo={returnTo} />);
+    await screen.findByLabelText("핸들");
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(expected));
+  });
+
+  it("프로필 페이지는 앱 안의 주소만 양식에 넘긴다", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 401, ok: false, json: async () => ({}) }));
+    render(await ProfileOnboardingPage({ searchParams: Promise.resolve({ returnTo: outside }) }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login?callbackUrl=" + encodeURIComponent("/onboarding/profile?returnTo=/")));
   });
 });
