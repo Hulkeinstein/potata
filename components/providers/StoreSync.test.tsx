@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreSync } from "./StoreSync";
-import { clearCartForSignOut, readHeldCart, useCartStore } from "@/store/cart-store";
+import { clearCartForSignOut, holdCart, readHeldCart, useCartStore } from "@/store/cart-store";
 import type { CartItem } from "@/types";
 
 const session = vi.hoisted(() => ({ status: "unauthenticated", data: null as null | { user: { id: string } } }));
@@ -111,6 +111,53 @@ describe("guest cart ownership and transfer", () => {
         await act(async () => { resolve(response([item("private")])); });
         expect(useCartStore.getState().ownerId).toBeNull();
         expect(useCartStore.getState().items).toEqual([]);
+    });
+    it.each([["still accepted", false], ["already refused", true]])("keeps the saved cart when signing out during the initial GET (writes %s)", async (_label, refused) => {
+        let resolve!: () => void;
+        useCartStore.getState().setOwnership("a", [item("saved")]); server = [item("saved")]; login();
+        const implementation = fetchMock.getMockImplementation()!;
+        let first = true;
+        fetchMock.mockImplementation((...args) => {
+            if (args[0] === "/api/cart" && !args[1]?.method && first) { first = false; return new Promise((r) => { resolve = () => r(response([item("saved")])); }); }
+            return implementation(...args);
+        });
+        const view = render(<StoreSync />);
+        await waitFor(() => expect(resolve).toBeTypeOf("function"));
+        clearCartForSignOut(); ended = refused; // the screen still shows the member until signOut() finishes
+        await act(async () => { resolve(); });
+        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+        expect(useCartStore.getState().ownerId).toBeNull();
+        logout(); view.rerender(<StoreSync />);
+        await act(async () => {});
+        expect(readHeldCart()).toBeNull();
+        ended = false; login(); view.rerender(<StoreSync />);
+        await waitFor(() => expect(ids(useCartStore.getState().items)).toEqual(["saved"]));
+        expect(ids(server)).toEqual(["saved"]);
+        expect(writes).toHaveLength(0);
+    });
+    it("keeps items added on another device when a held cart is restored", async () => {
+        holdCart({ ownerId: "a", items: [item("held", 3)], transfer: "replace" });
+        server = [item("held", 1), item("other-device")]; login();
+        render(<StoreSync />);
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(writes[0].map((line) => [line.product.id, line.quantity])).toEqual([["held", 3], ["other-device", 1]]);
+    });
+    it("holds this tab's unsaved cart even when another tab has rewritten the stored one", async () => {
+        useCartStore.getState().setOwnership("a", [item("unsaved")], "replace");
+        localStorage.setItem("cart-storage", JSON.stringify({ state: { items: [item("old")], ownerId: "a", transfer: "none" }, version: 1 }));
+        render(<StoreSync />);
+        await waitFor(() => expect(useCartStore.getState().ownerId).toBeNull());
+        expect(useCartStore.getState().items).toEqual([]);
+        expect(ids(readHeldCart()?.items ?? [])).toEqual(["unsaved"]);
+    });
+    it("does not ask about the sign-in when the cart fails for another reason", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        fetchMock.mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({ success: false }) }));
+        login(); render(<StoreSync />);
+        await waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+        expect(getSessionMock).not.toHaveBeenCalled();
+        expect(screen.queryByRole("status")).toBeNull();
+        vi.mocked(console.warn).mockRestore();
     });
     it("preserves guest changes during initial server load", async () => {
         let resolve!: (value: ReturnType<typeof response>) => void;

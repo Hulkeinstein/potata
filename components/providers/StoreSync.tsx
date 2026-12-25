@@ -10,10 +10,11 @@ import { useWishlistStore } from "@/store/wishlist-store";
 import { clearHeldCart, holdCart, readHeldCart, useCartStore } from "@/store/cart-store";
 import { useStudioStore } from "@/store/studio-store";
 import { mergeGuestCart } from "@/lib/merge-guest-cart";
-import type { ApiResponse, WishlistGetData, CartGetData, RecentsGetData } from "@/types";
+import type { ApiResponse, CartItem, WishlistGetData, CartGetData, RecentsGetData } from "@/types";
 
 // 서버가 이 화면의 로그인을 더 이상 인정하지 않는다는 표시(다른 실패와 구분한다).
 const SIGN_IN_ENDED = new Error("Sign-in ended");
+const itemKey = (item: CartItem) => JSON.stringify([item.product.id, item.size ?? "", item.color ?? ""]);
 
 /** Account-owned caches never become anonymous carts. Transfers persist a replacement
  * snapshot before PUT, so retrying an ambiguous network failure cannot add twice. */
@@ -110,7 +111,9 @@ export function StoreSync() {
             if (!useCartStore.getState().hasHydrated) await useCartStore.persist.rehydrate();
             if (!active()) return;
             let cart = useCartStore.getState();
+            let restoredReplace = false;
             if (!userId) {
+                const own = cart; // 다른 탭이 저장 값을 다시 썼어도 이 탭이 저장하지 못한 것을 잃지 않게 한다
                 if (cart.ownerId !== null) {
                     // 직접 로그아웃은 저장 값을 먼저 비운다(clearCartForSignOut). 다른 탭에서 한 것도 여기서 보인다.
                     await useCartStore.persist.rehydrate();
@@ -120,7 +123,8 @@ export function StoreSync() {
                 if (cart.ownerId !== null) {
                     // 직접 로그아웃한 것이 아닌데 로그인이 끝났다. 서버에 저장하지 못한 장바구니만 회원 id와 함께 보존하고
                     // 화면에서는 비운다 — 로그인하지 않은 화면에 계정의 장바구니를 보여 주지 않는다.
-                    if (cart.transfer !== "none") holdCart({ ownerId: cart.ownerId, items: cart.items, transfer: cart.transfer });
+                    const { items, transfer } = cart.transfer === "none" && own.ownerId === cart.ownerId ? own : cart;
+                    if (transfer !== "none") holdCart({ ownerId: cart.ownerId, items, transfer });
                     cart.setOwnership(null, []);
                 }
                 useWishlistStore.getState().loadFromServer([]);
@@ -133,6 +137,7 @@ export function StoreSync() {
                 // 보존해 둔 장바구니는 같은 회원이 다시 로그인했을 때만 되살린다. 그 사이 담은 것이 있으면 합친다.
                 if (held.ownerId === userId && cart.ownerId === null) {
                     cart.setOwnership(userId, cart.items.length ? mergeGuestCart(held.items, cart.items) : held.items, held.transfer);
+                    restoredReplace = held.transfer === "replace";
                     cart = useCartStore.getState();
                 }
                 clearHeldCart();
@@ -165,15 +170,21 @@ export function StoreSync() {
                 const server = await readCart();
                 if (!active()) return;
                 const current = useCartStore.getState();
+                // 조회하는 사이 직접 로그아웃해 비운 장바구니다. 회원이 상품을 지운 것으로 보고 저장하면 안 된다.
+                if (current.ownerId !== userId) return;
                 if (current.transfer === "merge") {
                     current.setOwnership(userId, mergeGuestCart(server, current.items), "replace");
                     await saveCart();
                 } else if (current.transfer === "replace") {
+                    if (restoredReplace) {
+                        // 보존한 동안 다른 기기에서 담은 상품은 남긴다. 같은 상품은 보존한 수량을 쓴다(더하지 않는다).
+                        const own = new Set(current.items.map(itemKey));
+                        current.setOwnership(userId, [...current.items, ...server.filter((line) => !own.has(itemKey(line)))], "replace");
+                    }
                     await saveCart();
                 } else {
                     if (current.items !== beforeLoad) {
                         // Preserve edits made while the initial GET was in flight.
-                        const itemKey = (item: typeof server[number]) => JSON.stringify([item.product.id, item.size ?? "", item.color ?? ""]);
                         const next = new Map(server.map((item) => [itemKey(item), item]));
                         const before = new Map(beforeLoad.map((item) => [itemKey(item), item]));
                         const edited = new Map(current.items.map((item) => [itemKey(item), item]));
