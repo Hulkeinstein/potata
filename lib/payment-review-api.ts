@@ -3,6 +3,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { isAdmin } from '@/lib/admin';
+import { hasPassword } from '@/lib/password';
 import { prisma } from '@/lib/prisma';
 
 export const paymentReviewPrivateHeaders = { 'Cache-Control': 'private, no-store' };
@@ -15,5 +16,5 @@ export async function paymentReviewAdmin() {
 }
 export async function paymentReviewReauthMethod(actorId: string): Promise<'PASSWORD' | 'GOOGLE'> {
   const user = await prisma.user.findUnique({ where: { id: actorId }, select: { passwordHash: true } });
-  return user?.passwordHash ? 'PASSWORD' : 'GOOGLE';
+  return hasPassword(user?.passwordHash) ? 'PASSWORD' : 'GOOGLE';
 }

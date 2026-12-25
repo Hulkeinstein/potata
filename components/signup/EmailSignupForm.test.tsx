@@ -25,4 +25,15 @@ describe("EmailSignupForm language", () => {
     expect(screen.getByLabelText("Password").getAttribute("value")).toBe("password123");
     expect(screen.getByLabelText("Confirm password").getAttribute("value")).toBe("different123");
   });
+  it.each([["a".repeat(7), "비밀번호는 8자 이상이어야 합니다."], ["가".repeat(25), "비밀번호가 너무 깁니다. 더 짧게 입력해주세요."]])("explains why %j is not accepted without sending it", (password, message) => {
+    const send = vi.spyOn(globalThis, "fetch");
+    render(<LanguageProvider initialLocale="ko"><EmailSignupForm onClose={vi.fn()} /></LanguageProvider>);
+    fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "user@example.com" } });
+    fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText("비밀번호 확인"), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "다음 — 이메일 인증" }));
+    expect(screen.getByRole("alert").textContent).toBe(message);
+    expect(send).not.toHaveBeenCalled();
+    send.mockRestore();
+  });
 });

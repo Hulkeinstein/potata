@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import { authLogger } from "@/lib/auth-logger";
 import { authorizeCredentials, syncOAuthUser } from "@/lib/auth-providers";
 import { clientIp } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
@@ -9,6 +10,7 @@ import { isPrelaunchOnboardingUser } from "@/lib/prelaunch-access";
 import { readGoogleAuthTime } from "@/lib/benefits/google-reauth";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  logger: authLogger,
   providers: [
     Google({
       clientId: process.env.AUTH_GOOGLE_ID,
@@ -39,14 +41,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // 동일 이메일의 기존 이메일가입 유저가 있으면 그 레코드로 자연 연결됨.
     async signIn({ user, account, profile }) {
       if (account?.provider === "google") {
-        if (!user.email) return false;
+        // 이메일로 기존 회원과 연결하므로 Google이 확인한 이메일만 받는다.
+        if (!user.email || profile?.email_verified !== true) return false;
         if (!isLegalSignupReady()) {
           const existing = await prisma.user.findUnique({
             where: { email: user.email },
             select: { onboardingCompletedAt: true, email: true, emailVerified: true },
           });
-          if (!existing?.onboardingCompletedAt &&
-              !(profile?.email_verified === true && isPrelaunchOnboardingUser(existing))) return false;
+          if (!existing?.onboardingCompletedAt && !isPrelaunchOnboardingUser(existing)) return false;
         }
         await syncOAuthUser({
           email: user.email,

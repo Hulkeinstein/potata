@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), isAdmin: vi.fn(), reauth: vi.fn(), list: vi.fn(), createCampaign: vi.fn(), updateCampaign: vi.fn(), deactivateCampaign: vi.fn(), preview: vi.fn(), issue: vi.fn(), revoke: vi.fn(), policy: vi.fn(), grant: vi.fn(), reverse: vi.fn(), consumeStepUp: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), isAdmin: vi.fn(), reauth: vi.fn(), list: vi.fn(), createCampaign: vi.fn(), updateCampaign: vi.fn(), deactivateCampaign: vi.fn(), preview: vi.fn(), issue: vi.fn(), revoke: vi.fn(), policy: vi.fn(), grant: vi.fn(), reverse: vi.fn(), consumeStepUp: vi.fn(), findUser: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: mocks.findUser } } }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/admin", () => ({ isAdmin: mocks.isAdmin }));
 vi.mock("@/lib/benefits/admin-reauth", () => ({ AdminReauthRateLimitError: class AdminReauthRateLimitError extends Error {}, verifyAdminReauth: mocks.reauth }));
@@ -41,6 +42,12 @@ describe("admin benefits route", () => {
   it("403을 반환한다 when 관리자가 아니다", async () => {
     mocks.isAdmin.mockReturnValue(false);
     expect((await GET()).status).toBe(403);
+  });
+
+  it.each([[null, "GOOGLE"], ["!locked-value", "GOOGLE"], ["$2a$10$hash", "PASSWORD"]])("재인증 방식을 비밀번호 유무로 정한다: %j", async (passwordHash, expected) => {
+    mocks.list.mockResolvedValue({ campaigns: [] });
+    mocks.findUser.mockResolvedValue({ passwordHash });
+    expect((await (await GET()).json()).data.reauthMethod).toBe(expected);
   });
 
   it("서버 대상 수를 반환한다 when 전체 발급을 미리 본다", async () => {

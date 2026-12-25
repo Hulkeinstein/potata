@@ -8,6 +8,7 @@
 import bcrypt from "bcryptjs";
 import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
 import { normalizeEmail } from "@/lib/normalize";
+import { hasPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
@@ -47,7 +48,7 @@ export async function authorizeCredentials(
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (!user) return null;
   if (!user.emailVerified) return null;
-  if (!user.passwordHash) return null; // OAuth 전용 유저 — 비밀번호 로그인 불가
+  if (!hasPassword(user.passwordHash)) return null; // OAuth 전용 유저 — 비밀번호 로그인 불가
 
   const ok = await bcrypt.compare(password, user.passwordHash);
   if (!ok) return null;

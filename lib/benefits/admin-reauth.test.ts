@@ -16,6 +16,12 @@ describe("verifyAdminReauth", () => {
     expect(mocks.findUnique).toHaveBeenCalledTimes(5);
   });
 
+  it.each([null, "!locked-value"])("비밀번호가 없으면 비교하지 않고 실패한다: %j", async (passwordHash) => {
+    const compare = vi.spyOn(bcrypt, "compare"); mocks.findUnique.mockResolvedValue({ passwordHash });
+    expect(await verifyAdminReauth("admin-1", "!locked-value")).toBe(false);
+    expect(compare).not.toHaveBeenCalled(); compare.mockRestore();
+  });
+
   it("성공하면 실패 횟수를 초기화한다", async () => {
     const passwordHash = await bcrypt.hash("correct-password", 4); mocks.findUnique.mockResolvedValue({ passwordHash });
     expect(await verifyAdminReauth("admin-1", "wrong-password")).toBe(false);

@@ -1,3 +1,5 @@
+import { MIN_PASSWORD_LENGTH } from "../auth-constants";
+
 const en = {
   signInWith: "Sign in with", google: "Continue with Google", emailLogin: "Sign in with email",
   loginTitle: "Email sign in", email: "Email", password: "Password", confirmPassword: "Confirm password",
@@ -9,6 +11,7 @@ const en = {
   apple: "Continue with Apple (coming soon)", comingSoon: "Coming soon", emailSignup: "Sign up with email",
   existingAccount: "Already have an account? Sign in", processing: "Processing...", nextVerify: "Next — verify email",
   mismatch: "Passwords do not match.", shortPassword: "The password must contain at least {count} characters.",
+  longPassword: "The password is too long. Please use a shorter one.",
   signupFailed: "Sign up failed. Please try again.", connection: "Cannot connect to the server. Please try again later.",
   verifyFailed: "Verification failed. Please try again.", resendFailed: "Could not resend the code. Please try again.",
   verifyTitle: "Verify email", verifyHint: "Check your verification code", sentTo: "Sent to",
@@ -34,6 +37,7 @@ const ko = {
   apple: "Apple로 계속하기 (준비중)", comingSoon: "준비중입니다", emailSignup: "이메일로 회원가입",
   existingAccount: "이미 계정이 있으신가요? 로그인", processing: "처리 중...", nextVerify: "다음 — 이메일 인증",
   mismatch: "비밀번호가 일치하지 않습니다.", shortPassword: "비밀번호는 {count}자 이상이어야 합니다.",
+  longPassword: "비밀번호가 너무 깁니다. 더 짧게 입력해주세요.",
   signupFailed: "회원가입에 실패했습니다. 다시 시도해주세요.", connection: "서버와 연결할 수 없습니다. 잠시 후 다시 시도해주세요.",
   verifyFailed: "인증에 실패했습니다. 다시 시도해주세요.", resendFailed: "재발송에 실패했습니다. 다시 시도해주세요.",
   verifyTitle: "이메일 인증", verifyHint: "인증 코드를 확인해주세요", sentTo: "발송 주소",
@@ -55,6 +59,8 @@ export function authErrorKey(message: string, fallback: AuthMessageKey): AuthMes
     case ko.signupUnavailable: return "signupUnavailable";
     case ko.emailTaken:
     case "이미 사용 중인 이메일입니다.": return "emailTaken";
+    case ko.shortPassword.replace("{count}", String(MIN_PASSWORD_LENGTH)): return "shortPassword";
+    case ko.longPassword: return "longPassword";
     case ko.invalidEmail: return "invalidEmail";
     case ko.rateLimited: return "rateLimited";
     case ko.requestMissing: return "requestMissing";
