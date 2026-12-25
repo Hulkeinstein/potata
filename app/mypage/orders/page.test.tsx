@@ -19,7 +19,16 @@ it('renders existing orders without querying new columns or relations before mig
 });
 it('shows the address and reserved-order actions only after schema readiness', async () => {
   vi.stubEnv('COMMERCE_SCHEMA_READY', 'true');
-  mocks.findMany.mockResolvedValue([{ ...legacy, shippingAddress: { recipientName: 'QA Buyer', phone: '+971501234567', countryCode: 'AE', emirate: 'Dubai', addressLine1: 'QA Building' }, reservationStatus: 'ACTIVE', reservationExpiresAt: new Date('2026-12-01'), paymentAttempt: { status: 'PENDING' } }]);
+  mocks.findMany.mockResolvedValue([{ ...legacy, shippingAddress: { recipientName: 'QA Buyer', phone: '+971501234567', countryCode: 'AE', emirate: 'Dubai', addressLine1: 'QA Building' }, reservationStatus: 'ACTIVE', reservationExpiresAt: new Date(Date.now() + 60_000), paymentAttempt: { status: 'PENDING' } }]);
   render(await OrdersPage());
   expect(screen.getByText('QA Building')).toBeTruthy(); expect(screen.getByText('cancel-reservation')).toBeTruthy();
+  expect(screen.getByText('reservationUntil', { exact: false })).toBeTruthy(); expect(screen.queryByText('reservationExpired')).toBeNull();
+});
+it('만료된 대기 주문은 취소 안내와 버튼을 보여 주고 주문 링크의 위치가 된다', async () => {
+  vi.stubEnv('COMMERCE_SCHEMA_READY', 'true');
+  mocks.findMany.mockResolvedValue([{ ...legacy, reservationStatus: 'ACTIVE', reservationExpiresAt: new Date(Date.now() - 1_000), paymentAttempt: null }]);
+  const { container } = render(await OrdersPage());
+  expect(screen.getByText('reservationExpired')).toBeTruthy(); expect(screen.getByText('cancel-reservation')).toBeTruthy();
+  expect(screen.queryByText('reservationUntil', { exact: false })).toBeNull();
+  expect(container.querySelector('#order-legacy-order')).toBeTruthy();
 });

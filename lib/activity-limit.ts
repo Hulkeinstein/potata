@@ -29,6 +29,10 @@ const ACTIVITY_RULES = {
   likeOnPost: { limit: 6, windowMs: HOUR_MS, code: "LIKE_TOO_FREQUENT", error: TOO_FREQUENT },
   follow: { limit: 30, windowMs: TEN_MINUTES_MS, code: "FOLLOW_TOO_FREQUENT", error: TOO_FREQUENT },
   followOnUser: { limit: 6, windowMs: HOUR_MS, code: "FOLLOW_TOO_FREQUENT", error: TOO_FREQUENT },
+  order: { limit: 20, windowMs: TEN_MINUTES_MS, code: "ORDER_TOO_FREQUENT", error: TOO_FREQUENT },
+  /** 이미 저장된 주문을 같은 key로 다시 보내는 요청 */
+  orderResend: { limit: 60, windowMs: TEN_MINUTES_MS, code: "ORDER_TOO_FREQUENT", error: TOO_FREQUENT },
+  orderDaily: { limit: 10, windowMs: DAY_MS, code: "ORDER_DAILY_LIMIT", error: "새 주문은 하루 10건까지 할 수 있습니다.", shared: true },
 } as const satisfies Record<string, ActivityRule>;
 
 /** 1회를 소비한다. 한도 안이면 null, 넘었으면 429 응답. */

@@ -17,8 +17,20 @@ import { getCommerceMessages } from "@/lib/i18n/commerce-messages";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { handleOnboardingRequired } from "@/lib/onboarding-required";
 
-import { OrderInputError, UAE_EMIRATES } from "@/lib/order-contract";
+import { findQuantityProblem, OrderInputError, UAE_EMIRATES } from "@/lib/order-contract";
 import { completeCheckoutAttempt, getCheckoutAttemptKey } from "@/lib/checkout-idempotency";
+
+// 응답 code가 status보다 자세하므로 먼저 본다.
+const CODE_MESSAGES = new Map([
+    ['COMMERCE_UNAVAILABLE', 'commerceUnavailable'],
+    ['ORDER_QUANTITY_LIMIT', 'quantityLimit'],
+    ['OPEN_ORDER_LIMIT', 'openOrderLimit'],
+    ['ORDER_TOO_FREQUENT', 'orderTooFrequent'],
+    ['ORDER_DAILY_LIMIT', 'orderDailyLimit'],
+    ['ORDER_CLOSED', 'orderClosed'],
+] as const);
+type CodeMessage = typeof CODE_MESSAGES extends Map<unknown, infer Message> ? Message : never;
+type CheckoutError = CodeMessage | 'orderError' | 'networkError' | 'addressError' | 'orderConflict' | 'retryStateError';
 
 export default function CheckoutPage() {
     const { locale } = useLanguage();
@@ -38,7 +50,8 @@ export default function CheckoutPage() {
     const [address, setAddress] = useState<ShippingAddress>({ recipientName: '', phone: '', countryCode: 'AE', emirate: '', addressLine1: '', addressLine2: '' });
 
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [errorMessage, setErrorMessage] = useState<'orderError' | 'networkError' | 'commerceUnavailable' | 'addressError' | 'orderConflict' | 'retryStateError' | null>(null);
+    const [errorMessage, setErrorMessage] = useState<CheckoutError | null>(null);
+    const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
     // hydration 완료 전 스켈레톤
     if (!hasHydrated) {
@@ -56,8 +69,11 @@ export default function CheckoutPage() {
     const subtotal = items.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
     const { shipping, total } = calculateOrderTotals(subtotal);
 
+    const quantityProblem = findQuantityProblem(items.map((item) => ({ productId: item.product.id, quantity: item.quantity, size: item.size, color: item.color }))) !== null;
+    const shownError = quantityProblem ? 'quantityLimit' : errorMessage;
+
     const handleOrder = async () => {
-        if (items.length === 0 || submissionLock.current) return;
+        if (items.length === 0 || quantityProblem || submissionLock.current) return;
         if (sessionStatus === 'loading') return;
         if (!session?.user?.id) { router.push('/login?callbackUrl=/checkout'); return; }
         submissionLock.current = true;
@@ -108,8 +124,11 @@ export default function CheckoutPage() {
 
             if (handleOnboardingRequired(data, sharedMessages[locale])) return;
 
-            setErrorMessage(res.status === 503 && data.code === 'COMMERCE_UNAVAILABLE'
-                ? 'commerceUnavailable' : res.status === 400 ? 'addressError' : res.status === 409 ? 'orderConflict' : 'orderError');
+            // 닫힌 주문의 key를 지워야 다음 요청이 새 주문이 된다.
+            if (data.code === 'ORDER_CLOSED') completeCheckoutAttempt(key);
+            setOpenOrderId(data.code === 'OPEN_ORDER_LIMIT' && typeof data.orderIds?.[0] === 'string' ? data.orderIds[0] : null);
+            setErrorMessage(CODE_MESSAGES.get(data.code)
+                ?? (res.status === 400 ? 'addressError' : res.status === 409 ? 'orderConflict' : 'orderError'));
         } catch {
             setErrorMessage('networkError');
         } finally {
@@ -275,14 +294,19 @@ export default function CheckoutPage() {
                         </motion.div>
 
                         {/* 에러 메시지 */}
-                        {errorMessage && (
+                        {shownError && (
                             <motion.p
                                 role="alert"
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 className="text-red-400 text-sm text-center bg-red-400/10 rounded-lg px-4 py-3 mb-4"
                             >
-                                {text[errorMessage]}
+                                {text[shownError]}
+                                {shownError === 'openOrderLimit' && (
+                                    <Link href={`/mypage/orders${openOrderId ? `#order-${openOrderId}` : ''}`} className="block mt-2 underline underline-offset-4">
+                                        {text.viewUnpaidOrders}
+                                    </Link>
+                                )}
                             </motion.p>
                         )}
 
@@ -294,7 +318,7 @@ export default function CheckoutPage() {
                         >
                             <button
                                 type="submit"
-                                disabled={isSubmitting || items.length === 0 || sessionStatus === 'loading'}
+                                disabled={isSubmitting || items.length === 0 || quantityProblem || sessionStatus === 'loading'}
                                 className="w-full py-4 bg-linear-to-r from-brand-neon to-purple-500 text-black font-bold text-lg rounded-xl flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 <Package className="w-5 h-5" />

@@ -4,7 +4,7 @@
 
 ## 입력과 저장
 
-주문은 로그인과 서버 COMMERCE_ORDERS_ENABLED=true를 모두 요구한다. idempotencyKey는 필수16~128자 영숫자/밑줄/하이픈이다. items는1~100라인, 각/동일옵션 합산수량1~1000의 안전한 정수다. 서버가 상품가격·옵션·판매상태를 재검증하고 AED30/500 배송비를 계산한다.
+주문은 로그인과 서버 COMMERCE_ORDERS_ENABLED=true를 모두 요구한다. idempotencyKey는 필수16~128자 영숫자/밑줄/하이픈이다. items는1~100라인, 수량은 안전한 정수다. 새 주문은 한 옵션 5개·주문 합계 10개까지이고, 결제 대기 주문은 회원당 2건·합계 10개(같은 옵션은 합쳐서 5개)까지다. 만료됐지만 풀리지 않은 예약도 함께 센다. 새 주문은 10분 20회·하루 10건, 같은 주문의 재전송은 10분 60회까지다. 이미 저장된 주문의 재전송에는 수량·하루 한도를 적용하지 않으며, 취소·만료된 주문의 재전송은409 ORDER_CLOSED다. 서버가 상품가격·옵션·판매상태를 재검증하고 AED30/500 배송비를 계산한다.
 
 shippingAddress는 recipientName(2~100), phone(+971 뒤8~9자리, 공백·괄호·하이픈 제거), countryCode(AE), emirate(7개 에미리트 중 하나), addressLine1(5~250), addressLine2(선택250자)를 검증하고 주문 당시 JSON으로 보존한다. 현재 주소 범위가 실제 배송지역 승인이나 배송기간을 보증하지 않는다. 다른 국가·해외 번호는 지원 전이다. 주소 원문은 로그나 브라우저 저장소에 기록하지 않는다.
 
@@ -14,7 +14,7 @@ shippingAddress는 recipientName(2~100), phone(+971 뒤8~9자리, 공백·괄호
 
 ## 재고 의미와 전이
 
-ProductVariant.stock은 **예약을 제외한 판매 가능 수량**이다. 신규 PENDING/ACTIVE 주문과 variant별 예약 원장을 같은 Serializable transaction에서 만들면서 차감한다. 기존 주문은 NONE이며 과거 차감 수량을 추정해 자동 반환하지 않는다.
+ProductVariant.stock은 **예약을 제외한 판매 가능 수량**이다. 신규 PENDING/ACTIVE 주문과 variant별 예약 원장을 같은 transaction에서 만들면서 차감한다. 주문 생성은 회원 행을 잠근 Read Committed transaction으로 같은 회원의 요청만 차례로 처리하고, 재고는 조건부 UPDATE로 옵션 id 순서대로 차감한다. 취소·만료는 Serializable이다. 기존 주문은 NONE이며 과거 차감 수량을 추정해 자동 반환하지 않는다.
 
 - 본인 PENDING/ACTIVE만 POST /api/orders/{id}/cancel 가능. RELEASED/CANCELLED 재호출은 동일 취소 결과이며 재입고하지 않는다.
 - 만료 작업은 만료시각 이하인 PENDING/ACTIVE만 CANCELLED/RELEASED(EXPIRED)로 바꾼다. 동일 transaction에서 원장을 따라 한 번만 반환한다.

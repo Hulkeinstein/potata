@@ -11,6 +11,7 @@ import { usePreferredProductSize } from './use-preferred-product-size';
 import { SizeGuideDialog } from "@/components/product/SizeGuideDialog";
 import { useSession } from "next-auth/react";
 import { getInventoryStatus } from "@/lib/inventory";
+import { MAX_OPTION_QUANTITY } from "@/lib/order-contract";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { productActionMessages, type PurchaseFeedbackKey } from "@/lib/i18n/product-action-messages";
 
@@ -37,6 +38,7 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
   const selectedVariant = product.variants?.find((variant) => variant.size === (selectedSize ?? sizes[0]) && variant.color === selectedColor);
   const hasInventory = product.variants !== undefined;
   const selectedStatus = selectedVariant ? getInventoryStatus(selectedVariant) : "SOLD_OUT";
+  const maxQuantity = Math.min(selectedVariant?.stock ?? MAX_OPTION_QUANTITY, MAX_OPTION_QUANTITY);
   const hasValidSelection = colors.includes(selectedColor) && (selectedSize === null || sizes.includes(selectedSize));
   const isPurchasable = hasValidSelection && (!hasInventory || selectedStatus === "ON_SALE");
   usePreferredProductSize(product.id, session?.user?.id, sessionStatus, sizes, userChoice, setSelectedSize);
@@ -52,8 +54,9 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
       return;
     }
     const alreadyInCart = items.filter((item) => item.product.id === product.id && item.size === size && item.color === selectedColor).reduce((count, item) => count + item.quantity, 0);
-    if (selectedVariant && quantity + alreadyInCart > selectedVariant.stock) {
-      setCopyStatus({ key: "stockRemaining", count: selectedVariant.stock });
+    if (quantity + alreadyInCart > maxQuantity) {
+      const stockIsLower = selectedVariant !== undefined && selectedVariant.stock < MAX_OPTION_QUANTITY;
+      setCopyStatus({ key: stockIsLower ? "stockRemaining" : "optionLimit", count: maxQuantity });
       return;
     }
     addItem({ product: { ...product, imageUrl }, quantity, color: selectedColor, size });
@@ -102,7 +105,7 @@ export function ProductPurchaseActions({ product, imageUrl }: ProductPurchaseAct
         <div className="flex items-center gap-3 rounded bg-black/20 px-2 py-1">
           <button onClick={() => { setEdited(true); setQuantity((value) => Math.max(1, value - 1)); }} aria-label={text.decrease} disabled={quantity === 1} className="p-1 text-zinc-400 hover:text-white disabled:opacity-30"><Minus className="h-3 w-3" /></button>
           <span className="min-w-5 text-center text-sm font-medium">{quantity}</span>
-          <button onClick={() => { setEdited(true); setQuantity((value) => selectedVariant ? Math.min(selectedVariant.stock, value + 1) : value + 1); }} aria-label={text.increase} disabled={!isPurchasable || (selectedVariant ? quantity >= selectedVariant.stock : false)} className="p-1 text-zinc-400 hover:text-white disabled:opacity-30"><Plus className="h-3 w-3" /></button>
+          <button onClick={() => { setEdited(true); setQuantity((value) => Math.min(maxQuantity, value + 1)); }} aria-label={text.increase} disabled={!isPurchasable || quantity >= maxQuantity} className="p-1 text-zinc-400 hover:text-white disabled:opacity-30"><Plus className="h-3 w-3" /></button>
         </div>
         <span className="text-lg font-bold">{formatPrice(product.price * quantity)}</span>
       </div>

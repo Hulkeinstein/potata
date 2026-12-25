@@ -57,6 +57,27 @@ describe("ProductPurchaseActions", () => {
     expect(screen.getByRole("status").textContent).toBe("Current stock: 2.");
   });
 
+  it.each([
+    ["재고가 넉넉한 옵션", [{ id: "v1", size: "S", color: "Black", stock: 30, isManuallySoldOut: false }]],
+    ["재고가 정확히 5개인 옵션", [{ id: "v1", size: "S", color: "Black", stock: 5, isManuallySoldOut: false }]],
+    ["옵션 정보가 없는 상품", undefined],
+  ])("%s은 5개까지만 고르고 이미 담은 수량과 합쳐 센다", (_name, variants) => {
+    cartState.items = [{ product: { id: "p1" }, quantity: 1, size: "S", color: "Black" }];
+    render(<ProductPurchaseActions product={{ ...product, variants } as never} imageUrl="/jacket.jpg" />);
+    fireEvent.click(screen.getByRole("button", { name: "S" }));
+    const increase = screen.getByRole("button", { name: "Increase quantity" });
+    for (let i = 0; i < 3; i++) fireEvent.click(increase);
+    expect(increase.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(increase);
+    expect(increase.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
+    expect(addItem).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("You can buy up to 5 of each option.");
+    fireEvent.click(screen.getByRole("button", { name: "Decrease quantity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Cart" }));
+    expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ quantity: 4 }));
+  });
+
   it("다른 옵션의 담긴 수량은 현재 옵션 재고에서 빼지 않는다", () => {
     cartState.items = [{ product: { id: "p1" }, quantity: 2, size: "M", color: "Black" }];
     render(<ProductPurchaseActions product={{ ...product, variants: [{ id: "v1", size: "S", color: "Black", stock: 2, isManuallySoldOut: false }] } as never} imageUrl="/jacket.jpg" />);

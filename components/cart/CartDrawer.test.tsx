@@ -36,6 +36,20 @@ describe("CartDrawer empty state", () => {
     expect(screen.getByRole("button", { name: "Increase quantity" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Decrease quantity" }).hasAttribute("disabled")).toBe(false);
   });
+  it.each([
+    ["재고가 넉넉한 옵션", [{ id: "v1", size: "S", color: "Black", stock: 30, isManuallySoldOut: false }]],
+    ["옵션 정보가 없는 상품", undefined],
+  ])("%s도 5개까지만 늘릴 수 있다", (_name, variants) => {
+    const item = (quantity: number) => ({ product: { id: "p1", name: "Jacket", brand: "Potata", price: 120, imageUrl: "/jacket.jpg", category: "Outer", variants }, quantity, size: "S", color: "Black" }) as import("@/types").CartItem;
+    const increase = () => screen.getByRole("button", { name: "Increase quantity" }).hasAttribute("disabled");
+    cartItems.items = [item(4)];
+    const view = render(<CartDrawer />);
+    expect(increase()).toBe(false);
+    cartItems.items = [item(5)];
+    view.unmount();
+    render(<CartDrawer />);
+    expect(increase()).toBe(true);
+  });
   it.each([[499, "AED 529", "AED 30"], [500, "AED 500", "Free"], [501, "AED 501", "Free"]])(
     "shows the inclusive shipping boundary for subtotal %s", (price, total, shipping) => {
       cartItems.items = [{ product: { id: "p1", name: "Jacket", brand: "Potata", price, imageUrl: "/jacket.jpg", category: "Outer" }, quantity: 1 } as import("@/types").CartItem];
