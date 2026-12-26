@@ -1,13 +1,15 @@
 "use client";
 import { useAccountMessage } from "@/components/mypage/AccountText";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { signOut, useSession } from "next-auth/react";
 import { clearCartForSignOut } from "@/store/cart-store";
+import { SessionUnavailable } from "@/components/common/SessionUnavailable";
+import { confirmSignedOut } from "@/lib/confirm-signed-out";
 import {
     ChevronRight,
     Heart, FileText, Bell, LogOut, Images, Settings, BadgePercent
@@ -28,14 +30,22 @@ export default function MyPage() {
     const router = useRouter();
     const user = session?.user;
 
+    const [checkFailed, setCheckFailed] = useState(false);
+    const asked = useRef(false);
+
     useEffect(() => {
-        if (status === "unauthenticated") {
-            router.replace("/login");
-        }
+        if (status !== "unauthenticated" || asked.current) return;
+        // 화면의 상태만 보고 로그인 화면으로 보내지 않는다. 로그인 상태를 확인하지 못한 것일 수 있어
+        // 서버에 한 번 직접 묻고, 끝난 것이 확실할 때만 보낸다.
+        asked.current = true;
+        void confirmSignedOut().then((signedOut) => {
+            if (signedOut) router.replace("/login");
+            else setCheckFailed(true);
+        });
     }, [router, status]);
 
     if (status !== "authenticated" || !user) {
-        return <div className="min-h-screen bg-black" />;
+        return checkFailed ? <SessionUnavailable /> : <div className="min-h-screen bg-black" />;
     }
 
     return (

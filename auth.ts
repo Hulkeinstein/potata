@@ -1,4 +1,5 @@
-import NextAuth from "next-auth";
+import { cache } from "react";
+import NextAuth, { type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { authLogger } from "@/lib/auth-logger";
@@ -7,8 +8,9 @@ import { clientIp } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLegalSignupReady } from "@/lib/onboarding";
 import { isPrelaunchOnboardingUser } from "@/lib/prelaunch-access";
+import { isSessionCheckUnavailable, SessionCheckUnavailableError, unavailableSession } from "@/lib/session-check";
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   logger: authLogger,
   providers: [
     Google({
@@ -64,6 +66,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return refreshSessionToken(token, trigger);
     },
     async session({ session, token }) {
+      // 확인하지 못한 요청에는 회원 정보를 하나도 싣지 않는다.
+      if (token.checkUnavailable) return unavailableSession(session.expires);
       if (session.user && token.id) {
         session.user.id = token.id as string;
         session.user.image = token.picture;
@@ -72,4 +76,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session;
     },
   },
+});
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/** middleware 전용 — 요청을 감싸는 원래 형태. 확인하지 못한 요청은 middleware가 맨 앞에서 가른다. */
+export const authMiddleware = nextAuth.auth;
+
+/**
+ * 서버 화면과 API의 로그인 확인. 로그인되지 않았으면 null, 확인하지 못했으면 던진다 —
+ * 호출부가 판정을 빠뜨려도 확인하지 못한 요청이 로그인된 것으로 처리되지 않는다.
+ * 같은 화면을 그리는 동안의 중복 확인은 cache()가 한 번으로 줄인다.
+ */
+export const auth = cache(async (): Promise<Session | null> => {
+  const session = await nextAuth.auth();
+  if (isSessionCheckUnavailable(session)) throw new SessionCheckUnavailableError();
+  return session;
 });

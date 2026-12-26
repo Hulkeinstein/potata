@@ -110,27 +110,47 @@ export async function signInSessionToken(
   return null;
 }
 
+const MEMBER_UNAVAILABLE = Symbol("member unavailable");
+
+async function readSessionMember(id: string) {
+  try {
+    return await prisma.user.findUnique({ where: { id }, select: { name: true, avatar: true, passwordHash: true } });
+  } catch (error) {
+    // 던지면 Auth.js가 오류 전체를 기록하고 cookie를 지우므로 여기서 종류와 코드만 남긴다.
+    logServerError("[auth] session check failed:", error);
+    return MEMBER_UNAVAILABLE;
+  }
+}
+
 /**
  * 로그인이 아닌 모든 확인에서 token을 회원의 현재 상태와 대조한다. 통과하지 못하면 null(로그인되지 않음).
+ * 회원을 조회하지 못하면 로그인이 끝난 것이 아니므로 token은 돌려주되 checkUnavailable을 단다 —
+ * 이 표시가 있는 요청은 로그인된 것으로 처리되지 않는다(auth.ts).
  * NOTE: 상태 값·로그인 시각·식별자는 여기서 새로 쓰지 않는다 — 로그인할 때만 정해진다.
  */
 export async function refreshSessionToken(token: JWT, trigger?: string): Promise<JWT | null> {
+  // 표시는 이번 확인의 결과만 뜻한다. 받은 값은 먼저 지우고 이번 조회가 실패했을 때만 다시 단다.
+  delete token.checkUnavailable;
   const { id, sessionStamp: stamp, signedInAt, signInId } = token;
   if (typeof id !== "string" || typeof stamp !== "string" || typeof signedInAt !== "number" || typeof signInId !== "string" || !signInId) return null;
   if (!(nowSeconds() - signedInAt < SESSION_MAX_LIFETIME_SECONDS)) return null;
-  try {
-    const member = await prisma.user.findUnique({ where: { id }, select: { name: true, avatar: true, passwordHash: true } });
-    if (!member || !isSameSessionStamp(stamp, sessionStamp(id, member.passwordHash))) return null;
-    if (trigger === "update") {
-      token.name = member.name;
-      token.picture = member.avatar;
-    }
+  const member = await readSessionMember(id);
+  if (member === MEMBER_UNAVAILABLE) {
+    token.checkUnavailable = true;
     return token;
+  }
+  try {
+    if (!member || !isSameSessionStamp(stamp, sessionStamp(id, member.passwordHash))) return null;
   } catch (error) {
-    // 확인할 수 없으면 통과시키지 않는다. 던지면 Auth.js가 오류 전체를 기록하므로 여기서 종류와 코드만 남긴다.
+    // 비교할 값을 만들 수 없으면 통과시키지 않는다.
     logServerError("[auth] session check failed:", error);
     return null;
   }
+  if (trigger === "update") {
+    token.name = member.name;
+    token.picture = member.avatar;
+  }
+  return token;
 }
 
 export interface OAuthProfile {

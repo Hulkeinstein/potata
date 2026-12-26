@@ -76,4 +76,14 @@ describe("auth.ts 로그인 확인 배선", () => {
 
     expect(result).toEqual({ user: { id: "u1", name: "A", email: "a@b.com", image: "a.png" }, expires: "2030-01-01T00:00:00.000Z", googleAuthTime: 5 });
   });
+
+  it("확인하지 못한 token이면 user: null과 표시만 싣는다", async () => {
+    const session = captured.get("auth")?.callbacks?.session as unknown as SessionCallback;
+    const result = await session({
+      session: { user: { name: "A", email: "a@b.com", image: null }, expires: "2030-01-01T00:00:00.000Z" },
+      token: { id: "u1", email: "a@b.com", picture: "a.png", googleAuthTime: 5, sessionStamp: "stamp", signedInAt: 1, signInId: "sign-in-id", checkUnavailable: true },
+    });
+
+    expect(result).toEqual({ user: null, expires: "2030-01-01T00:00:00.000Z", checkUnavailable: true });
+  });
 });

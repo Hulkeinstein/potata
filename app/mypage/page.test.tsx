@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MyPage from "./page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
+const { replaceMock, session } = vi.hoisted(() => ({ replaceMock: vi.fn(), session: { status: "authenticated" } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceMock, push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/lib/reload-page", () => ({ reloadPage: vi.fn() }));
 const { calls, signOutMock } = vi.hoisted(() => { const calls: string[] = []; return { calls, signOutMock: vi.fn(async () => { calls.push("signOut"); }) }; });
-vi.mock("next-auth/react", () => ({ useSession: () => ({ status: "authenticated", data: { user: { id: "u1", name: "Mira", email: "mira@example.com", image: "https://storage.example/mira.png" } } }), signOut: signOutMock }));
+vi.mock("next-auth/react", () => ({ useSession: () => session.status === "authenticated" ? { status: "authenticated", data: { user: { id: "u1", name: "Mira", email: "mira@example.com", image: "https://storage.example/mira.png" } } } : { status: session.status, data: null }, signOut: signOutMock }));
 vi.mock("@/store/cart-store", () => ({ clearCartForSignOut: () => { calls.push("clearCart"); } }));
 vi.mock("next/image", () => ({ default: ({ alt, src }: { readonly alt: string; readonly src: string }) => <span role="img" aria-label={alt} data-src={src} /> }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { readonly children: React.ReactNode; readonly href: string }) => <a href={href}>{children}</a> }));
@@ -35,5 +37,51 @@ describe("MyPage navigation", () => {
     render(<MyPage />);
     fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
     await waitFor(() => expect(calls).toEqual(["clearCart", "signOut"]));
+  });
+});
+
+describe("MyPage — 로그인 화면으로 보내기 전 확인", () => {
+  const fetchMock = vi.fn();
+  const reply = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "application/json" } });
+  const NOTICE = "We couldn't check your sign-in for a moment";
+  beforeEach(() => { session.status = "unauthenticated"; replaceMock.mockClear(); fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => { session.status = "authenticated"; vi.unstubAllGlobals(); });
+
+  it("서버가 200과 null을 주면 로그인 화면으로 보낸다", async () => {
+    fetchMock.mockResolvedValue(reply(200, "null"));
+    render(<MyPage />);
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/login"));
+    expect(fetchMock.mock.calls).toEqual([["/api/auth/session", { cache: "no-store" }]]);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it.each([
+    ["확인하지 못한 응답(503)", async () => reply(503, "null")],
+    ["로그인이 유지된 응답", async () => reply(200, JSON.stringify({ user: { id: "u1" } }))],
+    ["연결 실패", async () => { throw new TypeError("Failed to fetch"); }],
+  ])("%s이면 보내지 않고 안내를 보인다", async (_label, answer) => {
+    fetchMock.mockImplementation(answer);
+    render(<MyPage />);
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("확인이 끝나기 전에는 보내지 않고, 한 화면에서 한 번만 묻는다", async () => {
+    let answer!: (response: Response) => void;
+    fetchMock.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve; }));
+    const view = render(<MyPage />);
+    view.rerender(<MyPage />);
+    expect(replaceMock).not.toHaveBeenCalled();
+    answer(reply(503, "null"));
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    view.rerender(<MyPage />);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("확인 중(loading)에는 서버에 묻지 않는다", () => {
+    session.status = "loading";
+    render(<MyPage />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

@@ -435,10 +435,82 @@ describe("cart kept across a sign-in that ended without signing out", () => {
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
         expect(screen.queryByRole("status")).toBeNull();
     });
+    it("does not call the sign-in ended when the server cannot be asked", async () => {
+        const unhandled = vi.fn();
+        process.on("unhandledRejection", unhandled);
+        getSessionMock.mockRejectedValue(new TypeError("Cannot read properties of null"));
+        ended = true; login("a");
+        useCartStore.getState().setOwnership("a", [item("unsaved")], "replace");
+        render(<StoreSync />);
+        await waitFor(() => expect(getSessionMock).toHaveBeenCalledOnce());
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        process.off("unhandledRejection", unhandled);
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(useCartStore.getState()).toMatchObject({ ownerId: "a", transfer: "replace" });
+        expect(ids(useCartStore.getState().items)).toEqual(["unsaved"]);
+    });
     it("ignores a malformed kept cart", async () => {
         localStorage.setItem("cart-held", JSON.stringify({ ownerId: "a", items: "x", transfer: "replace" }));
         expect(readHeldCart()).toBeNull();
         localStorage.setItem("cart-held", "{");
         expect(readHeldCart()).toBeNull();
+    });
+});
+
+describe("cart while the sign-in cannot be checked", () => {
+    const unavailable = async () => ({ ok: false, status: 503, json: async () => { throw new SyntaxError("Unexpected token"); } });
+
+    it("keeps an unsaved cart when /api/cart answers 5xx and saves it on the next attempt", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const working = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(unavailable);
+        useCartStore.getState().addItem(item("picked", 2));
+        login("a"); render(<StoreSync />);
+        await waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+        expect(getSessionMock).not.toHaveBeenCalled();
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(useCartStore.getState()).toMatchObject({ ownerId: "a", transfer: "merge" });
+        expect(ids(useCartStore.getState().items)).toEqual(["picked"]);
+        expect(localStorage.getItem("cart-storage")).toContain("picked");
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+        expect(fetchMock.mock.calls.filter(([url]) => url === "/api/cart")).toHaveLength(1); // 저절로 다시 요청하지 않는다
+
+        fetchMock.mockImplementation(working);
+        act(() => { window.dispatchEvent(new Event("online")); });
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(writes[0]).toEqual([expect.objectContaining({ product: expect.objectContaining({ id: "picked" }), quantity: 2 })]);
+        vi.mocked(console.warn).mockRestore();
+    });
+
+    it("keeps what was not saved when the screen loses its session, and brings it back after a reload", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const working = fetchMock.getMockImplementation()!;
+        server = [item("saved")];
+        login("a");
+        const view = render(<StoreSync />);
+        await waitFor(() => expect(ids(useCartStore.getState().items)).toEqual(["saved"]));
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+        // 확인하지 못하는 동안: 저장은 5xx로 실패하고, 화면의 session은 비워진다.
+        fetchMock.mockImplementation(unavailable);
+        useCartStore.getState().addItem(item("unsaved"));
+        await waitFor(() => expect(console.warn).toHaveBeenCalled(), { timeout: 1500 });
+        logout(); view.rerender(<StoreSync />);
+        await waitFor(() => expect(useCartStore.getState().ownerId).toBeNull());
+        expect(ids(readHeldCart()?.items ?? [])).toEqual(["saved", "unsaved"]);
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(writes).toHaveLength(0);
+
+        // 새로고침: 메모리의 장바구니는 사라지고 저장 값에서 다시 시작한다.
+        view.unmount();
+        useCartStore.setState({ items: [], ownerId: null, transfer: "none", hasHydrated: false });
+        fetchMock.mockImplementation(working);
+        login("a"); render(<StoreSync />);
+        await waitFor(() => expect(writes).toHaveLength(1));
+        expect(ids(writes[0])).toEqual(["saved", "unsaved"]);
+        await waitFor(() => expect(useCartStore.getState().transfer).toBe("none"));
+        expect(readHeldCart()).toBeNull();
+        vi.mocked(console.warn).mockRestore();
     });
 });

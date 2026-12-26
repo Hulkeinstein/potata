@@ -19,6 +19,8 @@ import { handleOnboardingRequired } from "@/lib/onboarding-required";
 
 import { findQuantityProblem, OrderInputError, UAE_EMIRATES } from "@/lib/order-contract";
 import { completeCheckoutAttempt, getCheckoutAttemptKey } from "@/lib/checkout-idempotency";
+import { SessionUnavailable } from "@/components/common/SessionUnavailable";
+import { confirmSignedOut } from "@/lib/confirm-signed-out";
 
 // 응답 code가 status보다 자세하므로 먼저 본다.
 const CODE_MESSAGES = new Map([
@@ -52,6 +54,7 @@ export default function CheckoutPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState<CheckoutError | null>(null);
     const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+    const [checkFailed, setCheckFailed] = useState(false);
 
     // hydration 완료 전 스켈레톤
     if (!hasHydrated) {
@@ -66,6 +69,8 @@ export default function CheckoutPage() {
         );
     }
 
+    if (checkFailed) return <SessionUnavailable />;
+
     const subtotal = items.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
     const { shipping, total } = calculateOrderTotals(subtotal);
 
@@ -75,7 +80,15 @@ export default function CheckoutPage() {
     const handleOrder = async () => {
         if (items.length === 0 || quantityProblem || submissionLock.current) return;
         if (sessionStatus === 'loading') return;
-        if (!session?.user?.id) { router.push('/login?callbackUrl=/checkout'); return; }
+        if (!session?.user?.id) {
+            // 화면의 상태만 보고 로그인 화면으로 보내지 않는다. 서버에 한 번 직접 묻고, 끝난 것이 확실할 때만 보낸다.
+            submissionLock.current = true;
+            const signedOut = await confirmSignedOut();
+            submissionLock.current = false;
+            if (signedOut) router.push('/login?callbackUrl=/checkout');
+            else setCheckFailed(true);
+            return;
+        }
         submissionLock.current = true;
 
         setIsSubmitting(true);

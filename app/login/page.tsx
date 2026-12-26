@@ -35,9 +35,10 @@ function LoginContent() {
         // 화면에 남은 로그인 상태만 보고 이동하지 않는다. 서버가 인정하지 않는 로그인이면 이동한 화면이
         // 다시 여기로 보내므로, 서버에 물어 값이 있을 때만 이동한다.
         let current = true;
+        // 묻지 못했으면(조회 실패) 이동하지 않는다 — 다시 묻지도 않는다.
         void getSession().then((session) => {
             if (current && session) router.replace(loginDestination);
-        });
+        }).catch(() => {});
         return () => { current = false; };
     }, [router, status, loginDestination]);
 

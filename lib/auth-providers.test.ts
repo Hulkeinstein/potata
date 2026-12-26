@@ -360,12 +360,38 @@ describe("refreshSessionToken", () => {
     expect(SESSION_MAX_LIFETIME_SECONDS).toBe(90 * 24 * 60 * 60);
   });
 
-  it("조회가 실패하면 종류와 코드만 남기고 null", async () => {
+  it("조회가 실패하면 종류와 코드만 남기고, 표시만 더한 token을 돌려준다", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     userFindUnique.mockRejectedValue(Object.assign(new Error("connect failed for a@b.com at postgresql://user:pw@host/db"), { code: "P1001" }));
 
-    expect(await refreshSessionToken(liveToken())).toBeNull();
+    expect(await refreshSessionToken(liveToken())).toEqual({ ...liveToken(), checkUnavailable: true });
     expect(consoleError.mock.calls).toEqual([["[auth] session check failed:", { name: "Error", code: "P1001" }]]);
+  });
+
+  it("조회가 실패한 update는 이름·사진을 바꾸지 않는다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    userFindUnique.mockRejectedValue(new Error("connect failed"));
+    expect(await refreshSessionToken(liveToken(), "update")).toEqual({ ...liveToken(), checkUnavailable: true });
+  });
+
+  it("받은 표시는 먼저 지우고, 이번 확인이 통과하면 달지 않는다", async () => {
+    expect(await refreshSessionToken(liveToken({ checkUnavailable: true }))).toEqual(liveToken());
+    expect(userFindUnique).toHaveBeenCalledOnce();
+  });
+
+  it("표시가 달린 token도 현재 상태와 다르면 null", async () => {
+    userFindUnique.mockResolvedValue({ ...member, passwordHash: "$2a$10$changed" });
+    expect(await refreshSessionToken(liveToken({ checkUnavailable: true }))).toBeNull();
+    userFindUnique.mockResolvedValue(null);
+    expect(await refreshSessionToken(liveToken({ checkUnavailable: true }))).toBeNull();
+  });
+
+  it.each([
+    ["상태 값이 없는", { sessionStamp: undefined }],
+    ["90일이 지난", { signedInAt: NOW_SECONDS - SESSION_MAX_LIFETIME_SECONDS }],
+  ])("표시가 달려 있어도 %s token은 null", async (_label, overrides) => {
+    expect(await refreshSessionToken(liveToken({ ...overrides, checkUnavailable: true }))).toBeNull();
+    expect(userFindUnique).not.toHaveBeenCalled();
   });
 
   it("secret이 없어 상태 값을 만들 수 없으면 null", async () => {

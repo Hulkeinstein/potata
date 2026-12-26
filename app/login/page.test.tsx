@@ -99,6 +99,22 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "이메일로 로그인" })).toBeTruthy();
   });
 
+  it("서버 확인이 실패하면 이동하지 않고 로그인 양식에 머문다", async () => {
+    navigation.query = "callbackUrl=%2Fadmin";
+    navigation.status = "authenticated";
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    getSessionMock.mockRejectedValue(new TypeError("Cannot read properties of null"));
+    render(<LoginPage />);
+    await waitFor(() => expect(getSessionMock).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(getSessionMock).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "이메일로 로그인" })).toBeTruthy();
+  });
+
   it("서버 확인이 끝나기 전에는 이동하지 않는다", async () => {
     navigation.status = "authenticated";
     let resolve!: (value: unknown) => void;

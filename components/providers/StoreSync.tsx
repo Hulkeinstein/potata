@@ -94,11 +94,12 @@ export function StoreSync() {
             // 화면에 남은 로그인 상태가 서버와 다르다. 서버에 다시 물어 이 화면의 상태를 맞춘다.
             // 저장하지 못한 장바구니가 있었는지는 상태가 바뀌기 전에 본다(바뀌면 아래에서 따로 보존한다).
             const cart = useCartStore.getState().transfer !== "none";
+            // 묻지 못했으면(조회 실패) 로그인이 끝났다고 알리지 않는다 — 장바구니는 그대로 두고 다음 시도를 기다린다.
             void getSession().then((current) => {
                 if (current) return;
                 setNotice({ cart });
                 useCartStore.getState().closeCart(); // 열린 서랍의 배경이 안내를 가린다
-            });
+            }).catch(() => {});
         };
         const unsubscribe = useCartStore.subscribe((state, previous) => {
             if (applyingServer || !ready || !userId || !active() || state.ownerId !== userId || state.items === previous.items) return;
