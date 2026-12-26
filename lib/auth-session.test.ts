@@ -223,7 +223,7 @@ describe("/api/auth/session", () => {
     expect(await auth()).toBeNull();
   });
 
-  it("update 중 조회가 실패해도 503과 null이고 cookie와 이름·사진은 그대로다", async () => {
+  it("update 중 조회가 실패하면 503과 빈 객체이고 cookie와 이름·사진은 그대로다", async () => {
     quiet();
     dbDown();
     const token = liveToken({ name: "Old", picture: "old.png" });
@@ -231,7 +231,7 @@ describe("/api/auth/session", () => {
     const response = await POST(request(`${await sessionCookie(token)}; ${cookie}`, { method: "POST", body: JSON.stringify({ csrfToken: value, data: {} }) }));
 
     expect(response.status).toBe(503);
-    expect(await response.text()).toBe("null");
+    expect(await response.text()).toBe("{}");
     const kept = await decode({ token: setCookieValue(response, HTTP_COOKIE), secret: SECRET, salt: HTTP_COOKIE });
     expect(kept).toMatchObject({ id: "u1", name: "Old", picture: "old.png", sessionStamp: token.sessionStamp, signInId: SIGN_IN_ID });
   });

@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MyPage from "./page";
 
-const { replaceMock, session } = vi.hoisted(() => ({ replaceMock: vi.fn(), session: { status: "authenticated" } }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceMock, push: vi.fn(), refresh: vi.fn() }) }));
+const { replaceMock, pushMock, session } = vi.hoisted(() => ({ replaceMock: vi.fn(), pushMock: vi.fn(), session: { status: "authenticated" } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceMock, push: pushMock, refresh: vi.fn() }) }));
 vi.mock("@/lib/reload-page", () => ({ reloadPage: vi.fn() }));
 const { calls, signOutMock } = vi.hoisted(() => { const calls: string[] = []; return { calls, signOutMock: vi.fn(async () => { calls.push("signOut"); }) }; });
 vi.mock("next-auth/react", () => ({ useSession: () => session.status === "authenticated" ? { status: "authenticated", data: { user: { id: "u1", name: "Mira", email: "mira@example.com", image: "https://storage.example/mira.png" } } } : { status: session.status, data: null }, signOut: signOutMock }));
@@ -44,7 +44,7 @@ describe("MyPage — 로그인 화면으로 보내기 전 확인", () => {
   const fetchMock = vi.fn();
   const reply = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "application/json" } });
   const NOTICE = "We couldn't check your sign-in for a moment";
-  beforeEach(() => { session.status = "unauthenticated"; replaceMock.mockClear(); fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+  beforeEach(() => { session.status = "unauthenticated"; replaceMock.mockClear(); pushMock.mockClear(); fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
   afterEach(() => { session.status = "authenticated"; vi.unstubAllGlobals(); });
 
   it("서버가 200과 null을 주면 로그인 화면으로 보낸다", async () => {
@@ -63,6 +63,28 @@ describe("MyPage — 로그인 화면으로 보내기 전 확인", () => {
     fetchMock.mockImplementation(answer);
     render(<MyPage />);
     expect(await screen.findByText(NOTICE)).toBeTruthy();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("직접 로그아웃하면 확인하지 않고 홈으로 간다", async () => {
+    session.status = "authenticated";
+    fetchMock.mockImplementation(async () => reply(200, "null"));
+    const { rerender } = render(<MyPage />);
+    // 실제 signOut은 끝나기 전에 화면의 session을 먼저 비운다.
+    signOutMock.mockImplementationOnce(async () => { session.status = "unauthenticated"; rerender(<MyPage />); });
+    fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("답을 기다리는 사이 화면을 떠났으면 보내지 않는다", async () => {
+    let answer: (response: Response) => void = () => {};
+    fetchMock.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve; }));
+    const { unmount } = render(<MyPage />);
+    unmount();
+    answer(reply(200, "null"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(replaceMock).not.toHaveBeenCalled();
   });
 

@@ -44,4 +44,16 @@ describe('주문하기 — 로그인 화면으로 보내기 전 확인', () => {
     expect(push).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledOnce();
   });
+
+  it('답을 기다리는 사이 화면을 떠났으면 보내지 않는다', async () => {
+    let answer: (response: Response) => void = () => {};
+    send.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve; }));
+    const { unmount } = render(<LanguageProvider initialLocale="ko"><CheckoutPage /></LanguageProvider>);
+    fillAddress(); order();
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    unmount();
+    answer(reply(200, 'null'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(push).not.toHaveBeenCalled();
+  });
 });

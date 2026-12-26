@@ -32,6 +32,12 @@ export default function MyPage() {
 
     const [checkFailed, setCheckFailed] = useState(false);
     const asked = useRef(false);
+    const mounted = useRef(true);
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
 
     useEffect(() => {
         if (status !== "unauthenticated" || asked.current) return;
@@ -39,6 +45,8 @@ export default function MyPage() {
         // 서버에 한 번 직접 묻고, 끝난 것이 확실할 때만 보낸다.
         asked.current = true;
         void confirmSignedOut().then((signedOut) => {
+            // 답을 기다리는 사이 다른 화면으로 떠났으면 그대로 둔다.
+            if (!mounted.current) return;
             if (signedOut) router.replace("/login");
             else setCheckFailed(true);
         });
@@ -112,6 +120,8 @@ export default function MyPage() {
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.3 }}
                     onClick={async () => {
+                        // 직접 로그아웃하면 홈으로 간다 — 로그인 화면으로 보내는 확인은 하지 않는다.
+                        asked.current = true;
                         clearCartForSignOut();
                         await signOut({ redirect: false });
                         router.push("/");

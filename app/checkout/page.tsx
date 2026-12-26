@@ -55,6 +55,11 @@ export default function CheckoutPage() {
     const [errorMessage, setErrorMessage] = useState<CheckoutError | null>(null);
     const [openOrderId, setOpenOrderId] = useState<string | null>(null);
     const [checkFailed, setCheckFailed] = useState(false);
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
 
     // hydration 완료 전 스켈레톤
     if (!hasHydrated) {
@@ -85,6 +90,7 @@ export default function CheckoutPage() {
             submissionLock.current = true;
             const signedOut = await confirmSignedOut();
             submissionLock.current = false;
+            if (!mounted.current) return;
             if (signedOut) router.push('/login?callbackUrl=/checkout');
             else setCheckFailed(true);
             return;

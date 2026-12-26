@@ -379,6 +379,10 @@ describe("refreshSessionToken", () => {
     expect(userFindUnique).toHaveBeenCalledOnce();
   });
 
+  it("update도 받은 표시를 먼저 지운다", async () => {
+    expect(await refreshSessionToken(liveToken({ checkUnavailable: true }), "update")).not.toHaveProperty("checkUnavailable");
+  });
+
   it("표시가 달린 token도 현재 상태와 다르면 null", async () => {
     userFindUnique.mockResolvedValue({ ...member, passwordHash: "$2a$10$changed" });
     expect(await refreshSessionToken(liveToken({ checkUnavailable: true }))).toBeNull();
