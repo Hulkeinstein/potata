@@ -17,5 +17,7 @@ export default defineConfig({
     setupFiles: [fileURLToPath(new URL("./test/setup.ts", import.meta.url))],
     globals: true,
     include: ["**/*.test.{ts,tsx}"],
+    // next-auth는 확장자 없는 `next/server`를 import한다 — Vite가 해석하도록 묶어야 mock 없이 불러올 수 있다.
+    server: { deps: { inline: [/next-auth/] } },
   },
 });
