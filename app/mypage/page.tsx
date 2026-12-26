@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { signOut, useSession } from "next-auth/react";
-import { clearCartForSignOut } from "@/store/cart-store";
 import {
     ChevronRight,
     Heart, FileText, Bell, LogOut, Images, Settings, BadgePercent
@@ -102,7 +101,6 @@ export default function MyPage() {
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.3 }}
                     onClick={async () => {
-                        clearCartForSignOut();
                         await signOut({ redirect: false });
                         router.push("/");
                         router.refresh();

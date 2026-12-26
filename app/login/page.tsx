@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, ArrowRight, X } from "lucide-react";
-import { getSession, signIn, useSession } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { parseSafeReturnTo } from "@/lib/onboarding";
 
 export default function LoginPage() {
@@ -31,14 +31,9 @@ function LoginContent() {
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
-        if (status !== "authenticated") return;
-        // 화면에 남은 로그인 상태만 보고 이동하지 않는다. 서버가 인정하지 않는 로그인이면 이동한 화면이
-        // 다시 여기로 보내므로, 서버에 물어 값이 있을 때만 이동한다.
-        let current = true;
-        void getSession().then((session) => {
-            if (current && session) router.replace(loginDestination);
-        });
-        return () => { current = false; };
+        if (status === "authenticated") {
+            router.replace(loginDestination);
+        }
     }, [router, status, loginDestination]);
 
     const handleLogin = async (e: React.FormEvent) => {

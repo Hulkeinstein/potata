@@ -1,15 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Navbar } from "./Navbar";
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 
-const { calls, signOutMock } = vi.hoisted(() => { const calls: string[] = []; return { calls, signOutMock: vi.fn(async () => { calls.push("signOut"); }) }; });
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { name: "Mirim" } }, status: "authenticated" }),
-  signOut: signOutMock,
+  signOut: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/store/cart-store", () => ({ useCartStore: () => ({ toggleCart: vi.fn(), items: [] }), clearCartForSignOut: () => { calls.push("clearCart"); } }));
+vi.mock("@/store/cart-store", () => ({ useCartStore: () => ({ toggleCart: vi.fn(), items: [] }) }));
 vi.mock("@/components/search/SearchOverlay", () => ({ SearchOverlay: () => null }));
 vi.mock("@/components/cart/CartDrawer", () => ({ CartDrawer: () => null }));
 
@@ -51,15 +50,5 @@ describe("Navbar notification badge", () => {
 
     expect(await screen.findByRole("link", { name: "알림" })).toBeTruthy();
     expect(screen.queryByText("0")).toBeNull();
-  });
-});
-
-describe("Navbar sign-out", () => {
-  it("로그아웃을 누르면 장바구니를 먼저 비운 뒤 로그아웃한다", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: { items: [], nextCursor: null, unreadCount: 0 } }), { status: 200 }));
-    render(<LanguageProvider initialLocale="ko"><Navbar /></LanguageProvider>);
-    fireEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
-    fireEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
-    await waitFor(() => expect(calls).toEqual(["clearCart", "signOut"]));
   });
 });

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 
-const { signInMock, getSessionMock, pushMock, replaceMock, navigation } = vi.hoisted(() => ({ signInMock: vi.fn(), getSessionMock: vi.fn(), pushMock: vi.fn(), replaceMock: vi.fn(), navigation: { query: "", status: "unauthenticated" } }));
+const { signInMock, pushMock, replaceMock, navigation } = vi.hoisted(() => ({ signInMock: vi.fn(), pushMock: vi.fn(), replaceMock: vi.fn(), navigation: { query: "", status: "unauthenticated" } }));
 const language = vi.hoisted(() => ({ locale: "ko" }));
 vi.mock("@/components/providers/LanguageProvider", () => ({ useLanguage: () => language }));
 
@@ -12,7 +12,6 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next-auth/react", () => ({
   signIn: signInMock,
-  getSession: getSessionMock,
   useSession: () => ({ status: navigation.status }),
 }));
 vi.mock("next/image", () => ({
@@ -31,7 +30,7 @@ vi.mock("framer-motion", () => ({
 }));
 
 describe("LoginPage", () => {
-  beforeEach(() => { signInMock.mockReset(); getSessionMock.mockReset().mockResolvedValue(null); pushMock.mockClear(); replaceMock.mockClear(); navigation.query = ""; navigation.status = "unauthenticated"; language.locale = "ko"; });
+  beforeEach(() => { signInMock.mockReset(); pushMock.mockClear(); replaceMock.mockClear(); navigation.query = ""; navigation.status = "unauthenticated"; language.locale = "ko"; });
 
   it("translates the login screen when English is selected", () => {
     // Given
@@ -79,40 +78,11 @@ describe("LoginPage", () => {
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout"));
   });
 
-  it("이미 로그인된 사용자도 안전한 구매 복귀 경로를 유지한다", async () => {
+  it("이미 로그인된 사용자도 안전한 구매 복귀 경로를 유지한다", () => {
     navigation.query = "callbackUrl=%2Fcheckout";
     navigation.status = "authenticated";
-    getSessionMock.mockResolvedValue({ user: { id: "u1" } });
     render(<LoginPage />);
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout"));
-    expect(getSessionMock).toHaveBeenCalledOnce();
-  });
-
-  it("화면에는 로그인 상태가 남아 있어도 서버 확인이 비어 있으면 로그인 양식에 머문다", async () => {
-    navigation.query = "callbackUrl=%2Fcheckout";
-    navigation.status = "authenticated";
-    getSessionMock.mockResolvedValue(null);
-    render(<LoginPage />);
-    await waitFor(() => expect(getSessionMock).toHaveBeenCalledOnce());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(replaceMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "이메일로 로그인" })).toBeTruthy();
-  });
-
-  it("서버 확인이 끝나기 전에는 이동하지 않는다", async () => {
-    navigation.status = "authenticated";
-    let resolve!: (value: unknown) => void;
-    getSessionMock.mockReturnValue(new Promise((done) => { resolve = done; }));
-    render(<LoginPage />);
-    expect(replaceMock).not.toHaveBeenCalled();
-    resolve({ user: { id: "u1" } });
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/onboarding/profile"));
-  });
-
-  it("로그인하지 않은 화면에서는 서버에 묻지 않는다", () => {
-    render(<LoginPage />);
-    expect(getSessionMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
+    expect(replaceMock).toHaveBeenCalledWith("/onboarding/profile?returnTo=%2Fcheckout");
   });
 
   it.each(["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "/.//evil.example", "/login"])('외부 또는 로그인 순환 callbackUrl %s는 홈으로 제한한다', (callbackUrl) => {

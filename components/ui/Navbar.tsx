@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { NAV_LINKS } from "@/lib/constants";
 import { SearchOverlay } from "@/components/search/SearchOverlay";
 import { CartDrawer } from "@/components/cart/CartDrawer";
-import { clearCartForSignOut, useCartStore } from "@/store/cart-store";
+import { useCartStore } from "@/store/cart-store";
 import { NotificationNavLink } from "@/components/ui/NotificationNavLink";
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { sharedMessages } from '@/lib/i18n/shared-messages';
@@ -27,7 +27,6 @@ export function Navbar() {
 
     const handleAuthClick = async () => {
         if (isLoggedIn) {
-            clearCartForSignOut();
             await signOut({ redirect: false });
             router.refresh();
             return;
