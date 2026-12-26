@@ -2,12 +2,11 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { authLogger } from "@/lib/auth-logger";
-import { authorizeCredentials, syncOAuthUser } from "@/lib/auth-providers";
+import { authorizeCredentials, refreshSessionToken, signInSessionToken, syncOAuthUser } from "@/lib/auth-providers";
 import { clientIp } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLegalSignupReady } from "@/lib/onboarding";
 import { isPrelaunchOnboardingUser } from "@/lib/prelaunch-access";
-import { readGoogleAuthTime } from "@/lib/benefits/google-reauth";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   logger: authLogger,
@@ -58,42 +57,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return true;
     },
+    // 판정은 lib/auth-providers.ts에 있다. null을 돌려주면 Auth.js가 로그인되지 않은 것으로 처리하고 cookie를 지운다.
+    // NOTE: session callback은 거부 지점으로 쓰지 않는다 — 빈 값을 돌려주면 next-auth가 token을 user로 채운다.
     async jwt({ token, user, account, trigger }) {
-      if (account?.provider === "google") {
-        // 관리자 step-up이 "방금 Google에서 본인 확인을 했는가"를 판정할 근거.
-        // auth_time은 재로그인을 강제할 때(max_age=0) Google이 넣어준다. 없으면 이번 로그인 시각을 쓴다
-        // — 어느 쪽이든 Google 계정을 실제로 통과해야만 갱신되므로, 세션 쿠키만으로는 만들 수 없다.
-        token.googleAuthTime =
-          readGoogleAuthTime(account.id_token) ?? Math.floor(Date.now() / 1000);
-      }
-      if (user) {
-        if (account?.provider === "google" && user.email) {
-          // 어댑터 미사용이라 OAuth user.id는 Google의 sub다.
-          // 주문/마이페이지가 쓰는 DB user.id로 교정한다.
-          const dbUser = await prisma.user.findUnique({
-            where: { email: user.email },
-            select: { id: true, name: true, avatar: true },
-          });
-          if (dbUser) {
-            token.id = dbUser.id;
-            token.name = dbUser.name;
-            token.picture = dbUser.avatar;
-          }
-        } else {
-          token.id = user.id; // credentials: authorize가 이미 DB id를 반환
-        }
-      }
-      if (trigger === "update" && token.id) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.id as string },
-          select: { name: true, avatar: true },
-        });
-        if (dbUser) {
-          token.name = dbUser.name;
-          token.picture = dbUser.avatar;
-        }
-      }
-      return token;
+      if (user) return signInSessionToken(token, user, account);
+      return refreshSessionToken(token, trigger);
     },
     async session({ session, token }) {
       if (session.user && token.id) {

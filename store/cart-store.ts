@@ -78,3 +78,32 @@ export const useCartStore = create<CartStore>()(
         }
     )
 );
+
+// 로그인이 끊겨 서버에 저장하지 못한 장바구니는 회원 id와 함께 따로 둔다. 화면이 읽는 items와 분리해
+// 로그인하지 않은 동안 보이지 않게 하고, 다른 탭이 store를 통째로 다시 써도 남게 한다.
+const HELD_CART_KEY = 'cart-held';
+export type HeldCart = { ownerId: string; items: CartItem[]; transfer: "merge" | "replace" };
+
+export function holdCart(held: HeldCart): void {
+    try { localStorage.setItem(HELD_CART_KEY, JSON.stringify(held)); } catch { /* Storage unavailable. */ }
+}
+
+export function readHeldCart(): HeldCart | null {
+    try {
+        const held = JSON.parse(localStorage.getItem(HELD_CART_KEY) ?? "null") as Partial<HeldCart> | null;
+        if (!held || typeof held.ownerId !== "string" || !Array.isArray(held.items) || (held.transfer !== "merge" && held.transfer !== "replace")) return null;
+        return { ownerId: held.ownerId, items: held.items, transfer: held.transfer };
+    } catch {
+        return null;
+    }
+}
+
+export function clearHeldCart(): void {
+    try { localStorage.removeItem(HELD_CART_KEY); } catch { /* Storage unavailable. */ }
+}
+
+/** 직접 로그아웃하기 전에 부른다. 저장 값을 먼저 비워야 같은 브라우저의 다른 탭도 장바구니를 보존하지 않는다. */
+export function clearCartForSignOut(): void {
+    clearHeldCart();
+    useCartStore.getState().setOwnership(null, []);
+}
