@@ -6,7 +6,7 @@ const { captured, findUser, sync } = vi.hoisted(() => ({
 }));
 vi.mock("next-auth", () => ({ default: (config: NextAuthConfig) => { captured.set("auth", config); return {}; } }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: findUser } } }));
-vi.mock("@/lib/auth-providers", () => ({ authorizeCredentials: vi.fn(), syncOAuthUser: sync, signInSessionToken: vi.fn(), refreshSessionToken: vi.fn() }));
+vi.mock("@/lib/auth-providers", () => ({ authorizeCredentials: vi.fn(), syncOAuthUser: sync }));
 import "@/auth";
 import { isLegalSignupReady } from "@/lib/onboarding";
 

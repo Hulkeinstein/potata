@@ -11,21 +11,11 @@ declare module "next-auth" {
     /** 마지막 Google 인증 시각(초). 관리자 step-up의 "방금 인증했는가" 판정에 쓴다. */
     googleAuthTime?: number;
   }
-  interface User {
-    /** 이메일 로그인에서 authorize가 jwt callback으로 넘기는 값. session에는 싣지 않는다. */
-    sessionStamp?: string;
-  }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
     googleAuthTime?: number;
-    /** 로그인할 때의 회원 상태(lib/session-stamp.ts). 확인할 때마다 현재 값과 비교한다. */
-    sessionStamp?: string;
-    /** 로그인 시각(초). 최대 유지 기간을 잰다. */
-    signedInAt?: number;
-    /** 로그인마다 새로 만드는 식별자. */
-    signInId?: string;
   }
 }

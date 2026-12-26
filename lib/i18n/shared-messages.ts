@@ -13,7 +13,6 @@ const en = {
   close: 'Close', hello: 'Hello,', user: 'User', coordinator: 'Personalized styling recommendations are in preparation. Explore styles directly in AI Studio for now.', hideDay: 'Hide for one day',
   like: 'Like', unlike: 'Unlike', loginRequired: 'Sign in is required. Go to the sign-in page?',
   profileRequired: 'Complete your profile to continue. Go to profile setup?', profilePreparing: 'Profile setup is not open yet. This feature will be available once sign-up opens.', notifications: 'Notifications', unread: 'unread notifications', dismiss: 'Dismiss',
-  signInEnded: 'Your sign-in has ended. Please sign in again.', signInEndedCart: 'Sign in with the same account to keep the items in your cart.',
 } as const;
 type SharedMessages = { readonly [Key in keyof typeof en]: string };
 export const sharedMessages = {
@@ -31,6 +30,5 @@ export const sharedMessages = {
     close: '닫기', hello: '안녕하세요,', user: '사용자', coordinator: '개인화 코디 추천 기능을 준비하고 있습니다. 현재는 AI Studio에서 직접 스타일을 체험할 수 있습니다.', hideDay: '하루 동안 보지 않기',
     like: '좋아요', unlike: '좋아요 취소', loginRequired: '로그인이 필요한 서비스입니다. 로그인 페이지로 이동하시겠습니까?',
     profileRequired: '프로필 설정을 마친 뒤 이용할 수 있습니다. 설정 화면으로 이동하시겠습니까?', profilePreparing: '프로필 설정을 준비 중입니다. 가입이 열리면 이용할 수 있습니다.', notifications: '알림', unread: '읽지 않은 알림', dismiss: '끄기',
-    signInEnded: '로그인이 종료되었습니다. 다시 로그인해 주세요.', signInEndedCart: '같은 계정으로 로그인하면 장바구니에 담은 상품이 유지됩니다.',
   },
 } as const satisfies Record<Locale, SharedMessages>;
