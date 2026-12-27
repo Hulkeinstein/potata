@@ -204,6 +204,8 @@ describe("readMedusaCatalog", () => {
 
   it.each([
     ["missing-external-id", { external_id: null }],
+    ["missing-external-id", { external_id: "  " }],
+    ["missing-external-id", { external_id: 2 }],
     ["no-variants", { variants: [] }],
     ["missing-option", { variants: [variant("2", { metadata: null })] }],
     ["missing-option", { variants: [variant("2", { metadata: { potata_size: 95, potata_color: "Black" } })] }],
@@ -227,6 +229,27 @@ describe("readMedusaCatalog", () => {
     expect(result.value.products.map(({ externalId }) => externalId)).toEqual(["1"]);
     const externalId = reason === "missing-external-id" ? null : "2";
     expect(result.value.skipped).toEqual([{ medusaId: "prod_2", externalId, reason }]);
+  });
+
+  it("keeps every option when only the size or the color differs", async () => {
+    const options = [["S", "Black", 719], ["S", "White", 729], ["M", "Black", 739]] as const;
+    const variants = options.map(([size, color, amount], index) =>
+      variant(String(index), {
+        metadata: { potata_size: size, potata_color: color },
+        calculated_price: { calculated_amount: amount, currency_code: "aed" },
+      }),
+    );
+    const result = await read(await serve([product("1", { variants })]));
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(result.value.skipped).toEqual([]);
+    expect(result.value.products[0]?.variants).toMatchObject(
+      options.map(([size, color, price]) => ({ size, color, price })),
+    );
+    expect(result.value.products[0]?.variants).toHaveLength(3);
+  });
+
+  it.each([Number.NaN, -1, 1.5])("throws right away when the time limit is %s", async (timeoutMs) => {
+    await expect(read("http://127.0.0.1:1", timeoutMs)).rejects.toThrow();
   });
 
   it("skips every product that shares an external id", async () => {
