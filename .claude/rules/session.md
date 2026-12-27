@@ -1,6 +1,6 @@
 # potata 세션 컨텍스트
 
-> 업데이트: 2026-12-27. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)을 먼저 확인한다.
+> 업데이트: 2026-12-28. 작업 재개 시 [마스터 로드맵](../../docs/work-plans/roadmap.md)을 먼저 확인한다.
 
 ## 제품과 현재 단계
 
@@ -8,15 +8,16 @@
 
 ## 지금 작업
 
-DB 연결 관리와 로그인 상태 확인의 단계별 배포. 순서와 운영 확인 방법은 [인계 문서](../../docs/work-plans/handoff/2026-12-26-db-connections.md).
+Medusa 전환 1단계 「상품 전환」의 계획. 결정과 시작 절차는 [인계 문서](../../docs/work-plans/handoff/2026-12-28-medusa-catalog.md).
 
-- Goal: DB 연결을 프로세스 단위로 관리하고, 그 위에서 로그인 상태 확인(PR #96)을 다시 운영에 올린다.
-- DoD 요지: 연결 관리만 담은 배포(운영 반영됨)에서 관리자·마이페이지가 정상으로 동작하는 것을 대표가 확인하고, 이어서 로그인 상태 확인을 올린 뒤에도 같다. DB 확인이 잠시 실패하면 접근은 막되 로그인은 유지하고 안내 화면을 보인다.
-- 선결: 병합은 매번 대표 승인. main 병합이 곧 운영 반영이다(자동 연결 켜짐). 로그인 상태 확인을 올리면 회원은 한 번 다시 로그인한다.
+- Goal: Medusa 상품이 potata 화면에 보인다. 이 PC에서만 확인하며 운영 화면은 바뀌지 않는다.
+- DoD 요지: 개수·가격·옵션이 Medusa와 같고, 고치면 목록·상세·검색에 반영되며, Medusa가 꺼져도 구경할 수 있고, Medusa 없이 build가 통과한다. 설정 하나로 되돌린다.
+- 선결: 알림 방식의 정밀 조사 보충 → 계획의 형식 검사와 momus 검토 → 대표 승인. 승인 전에는 구현하지 않는다.
+- 결정: 상품 하나에 가격 하나, 사진은 Medusa 관리자에서 올린다. 이 단계 비용은 0원.
 
-Medusa는 이 PC에서 시험을 마쳤고 [ADR-010](../../docs/adr/adr-010-commerce-engine-medusa.md)이 승인 대기 중이다. 승인되면 상품 전환 plan을 세우며, 예약 만료 자동 실행·관리자 주문 취소는 그 결정 뒤로 미룬다.
+[ADR-010](../../docs/adr/adr-010-commerce-engine-medusa.md)은 승인됐고 전환 단계마다 따로 승인받는다. 병합은 매번 대표 승인이며 main 병합이 곧 운영 반영이다. DB 연결 관리와 로그인 상태 확인은 운영에 있다.
 
-그다음 순서: 비밀번호 변경·모든 기기 로그아웃 → 이메일 재설정 → 회원 탈퇴 plan → 예약 만료 자동 실행·관리자 주문 취소 plan.
+그다음 순서: 비밀번호 변경·모든 기기 로그아웃 → 이메일 재설정 → 회원 탈퇴 plan.
 
 [외부 백업 plan](../../docs/work-plans/offsite-backup.md) Phase 2는 대표의 Backblaze(EU Central)·Healthchecks.io 가입 뒤 시작한다. 카드가 필요하면 멈추고 결정을 받는다. Phase 1(합성 데이터 흐름)은 비공개 저장소에서 끝났고 **실제 백업은 아직 없다**. 감시(UptimeRobot)·오류 알림(Sentry)도 가입 뒤 [runbook](../../docs/work-plans/operations-runbook.md) 기준대로 켠다. 가입·판매를 열기 전 필수 항목은 [판매 시작 체크리스트](../../docs/work-plans/sales-launch-checklist.md)에서 관리한다.
 
