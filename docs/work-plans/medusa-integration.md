@@ -286,14 +286,14 @@ goal_source: "사용자 지시 2026-12-27: 지금 potata에 메두사를 연결�
 
 | 항목 | 지금(출처) | 이 변경 뒤 | 한도(출처) | 여유 |
 |---|---|---|---|---|
-| DB 연결 수 | potata 프로세스당 최대 2(`lib/prisma.ts:18`) | 이 계획: 변화 없음. 전환 뒤: potata는 그대로이고 Medusa는 별도 DB에 프로세스당 기본 최대 10(Medusa 소스와 knex 기본값, 2026-12-27) | potata session pooler 15, DB 사용자별(https://supabase.com/docs/guides/database/connection-management · 2026-12-27). Medusa 전용 DB: 미수집 — 운영 서버 단계에서 DB 설정 조회 | potata: DB를 나누므로 줄지 않음. Medusa: 미수집 — Phase 1에서 실제 연결 수 측정 |
+| DB 연결 수 | potata 프로세스당 최대 2(`lib/prisma.ts:18`) | 이 계획: 변화 없음. 전환 뒤: potata는 그대로이고 Medusa는 별도 DB에 프로세스당 기본 최대 10(Medusa 소스와 knex 기본값, 2026-12-27) | potata session pooler 15, DB 사용자별(https://supabase.com/docs/guides/database/connection-management · 2026-12-27). Medusa 전용 DB: 미수집 — 운영 서버 단계에서 DB 설정 조회 | potata: DB를 나누므로 줄지 않음. Medusa: 시험 실측 최대 10개(조회하지 않을 때와 동시 상품 조회 20개 모두, Windows PC에서 짧게 측정, T010 Q14). 운영 여유: 미수집 — 운영 서버 단계에서 Linux로 다시 재고 전용 DB 한도와 비교 |
 | 요청당 조회·외부 호출 | Medusa 호출 0회(저장소 검색 0건) | 이 계획: 운영 0회. 전환 뒤(B안 예상): 구경 0회, 담기·주문 때 가격·재고 확인 1회 이상 | 자체 서버라 정해진 호출 한도 없음. 처리량: 미수집 — 운영 서버 단계에서 측정 | 이 계획: 변화 없음 |
-| 그 밖의 한도 | Vercel Hobby, Medusa 서버 없음 | 이 계획: 변화 없음. 전환 뒤: 상시 서버 4GB 한 대 | Medusa 메모리 2GB 이상 권장(https://docs.medusajs.com/learn/deployment/general · 2026-12-27). Vercel Hobby는 비상업 용도만(https://vercel.com/legal/terms · 2026-12-27) | 메모리: 미수집 — Phase 1에서 실측. 판매 전 Vercel 유료 전환 필요 |
+| 그 밖의 한도 | Vercel Hobby, Medusa 서버 없음 | 이 계획: 변화 없음. 전환 뒤: 상시 서버 4GB 한 대 | Medusa 메모리 2GB 이상 권장(https://docs.medusajs.com/learn/deployment/general · 2026-12-27). Vercel Hobby는 비상업 용도만(https://vercel.com/legal/terms · 2026-12-27) | 메모리: 시험 실측 조회하지 않을 때 최대 603MB, 동시 상품 조회 20개에서 최대 695MB(Windows PC에서 짧게 측정, 상한은 알 수 없음, T010 Q13). 운영 여유: 미수집 — 운영 서버를 정하기 전에 Linux에서 다시 측정. 판매 전 Vercel 유료 전환 필요 |
 
 - **로그인과 기존 사용자**: 이 계획에서는 다시 로그인하거나 끊기는 사람이 없다. 로그인 코드를 고치지 않는다. 전환 뒤에도 potata 로그인을 유지한다.
 - **시험 환경과 운영의 차이**: 시험은 Windows PC·상품 9개·가짜 재고·모의 결제다. 실제 서버의 메모리, 지역 간 지연, 동시 접속, 실제 결제 알림은 드러나지 않는다. 운영 서버 단계에서 다시 잰다.
 - **되돌리는 방법**: 기준 — 기존 화면·시험·build 가운데 하나라도 달라지면 되돌린다. 절차 — 새 파일을 되돌리는 PR을 만들고 시험용 서버·DB를 끈다. 돌아오지 않는 것 — 이 계획에는 없다. 전환 뒤에는 첫 실제 주문부터 단순 되돌리기가 불가능하다.
-- **배포 뒤 확인**: 이 계획은 화면이 쓰지 않는 모듈과 문서만 더한다. 병합과 운영 승격은 각각 대표 승인을 받고, 승격 뒤 기존 읽기 전용 smoke 7/7과 `/api/health` 200을 확인한다. 하나라도 실패하면 이전 배포로 되돌린다.
+- **배포 뒤 확인**: 이 계획은 화면이 쓰지 않는 모듈과 문서만 더한다. 2026-12-27에 1차 배포를 승격해 운영 자동 연결이 다시 켜진 것으로 본다. 그래서 main 병합을 곧 운영 반영으로 다루고, 병합 승인을 운영 반영 전 마지막 승인으로 삼는다. 병합 직전에 연결 상태를 다시 확인하며, 병합 뒤 배포가 끝나면 기존 읽기 전용 smoke 7/7과 `/api/health` 200을 확인한다. 하나라도 실패하면 이전 배포로 되돌린다.
 
 ## Phase 분할 근거
 
