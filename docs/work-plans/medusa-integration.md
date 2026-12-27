@@ -54,12 +54,12 @@ goal_source: "사용자 지시 2026-12-27: 지금 potata에 메두사를 연결�
 
 ## Success Criteria
 
-- [ ] potata의 읽기 모듈이 Medusa에서 읽은 상품이 9개·옵션 40개이고, 연결 번호·이름·옵션별 AED 가격이 `prisma/seed.ts`와 전부 같다
-- [ ] 상품 옮기기를 두 번 실행해도 상품 9개·옵션 40개 그대로다
-- [ ] Medusa가 꺼져 있으면 빈 목록이 아니라 「연결할 수 없음」 오류로 구분된다
-- [ ] 미확인 항목 14개마다 가능·불가·조건부 가운데 하나의 판정과 근거가 문서에 있다
-- [ ] ADR-010이 `Proposed` 상태로 있고, 바뀌는 항목 목록과 상품 전환 계획의 입력이 있다
-- [ ] potata의 기존 파일 변경이 0개이고 타입 검사·lint·전체 시험이 통과한다
+- [x] potata의 읽기 모듈이 Medusa에서 읽은 상품이 9개·옵션 40개이고, 연결 번호·이름·옵션별 AED 가격이 `prisma/seed.ts`와 전부 같다
+- [x] 상품 옮기기를 두 번 실행해도 상품 9개·옵션 40개 그대로다
+- [x] Medusa가 꺼져 있으면 빈 목록이 아니라 「연결할 수 없음」 오류로 구분된다
+- [x] 미확인 항목 14개마다 가능·불가·조건부 가운데 하나의 판정과 근거가 문서에 있다
+- [x] ADR-010이 `Proposed` 상태로 있고, 바뀌는 항목 목록과 상품 전환 계획의 입력이 있다
+- [x] potata의 기존 파일 변경이 0개이고 타입 검사·lint·전체 시험이 통과한다
 
 **Gap Probe(전부 통과해도 목표를 놓치는 경우)**
 
@@ -274,10 +274,10 @@ goal_source: "사용자 지시 2026-12-27: 지금 potata에 메두사를 연결�
 
 ## Prerequisites
 
-- [ ] 사용자가 이 계획을 승인한다
-- [ ] potata 쪽 작업(T005·T006·T011~T013)은 최신 origin/main에서 만든 별도 worktree의 branch `feat/medusa-catalog-reader`에서 한다. `feat/session-check`의 폴더와 commit은 건드리지 않는다. `feat/session-check`가 먼저 병합되면 최신 main을 합쳐 전체 검사를 다시 한다
-- [ ] 별도 폴더 작업(T001~T004·T007~T010)은 potata 저장소와 겹치지 않아 `feat/session-check`의 병합과 관계없이 시작할 수 있다. T010은 T006을 기다린다
-- [ ] 이 PC의 Node가 22.22.0 이상이고 Docker가 켜져 있다 — `node -v`, `docker info`
+- [x] 사용자가 이 계획을 승인한다
+- [x] potata 쪽 작업(T005·T006·T011~T013)은 최신 origin/main에서 만든 별도 worktree의 branch `feat/medusa-catalog-reader`에서 한다. `feat/session-check`의 폴더와 commit은 건드리지 않는다. `feat/session-check`가 먼저 병합되면 최신 main을 합쳐 전체 검사를 다시 한다
+- [x] 별도 폴더 작업(T001~T004·T007~T010)은 potata 저장소와 겹치지 않아 `feat/session-check`의 병합과 관계없이 시작할 수 있다. T010은 T006을 기다린다
+- [x] 이 PC의 Node가 22.22.0 이상이고 Docker가 켜져 있다 — `node -v`, `docker info`
 
 **이 계획이 쓰는 port(모두 127.0.0.1에만 연다)**: Postgres `15461` · Redis `16391` · Medusa `9010`. 이미 쓰는 port 목록과 겹치지 않게 골랐다. 켜기 직전에 비어 있는지 다시 확인하고, 차 있으면 다른 것을 끄지 말고 멈춰 보고한다.
 49152 이상은 Windows가 나가는 연결에 임시로 쓰는 범위라, 비어 있다가도 겹칠 수 있어 쓰지 않는다(실제로 55461이 쓰이는 것을 관찰했다).
@@ -303,8 +303,8 @@ goal_source: "사용자 지시 2026-12-27: 지금 potata에 메두사를 연결�
 ## Test Strategy
 
 - [ ] potata: 기존 Vitest로 단위 시험을 먼저 쓰고 구현한다. 실제 연결 시험은 환경값을 켠 때만 돌고 CI에서는 건너뛴다(기존 `describe.skipIf` 방식)
-- [ ] `../potata-commerce`: Node 내장 test로 주소 확인·옵션 변환·옮기기 규칙을 시험한다
-- [ ] 미확인 항목은 시험 script가 `results/*.json`에 판정과 근거를 남긴다. 「불가」도 올바른 결과다. 결과를 맞추려고 기준을 바꾸지 않는다
+- [x] `../potata-commerce`: Node 내장 test로 주소 확인·옵션 변환·옮기기 규칙을 시험한다
+- [x] 미확인 항목은 시험 script가 `results/*.json`에 판정과 근거를 남긴다. 「불가」도 올바른 결과다. 결과를 맞추려고 기준을 바꾸지 않는다
 
 ---
 
