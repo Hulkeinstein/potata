@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted — `feat/admin-product-upload` 브랜치에서 도입 (관리자 상품 등록 트랙 PR1)
+Superseded by [ADR-010](adr-010-commerce-engine-medusa.md) (2026-12-27). 상품 전환이 운영에 반영되기 전까지 운영은 이 문서의 방식으로 동작한다.
+
+이전 상태: Accepted — `feat/admin-product-upload` 브랜치에서 도입 (관리자 상품 등록 트랙 PR1)
 
 ## Date
 
