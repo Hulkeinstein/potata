@@ -469,14 +469,14 @@ Critical Path: T001 → T003 → T004 → T007 → T008 → T010 → T011 → T0
 
 ## Final Verification
 
-- [ ] F1. `npx tsc --noEmit` · `npm run lint` · `npm run test`를 potata에서 실행한다 → 모두 exit 0, lint 오류 0
-- [ ] F2. 별도 폴더에서 `npm test`를 실행하고, 환경값을 켠 T006 시험과 두 번째 `npm run import:apply -- --stock 7`의 최종 기록을 확인한다 → 상품 9·옵션 40 일치, 두 번째 `create=0 skip=9`
-- [ ] F3. Medusa를 끈 상태의 T006 기록을 확인한다 → 빈 목록이 아니라 `unavailable`
-- [ ] F4. `git diff --name-status origin/main...HEAD | grep -v '^A'` → 출력 없음(기존 파일 변경 0). 추가된 파일은 이 계획서, `lib/medusa-catalog*` 3개, 시험 결과·ADR-010·전환 입력 문서뿐이다
-- [ ] F5. 공개 문서 낱말 검사: `grep -nEi '공(격)|탈(취)|우(회)|취(약)|도(배)|독(점)|hi(jack)|by(pass)|stat(e)/' docs/work-plans/medusa-integration.md docs/work-plans/medusa-transition-inputs.md docs/research/medusa-local-trial.md docs/adr/adr-010-commerce-engine-medusa.md` → 출력 없음. 다른 프로젝트의 이름·비용, 비밀값, 운영 식별자가 없는 것을 눈으로도 확인한다
-- [ ] F6. 의도 검증(validator)이 계획·시험 결과·코드·문서를 견준다 → `INTENT_PASS`. Q01~Q14 판정이 결과 파일과 같고, 미확인을 사실로 적은 곳이 없다
-- [ ] F7. ADR-010이 `Proposed`이고 ADR-008이 그대로이며, 전환 입력 문서에 바뀌는 항목과 상품 전환 입력이 모두 있다
-- [ ] F8. 별도 폴더에서 `npm run check:ports`를 실행한다 → 직접 켠 서버·DB가 꺼져 세 port가 비어 있음
+- [x] F1. `npx tsc --noEmit` · `npm run lint` · `npm run test`를 potata에서 실행한다 → 모두 exit 0, lint 오류 0
+- [x] F2. 별도 폴더에서 `npm test`를 실행하고, 환경값을 켠 T006 시험과 두 번째 `npm run import:apply -- --stock 7`의 최종 기록을 확인한다 → 상품 9·옵션 40 일치, 두 번째 `create=0 skip=9`
+- [x] F3. Medusa를 끈 상태의 T006 기록을 확인한다 → 빈 목록이 아니라 `unavailable`
+- [x] F4. `git diff --name-status origin/main...HEAD | grep -v '^A'` → 출력 없음(기존 파일 변경 0). 추가된 파일은 이 계획서, `lib/medusa-catalog*` 3개, 시험 결과·ADR-010·전환 입력 문서뿐이다
+- [x] F5. 공개 문서 낱말 검사: `grep -nEi '공(격)|탈(취)|우(회)|취(약)|도(배)|독(점)|hi(jack)|by(pass)|stat(e)/' docs/work-plans/medusa-integration.md docs/work-plans/medusa-transition-inputs.md docs/research/medusa-local-trial.md docs/adr/adr-010-commerce-engine-medusa.md` → 출력 없음. 다른 프로젝트의 이름·비용, 비밀값, 운영 식별자가 없는 것을 눈으로도 확인한다
+- [x] F6. 의도 검증(validator)이 계획·시험 결과·코드·문서를 견준다 → `INTENT_PASS`. Q01~Q14 판정이 결과 파일과 같고, 미확인을 사실로 적은 곳이 없다
+- [x] F7. ADR-010이 `Proposed`이고 ADR-008이 그대로이며, 전환 입력 문서에 바뀌는 항목과 상품 전환 입력이 모두 있다
+- [x] F8. 별도 폴더에서 `npm run check:ports`를 실행한다 → 직접 켠 서버·DB가 꺼져 세 port가 비어 있음
 - [ ] F9. (PR 뒤) PR의 CI가 모두 통과하고, 실제 연결 시험은 건너뛴 것으로 나온다
 
 ---
