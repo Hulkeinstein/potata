@@ -4,13 +4,14 @@ import { useEffect } from "react";
 import { AlertCircle, RefreshCcw, Home } from "lucide-react";
 import Link from "next/link";
 import { ShellText } from '@/components/common/ShellText';
+import { reloadPage } from '@/lib/reload-page';
 
 interface ErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
 }
 
-export default function Error({ error, reset }: ErrorProps) {
+export default function Error({ error }: ErrorProps) {
   useEffect(() => {
     // 에러 로깅 서비스에 전송 (Sentry 등)
     console.error("Application error:", error);
@@ -56,9 +57,10 @@ export default function Error({ error, reset }: ErrorProps) {
         )}
 
         {/* 액션 버튼 */}
+        {/* reset은 서버에 다시 묻지 않는다 — 새로고침해야 화면의 로그인 상태까지 함께 다시 읽힌다. */}
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <button
-            onClick={reset}
+            onClick={reloadPage}
             className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-black text-white font-bold rounded-full hover:bg-gray-800 transition-colors"
           >
             <RefreshCcw className="w-4 h-4" />
