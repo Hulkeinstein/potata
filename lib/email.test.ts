@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { resendConstructor, resendSend } = vi.hoisted(() => ({
   resendConstructor: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("@react-email/render", () => ({
   render: vi.fn().mockResolvedValue("<p>verification</p>"),
 }));
 
-import { sendVerificationEmail } from "./email";
+import { sendPasswordChangedEmail, sendPasswordResetEmail, sendVerificationEmail } from "./email";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -167,5 +167,49 @@ describe("sendVerificationEmail", () => {
         to: ["user@example.com"],
       })
     );
+  });
+});
+
+describe.each([
+  ["reset link", sendPasswordResetEmail],
+  ["change notice", sendPasswordChangedEmail],
+])("password mail: %s", (_name, sendMail) => {
+  const EMAIL = "user@example.com";
+  const LINK = "https://potata.example/reset-password#token=secret-token";
+  const logged = () => JSON.stringify(vi.mocked(console.error).mock.calls);
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("EMAIL_DELIVERY_MODE", "");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("EMAIL_FROM", "Potata <verify@example.com>");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    resendConstructor.mockImplementation(function MockResend() {
+      return { emails: { send: resendSend } };
+    });
+  });
+
+  it("is sent to this member only, without the link in the subject", async () => {
+    resendSend.mockResolvedValue({ data: { id: "message-1" }, error: null });
+    expect(await sendMail(EMAIL, LINK)).toEqual({ success: true, messageId: "message-1" });
+    expect(resendSend).toHaveBeenCalledOnce();
+    const mail = resendSend.mock.calls[0]![0];
+    expect(mail).toMatchObject({ from: "Potata <verify@example.com>", to: [EMAIL] });
+    expect(mail.subject).not.toMatch(/token|https?:/);
+  });
+
+  it("is not sent without a sender address", async () => {
+    vi.stubEnv("EMAIL_FROM", "");
+    expect(await sendMail(EMAIL, LINK)).toMatchObject({ success: false, error: { code: "EMAIL_FROM_MISSING" } });
+    expect(resendConstructor).not.toHaveBeenCalled();
+  });
+
+  it("reports a failure without writing the address, the link or the reason text to the log", async () => {
+    resendSend.mockResolvedValue({ data: null, error: { name: "validation_error", statusCode: 403, message: `${EMAIL} ${LINK}` } });
+    expect(await sendMail(EMAIL, LINK)).toMatchObject({ success: false, error: { code: "RESEND_VALIDATION_ERROR" } });
+    resendSend.mockRejectedValue(new Error(`${EMAIL} ${LINK}`));
+    expect(await sendMail(EMAIL, LINK)).toMatchObject({ success: false, error: { code: "EMAIL_EXCEPTION" } });
+    expect(console.error).toHaveBeenCalledTimes(2);
+    expect(logged()).not.toMatch(/user@example|token/);
   });
 });

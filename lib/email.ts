@@ -1,5 +1,8 @@
 import "server-only"; // RESEND_API_KEY를 든 모듈 — 클라이언트 번들로 끌려가면 빌드가 실패해야 한다
+import type { ReactElement } from "react";
 import { Resend } from "resend";
+import { PasswordChangedEmail } from "@/emails/PasswordChangedEmail";
+import { PasswordResetEmail } from "@/emails/PasswordResetEmail";
 import { VerificationEmail } from "@/emails/VerificationEmail";
 import { render } from "@react-email/render";
 
@@ -34,10 +37,7 @@ function getResendClient(): Resend | null {
   return apiKey ? new Resend(apiKey) : null;
 }
 
-export async function sendVerificationEmail(
-  email: string,
-  code: string
-): Promise<EmailDeliveryResult> {
+async function sendEmail(email: string, subject: string, content: () => ReactElement): Promise<EmailDeliveryResult> {
   try {
     if (
       process.env.NODE_ENV === "development" &&
@@ -58,12 +58,12 @@ export async function sendVerificationEmail(
 
     // 주의: 실제 배포 환경에서는 도메인 인증 후, '인증된 도메인 이메일'로 교체해야 합니다.
     // 샌드박스 상태(테스트용)에서는 onboarding@resend.dev 에서 본인 이메일로만 발송 가능합니다.
-    const htmlContent = await render(VerificationEmail({ code }));
+    const htmlContent = await render(content());
 
     const { data, error } = await resend.emails.send({
       from: sender ?? "onboarding@resend.dev",
       to: [email],
-      subject: "Potata 플랫폼 이메일 인증 코드가 도착했습니다",
+      subject,
       html: htmlContent,
     });
 
@@ -79,4 +79,16 @@ export async function sendVerificationEmail(
     logServerError("[Email Exception]", error);
     return { success: false, error: new EmailDeliveryError("EMAIL_EXCEPTION") };
   }
+}
+
+export function sendVerificationEmail(email: string, code: string): Promise<EmailDeliveryResult> {
+  return sendEmail(email, "Potata 플랫폼 이메일 인증 코드가 도착했습니다", () => VerificationEmail({ code }));
+}
+
+export function sendPasswordResetEmail(email: string, link: string): Promise<EmailDeliveryResult> {
+  return sendEmail(email, "Potata 비밀번호 재설정 / Reset your password", () => PasswordResetEmail({ link }));
+}
+
+export function sendPasswordChangedEmail(email: string, recoveryLink: string): Promise<EmailDeliveryResult> {
+  return sendEmail(email, "Potata 비밀번호가 바뀌었습니다 / Your password was changed", () => PasswordChangedEmail({ recoveryLink }));
 }

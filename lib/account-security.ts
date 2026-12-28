@@ -84,7 +84,7 @@ async function confirmMember(member: Member, { userId, signInId, googleAuthTime,
  * 읽은 값이 그대로일 때만 바꾼다 — 같은 순간의 두 요청 가운데 하나만 성공한다.
  * 저장된 값이 바뀌면 지금 기기를 포함해 이미 되어 있던 로그인이 모두 끝난다(lib/session-stamp.ts).
  */
-async function replacePassword(userId: string, member: Member, passwordHash: string): Promise<Result<null>> {
+export async function replacePassword(userId: string, member: Pick<Member, "passwordHash">, passwordHash: string): Promise<Result<null>> {
   const { count } = await prisma.user.updateMany({ where: { id: userId, passwordHash: member.passwordHash }, data: { passwordHash } });
   return count === 1 ? { ok: true, value: null } : failed("ACCOUNT_CHANGED");
 }
