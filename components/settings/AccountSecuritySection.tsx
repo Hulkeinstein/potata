@@ -83,7 +83,7 @@ export function AccountSecuritySection() {
     setPending(true);
     setNotice({ text: "처리 중입니다." });
     try {
-      const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, email }) });
       if (!response.ok) {
         const { code }: Refusal = await response.json();
         showRefusal(response.status, code);
@@ -119,8 +119,9 @@ export function AccountSecuritySection() {
   };
 
   // 돌아온 뒤 저절로 실행하지 않는다. 회원이 다시 눌러야 한다.
+  // 이메일은 요청 주소에 싣지 않는다.
   const confirmWithGoogle = () =>
-    void signIn("google", { redirectTo: "/mypage/settings#account-security" }, { prompt: "login", max_age: "0", login_hint: email });
+    void signIn("google", { redirectTo: "/mypage/settings#account-security" }, { prompt: "login", max_age: "0" });
 
   return (
     <section id="account-security" className="mt-6 scroll-mt-24 space-y-5 break-keep rounded-2xl border border-white/10 bg-zinc-900/50 p-5">

@@ -69,7 +69,7 @@ describe("AccountSecuritySection", () => {
     press("비밀번호 변경");
     press("비밀번호 변경");
     await waitFor(() => expect(calls).toEqual(SIGNED_OUT));
-    expect(sent()).toEqual([[PASSWORD_PATH, { method: "password", currentPassword: "old-password", newPassword: "new-password" }]]);
+    expect(sent()).toEqual([[PASSWORD_PATH, { email: "a@example.test", method: "password", currentPassword: "old-password", newPassword: "new-password" }]]);
   });
 
   it.each([true, false])("sets a password after a Google confirmation (has password: %s)", async (hasPassword) => {
@@ -78,7 +78,7 @@ describe("AccountSecuritySection", () => {
     fillNew();
     press(hasPassword ? "비밀번호 변경" : "비밀번호 만들기");
     await waitFor(() => expect(calls).toEqual(SIGNED_OUT));
-    expect(sent()).toEqual([[PASSWORD_PATH, { method: "google", newPassword: "new-password" }]]);
+    expect(sent()).toEqual([[PASSWORD_PATH, { email: "a@example.test", method: "google", newPassword: "new-password" }]]);
   });
 
   it("signs out everywhere and still goes to the sign-in page when local sign-out fails", async () => {
@@ -90,7 +90,7 @@ describe("AccountSecuritySection", () => {
     type("현재 비밀번호", "old-password");
     press("모든 기기에서 로그아웃");
     await waitFor(() => expect(calls).toEqual(["clear cart", "go /login"]));
-    expect(sent()).toEqual([[REVOKE_PATH, { method: "password", currentPassword: "old-password" }]]);
+    expect(sent()).toEqual([[REVOKE_PATH, { email: "a@example.test", method: "password", currentPassword: "old-password" }]]);
   });
 
   it("removes the old password only from its own button, with the result written next to it", async () => {
@@ -100,7 +100,7 @@ describe("AccountSecuritySection", () => {
     expect(sent()).toEqual([]);
     press(remove);
     await waitFor(() => expect(calls).toEqual(SIGNED_OUT));
-    expect(sent()).toEqual([[REVOKE_PATH, { method: "google" }]]);
+    expect(sent()).toEqual([[REVOKE_PATH, { email: "a@example.test", method: "google" }]]);
   });
 
   it("warns a member who could not sign in again", async () => {
@@ -108,7 +108,7 @@ describe("AccountSecuritySection", () => {
     await open({ hasPassword: false, googleAvailable: false });
     expect(screen.getByText(warning)).toBeTruthy();
     press("모든 기기에서 로그아웃");
-    await waitFor(() => expect(sent()).toEqual([[REVOKE_PATH, { method: "google" }]]));
+    await waitFor(() => expect(sent()).toEqual([[REVOKE_PATH, { email: "a@example.test", method: "google" }]]));
   });
 
   it.each([
@@ -169,10 +169,10 @@ describe("AccountSecuritySection", () => {
     expect(screen.queryByRole("button", { name: remove })).toBeNull();
   });
 
-  it("sends the member to Google with the same email", async () => {
+  it("sends the member to Google without the email in the address", async () => {
     await open();
     press("Google로 확인");
-    expect(signIn).toHaveBeenCalledExactlyOnceWith("google", { redirectTo: "/mypage/settings#account-security" }, { prompt: "login", max_age: "0", login_hint: "a@example.test" });
+    expect(signIn).toHaveBeenCalledExactlyOnceWith("google", { redirectTo: "/mypage/settings#account-security" }, { prompt: "login", max_age: "0" });
   });
 
   it("explains a failed load", async () => {

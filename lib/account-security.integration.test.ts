@@ -37,10 +37,11 @@ async function createMember(passwordHash: string | null) {
   return user;
 }
 const signInWithGoogle = async (email: string) => (await signInSessionToken({ email }, { id: "google-sub", email }, { provider: "google" }))!;
-function request(userId: string, confirmation: Confirmation) {
+type Shown = { readonly id: string; readonly email: string };
+function request({ id: userId, email: shownEmail }: Shown, confirmation: Confirmation) {
   const signInId = randomUUID();
   limitKeys.push(`account-confirm:${userId}:${signInId}`, `account-confirm-daily:${userId}:${signInId}`);
-  return { userId, signInId, googleAuthTime: nowSeconds(), confirmation };
+  return { userId, shownEmail, signInId, googleAuthTime: nowSeconds(), confirmation };
 }
 const readPassword = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { passwordHash: true } })).passwordHash;
 
@@ -78,7 +79,7 @@ describe.skipIf(!enabled)("account security on isolated PostgreSQL", () => {
     holdUntilBothConfirmed();
     const names = ["first-password", "second-password"];
 
-    const results = await Promise.all(names.map((newPassword) => changePassword({ ...request(member.id, byPassword), newPassword })));
+    const results = await Promise.all(names.map((newPassword) => changePassword({ ...request(member, byPassword), newPassword })));
 
     expect(results.filter(({ ok }) => ok)).toHaveLength(1);
     expect(results.find(({ ok }) => !ok)).toEqual({ ok: false, error: "ACCOUNT_CHANGED" });
@@ -90,13 +91,13 @@ describe.skipIf(!enabled)("account security on isolated PostgreSQL", () => {
     const member = await createMember(await bcrypt.hash(OLD, 4));
     holdUntilBothConfirmed();
 
-    const results = await Promise.all([changePassword({ ...request(member.id, byPassword), newPassword: "new-password" }), revokeSessions(request(member.id, byPassword))]);
+    const results = await Promise.all([changePassword({ ...request(member, byPassword), newPassword: "new-password" }), revokeSessions(request(member, byPassword))]);
 
     expect(results.map(({ ok }) => ok).sort()).toEqual([false, true]);
   });
 
-  const change = (id: string, confirmation: Confirmation) => changePassword({ ...request(id, confirmation), newPassword: "new-password" });
-  const revoke = (id: string, confirmation: Confirmation) => revokeSessions(request(id, confirmation));
+  const change = (member: Shown, confirmation: Confirmation) => changePassword({ ...request(member, confirmation), newPassword: "new-password" });
+  const revoke = (member: Shown, confirmation: Confirmation) => revokeSessions(request(member, confirmation));
   it.each([
     ["change by password", true, change, byPassword],
     ["change by Google", true, change, byGoogle],
@@ -109,7 +110,7 @@ describe.skipIf(!enabled)("account security on isolated PostgreSQL", () => {
     const [first, second, unrelated] = [await signInWithGoogle(member.email), await signInWithGoogle(member.email), await signInWithGoogle(other.email)];
     expect(await refreshSessionToken({ ...first })).not.toBeNull();
 
-    expect(await run(member.id, confirmation)).toEqual({ ok: true, value: null });
+    expect(await run(member, confirmation)).toEqual({ ok: true, value: null });
 
     expect(await refreshSessionToken({ ...first })).toBeNull();
     expect(await refreshSessionToken({ ...second })).toBeNull();
@@ -120,14 +121,14 @@ describe.skipIf(!enabled)("account security on isolated PostgreSQL", () => {
   it("refuses the old password after it was removed", async () => {
     const member = await createMember(await bcrypt.hash(OLD, 4));
     expect(await authorizeCredentials(member.email, OLD, "ip-1")).not.toBeNull();
-    await revoke(member.id, byGoogle);
+    await revoke(member, byGoogle);
     expect(hasPassword(await readPassword(member.id))).toBe(false);
     expect(await authorizeCredentials(member.email, OLD, "ip-1")).toBeNull();
   });
 
   it("replaces a locked value on every sign-out", async () => {
     const member = await createMember(createLockedPassword());
-    await revoke(member.id, byGoogle);
+    await revoke(member, byGoogle);
     expect(await readPassword(member.id)).not.toBe(member.passwordHash);
   });
 
@@ -135,7 +136,7 @@ describe.skipIf(!enabled)("account security on isolated PostgreSQL", () => {
     // 지난 자정을 쓴다 — 앞날로 옮기면 만료 정리가 같은 DB를 쓰는 다른 시험의 기록까지 지운다.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS + 1000) });
     const member = await createMember(await bcrypt.hash(OLD, 4));
-    const wrong = request(member.id, { method: "password", currentPassword: "wrong" });
+    const wrong = request(member, { method: "password", currentPassword: "wrong" });
     for (let i = 0; i < 5; i += 1) expect(await revokeSessions(wrong)).toEqual({ ok: false, error: "WRONG_PASSWORD" });
 
     const keys = await Promise.all(["account-confirm", "account-confirm-daily"].map((name) => rateLimitStorageKey(`${name}:${member.id}:${wrong.signInId}`)));

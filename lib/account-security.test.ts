@@ -21,7 +21,7 @@ const withPassword = (currentPassword = OLD): Confirmation => ({ method: "passwo
 
 let stored: string | null;
 let completed: Date | null;
-const request = (confirmation: Confirmation, extra: object = {}) => ({ userId: "u1", signInId: "A", googleAuthTime: undefined as number | undefined, confirmation, ...extra });
+const request = (confirmation: Confirmation, extra: object = {}) => ({ userId: "u1", shownEmail: "a@example.test", signInId: "A", googleAuthTime: undefined as number | undefined, confirmation, ...extra });
 const confirmed = () => ({ googleAuthTime: nowSeconds() - 60 });
 const change = (confirmation: Confirmation, extra: object = {}) => changePassword({ ...request(confirmation, extra), newPassword: NEW, ...extra });
 const done = { ok: true, value: null };
@@ -50,11 +50,15 @@ describe("member with a password, confirmed by the current password", () => {
     expect(bcrypt.getRounds(stored!)).toBe(10);
   });
 
-  it.each([OLD, LONG])("signs out everywhere and keeps the password (%#)", async (password) => {
-    const before = (stored = await bcrypt.hash(password, 4));
-    expect(await revokeSessions(request(withPassword(password)))).toEqual(done);
-    expect(stored).not.toBe(before);
-    expect(await bcrypt.compare(password, stored!)).toBe(true);
+  it.each([OLD, LONG])("signs out everywhere each time and keeps the password (%#)", async (password) => {
+    const seen = new Set([(stored = await bcrypt.hash(password, 4))]);
+    for (let i = 0; i < 2; i += 1) {
+      expect(await revokeSessions(request(withPassword(password)))).toEqual(done);
+      expect(await bcrypt.compare(password, stored!)).toBe(true);
+      expect(bcrypt.getRounds(stored!)).toBe(10);
+      seen.add(stored!);
+    }
+    expect(seen.size).toBe(3);
   });
 
   it("works before the profile is completed", async () => {
@@ -105,17 +109,21 @@ describe.each([["no value", () => null], ["a locked value", createLockedPassword
   });
 
   it.each([google, withPassword("")])("signs out everywhere without another confirmation (%#)", async (confirmation) => {
-    const before = stored;
-    expect(await revokeSessions(request(confirmation))).toEqual(done);
-    expect(stored).not.toBe(before);
-    expect(stored).not.toBeNull();
-    expect(hasPassword(stored)).toBe(false);
+    const seen = new Set([stored]);
+    for (let i = 0; i < 2; i += 1) {
+      expect(await revokeSessions(request(confirmation))).toEqual(done);
+      expect(stored).not.toBeNull();
+      expect(hasPassword(stored)).toBe(false);
+      seen.add(stored);
+    }
+    expect(seen.size).toBe(3);
   });
 });
 
 describe("refusals", () => {
   it.each([
     ["PASSWORD_SHORT", "short"],
+    ["PASSWORD_SHORT", " ".repeat(8)],
     ["PASSWORD_LONG", LONG],
   ])("%s before anything is read", async (name, newPassword) => {
     expect(await change(withPassword(), { newPassword })).toEqual(error(name));
@@ -130,6 +138,22 @@ describe("refusals", () => {
     expect(db.updateMany).not.toHaveBeenCalled();
   });
 
+  it("confirms the member before comparing the new password with the stored one", async () => {
+    expect(await change(withPassword("wrong"), { newPassword: OLD })).toEqual(error("WRONG_PASSWORD"));
+    expect(await change(google, { googleAuthTime: nowSeconds() - 301, newPassword: OLD })).toEqual(error("GOOGLE_CONFIRM_REQUIRED"));
+  });
+
+  it("does nothing when another member is signed in than the one on the screen", async () => {
+    const other = { shownEmail: "b@example.test" };
+    for (let i = 0; i < 6; i += 1) expect(await change(withPassword(), other)).toEqual(error("ACCOUNT_CHANGED"));
+    expect(await revokeSessions(request(google, { ...confirmed(), ...other }))).toEqual(error("ACCOUNT_CHANGED"));
+    stored = null;
+    expect(await revokeSessions(request(google, other))).toEqual(error("ACCOUNT_CHANGED"));
+    expect(db.updateMany).not.toHaveBeenCalled();
+    stored = await bcrypt.hash(OLD, 4);
+    expect(await change(withPassword())).toEqual(done);
+  });
+
   it("treats a missing member as signed out", async () => {
     db.findUnique.mockResolvedValue(null);
     expect(await change(withPassword())).toEqual(error("NOT_SIGNED_IN"));
@@ -138,21 +162,31 @@ describe("refusals", () => {
   });
 
   it("reports a value that changed in the meantime", async () => {
-    db.updateMany.mockResolvedValue({ count: 0 });
-    expect(await change(withPassword())).toEqual(error("ACCOUNT_CHANGED"));
-    expect(await revokeSessions(request(withPassword()))).toEqual(error("ACCOUNT_CHANGED"));
+    const read = db.findUnique.getMockImplementation()!;
+    for (const act of [() => change(withPassword()), () => revokeSessions(request(withPassword()))]) {
+      stored = await bcrypt.hash(OLD, 4);
+      const saved = await bcrypt.hash("saved-by-another-request", 4);
+      db.findUnique.mockImplementationOnce(async () => {
+        const member = await read();
+        stored = saved;
+        return member;
+      });
+      expect(await act()).toEqual(error("ACCOUNT_CHANGED"));
+      expect(stored).toBe(saved);
+    }
   });
 });
 
 describe("confirmation limits", () => {
   async function exhaust(signInId: string) {
-    for (let i = 0; i < 3; i += 1) await change(withPassword("wrong"), { signInId });
-    for (let i = 0; i < 2; i += 1) await revokeSessions(request(withPassword("wrong"), { signInId }));
+    for (let i = 0; i < 3; i += 1) expect(await change(withPassword("wrong"), { signInId })).toEqual(error("WRONG_PASSWORD"));
+    for (let i = 0; i < 2; i += 1) expect(await revokeSessions(request(withPassword("wrong"), { signInId }))).toEqual(error("WRONG_PASSWORD"));
   }
 
   it("counts both actions together, per sign-in", async () => {
     await exhaust("A");
     expect(await change(withPassword())).toEqual(error("CONFIRM_LIMIT"));
+    expect(await change(withPassword(), { newPassword: OLD })).toEqual(error("CONFIRM_LIMIT"));
     expect(await revokeSessions(request(withPassword()))).toEqual(error("CONFIRM_LIMIT"));
     expect(await change(withPassword(), { signInId: "B" })).toEqual(done);
     expect(await revokeSessions(request(withPassword(NEW), { signInId: "B" }))).toEqual(done);
@@ -161,6 +195,14 @@ describe("confirmation limits", () => {
   it("does not stop a Google confirmation", async () => {
     await exhaust("A");
     expect(await change(google, confirmed())).toEqual(done);
+  });
+
+  it("opens again after ten minutes, whatever was refused in between", async () => {
+    await exhaust("A");
+    vi.setSystemTime(NOW.getTime() + 599_000);
+    for (let i = 0; i < 16; i += 1) expect(await change(withPassword())).toEqual(error("CONFIRM_LIMIT"));
+    vi.setSystemTime(NOW.getTime() + 600_000);
+    expect(await change(withPassword())).toEqual(done);
   });
 
   it("allows 20 confirmations a day", async () => {
@@ -176,9 +218,11 @@ describe("confirmation limits", () => {
 
 describe("getAccountSecurity", () => {
   it.each([
-    [true, true, true],
+    [true, false, true],
+    [false, true, true],
+    [true, true, false],
     [false, false, false],
-  ])("reports the state without the stored value (%s)", async (has, fresh, available) => {
+  ])("reports the state without the stored value (%s, %s, %s)", async (has, fresh, available) => {
     if (!has) stored = createLockedPassword();
     completed = available ? NOW : null;
     expect(await getAccountSecurity("u1", nowSeconds() - (fresh ? 60 : 301))).toEqual({

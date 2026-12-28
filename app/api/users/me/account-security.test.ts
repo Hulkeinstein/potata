@@ -43,7 +43,8 @@ function read(headers: Headers) {
   requestHeaders.current = headers;
   return security();
 }
-const byPassword = { method: "password", currentPassword: PASSWORD, newPassword: "new-password" };
+const EMAIL = "a@example.test";
+const byPassword = { email: EMAIL, method: "password", currentPassword: PASSWORD, newPassword: "new-password" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -71,7 +72,7 @@ describe("account security API", () => {
   it("signs out everywhere with the current password, before the profile is completed too", async () => {
     member.onboardingCompletedAt = null;
     const other = await signedIn("B");
-    const response = await send(revoke, await signedIn("A"), { method: "password", currentPassword: PASSWORD });
+    const response = await send(revoke, await signedIn("A"), { email: EMAIL, method: "password", currentPassword: PASSWORD });
     expect(response.status).toBe(200);
     expect(await bcrypt.compare(PASSWORD, member.passwordHash!)).toBe(true);
     expect((await read(other)).status).toBe(401);
@@ -79,7 +80,7 @@ describe("account security API", () => {
   });
 
   it("turns the password off after a Google confirmation", async () => {
-    expect((await send(revoke, await signedIn("A", { googleAuthTime: now() }), { method: "google" })).status).toBe(200);
+    expect((await send(revoke, await signedIn("A", { googleAuthTime: now() }), { email: EMAIL, method: "google" })).status).toBe(200);
     expect(hasPassword(member.passwordHash)).toBe(false);
   });
 
@@ -100,11 +101,42 @@ describe("account security API", () => {
     ["an array", "[]", 400],
     ["broken JSON", "{", 400],
     ["another method", { ...byPassword, method: "other" }, 400],
-    ["no current password", { method: "password", newPassword: "new-password" }, 400],
+    ["no email", { ...byPassword, email: undefined }, 400],
+    ["no current password", { email: EMAIL, method: "password", newPassword: "new-password" }, 400],
     ["a number as the new password", { ...byPassword, newPassword: 12345678 }, 400],
     ["too much data", { ...byPassword, filler: "x".repeat(101 * 1024) }, 413],
   ])("refuses %s", async (_name, body, status) => {
     expect((await send(changePassword, await signedIn(), body)).status).toBe(status);
+    expect(db.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("checks the sign-in after the whole request has arrived", async () => {
+    const headers = await signedIn("A", { googleAuthTime: now() });
+    requestHeaders.current = new Headers(headers);
+    const all = new Headers(headers);
+    all.set("content-type", "application/json");
+    const text = new TextEncoder().encode(JSON.stringify({ email: EMAIL, method: "google", newPassword: "new-password" }));
+    let finish = () => {};
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(text.slice(0, 5));
+        finish = () => { controller.enqueue(text.slice(5)); controller.close(); };
+      },
+    });
+    const slow = changePassword(new Request("http://localhost:3000/api/users/me", { method: "POST", headers: all, body, duplex: "half" } as RequestInit));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const ended = bcrypt.hashSync(PASSWORD, 4);
+    member.passwordHash = ended;
+    finish();
+    expect((await slow).status).toBe(401);
+    expect(member.passwordHash).toBe(ended);
+  });
+
+  it("refuses when another member is signed in than the one on the screen", async () => {
+    for (const route of [changePassword, revoke]) {
+      const response = await send(route, await signedIn(), { ...byPassword, email: "b@example.test" });
+      expect([response.status, (await response.json()).code]).toEqual([409, "ACCOUNT_CHANGED"]);
+    }
     expect(db.updateMany).not.toHaveBeenCalled();
   });
 
@@ -129,7 +161,7 @@ describe("account security API", () => {
   it("names each refusal", async () => {
     const stale = await signedIn("A", { googleAuthTime: now() - 301 });
     for (const route of [changePassword, revoke]) {
-      const response = await send(route, stale, { method: "google", newPassword: "new-password" });
+      const response = await send(route, stale, { email: EMAIL, method: "google", newPassword: "new-password" });
       expect([response.status, (await response.json()).code]).toEqual([403, "GOOGLE_CONFIRM_REQUIRED"]);
     }
     for (const [newPassword, code] of [["short", "PASSWORD_SHORT"], ["x".repeat(73), "PASSWORD_LONG"], [PASSWORD, "PASSWORD_SAME"]]) {

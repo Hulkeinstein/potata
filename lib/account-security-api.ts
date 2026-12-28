@@ -32,18 +32,22 @@ type ParsedRequest =
   | { readonly ok: true; readonly value: { readonly account: AccountRequest; readonly body: Record<string, unknown> } }
   | { readonly ok: false; readonly response: NextResponse };
 
-/** 두 POST가 함께 쓰는 확인: JSON 요청 → 로그인 → 본문 → 이 로그인의 식별자. */
+/**
+ * 두 POST가 함께 쓰는 확인: JSON 요청 → 본문 → 로그인 → 이 로그인의 식별자.
+ * 로그인은 본문을 다 받은 뒤, 저장에 가장 가까운 때에 확인한다.
+ */
 export async function readAccountRequest(req: Request): Promise<ParsedRequest> {
   if (!isJsonRequest(req)) return { ok: false, response: requestBodyErrorResponse("invalid") };
-  const session = await auth();
-  if (!session?.user?.id) return { ok: false, response: accountSecurityErrorResponse("NOT_SIGNED_IN") };
   const parsed = await readJsonBody<unknown>(req);
   if (!parsed.ok) return { ok: false, response: requestBodyErrorResponse(parsed.error) };
   const isObject = typeof parsed.value === "object" && parsed.value !== null && !Array.isArray(parsed.value);
   const body = isObject ? (parsed.value as Record<string, unknown>) : {};
   const confirmation = readConfirmation(body);
-  if (!confirmation) return { ok: false, response: requestBodyErrorResponse("invalid") };
+  const { email: shownEmail } = body;
+  if (!confirmation || typeof shownEmail !== "string") return { ok: false, response: requestBodyErrorResponse("invalid") };
+  const session = await auth();
+  if (!session?.user?.id) return { ok: false, response: accountSecurityErrorResponse("NOT_SIGNED_IN") };
   const signInId = await readSignInId(req.headers, session.user.id);
   if (!signInId) return { ok: false, response: accountSecurityErrorResponse("NOT_SIGNED_IN") };
-  return { ok: true, value: { account: { userId: session.user.id, signInId, googleAuthTime: session.googleAuthTime, confirmation }, body } };
+  return { ok: true, value: { account: { userId: session.user.id, shownEmail, signInId, googleAuthTime: session.googleAuthTime, confirmation }, body } };
 }

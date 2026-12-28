@@ -29,6 +29,8 @@ export type Confirmation = { readonly method: "password"; readonly currentPasswo
 
 export interface AccountRequest {
   readonly userId: string;
+  /** 화면이 보여 준 회원의 이메일. 다른 탭에서 계정이 바뀌었으면 지금 로그인한 회원과 다르다. */
+  readonly shownEmail: string;
   readonly signInId: string;
   readonly googleAuthTime: number | undefined;
   readonly confirmation: Confirmation;
@@ -92,6 +94,7 @@ export async function changePassword(request: AccountRequest & { readonly newPas
   if (problem) return failed(problem === "short" ? "PASSWORD_SHORT" : "PASSWORD_LONG");
   const member = await findMember(request.userId);
   if (!member) return failed("NOT_SIGNED_IN");
+  if (member.email !== request.shownEmail) return failed("ACCOUNT_CHANGED");
   const refusal = await confirmMember(member, request);
   if (refusal) return failed(refusal);
   if (hasPassword(member.passwordHash) && (await bcrypt.compare(request.newPassword, member.passwordHash))) return failed("PASSWORD_SAME");
@@ -105,6 +108,7 @@ export async function changePassword(request: AccountRequest & { readonly newPas
 export async function revokeSessions(request: AccountRequest): Promise<Result<null>> {
   const member = await findMember(request.userId);
   if (!member) return failed("NOT_SIGNED_IN");
+  if (member.email !== request.shownEmail) return failed("ACCOUNT_CHANGED");
   // 비밀번호가 없는 회원은 잃을 로그인 방법이 없으므로 추가 확인 없이 끊을 수 있다.
   if (!hasPassword(member.passwordHash)) return replacePassword(request.userId, member, createLockedPassword());
 
