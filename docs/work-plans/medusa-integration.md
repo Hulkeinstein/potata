@@ -1,8 +1,8 @@
 ---
 title: "Medusa 연결 — 이 PC에서 상품 읽기와 전환 결정"
 created: 2026-12-27
-updated: 2026-12-27
-status: approved
+updated: 2026-12-28
+status: completed
 risk: 2
 goal_source: "사용자 지시 2026-12-27: 지금 potata에 메두사를 연결해야될것 같아"
 ---
