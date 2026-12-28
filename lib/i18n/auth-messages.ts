@@ -23,6 +23,9 @@ const en = {
   invalidEmail: "Enter a valid email address.", rateLimited: "Too many requests. Please try again later.",
   requestMissing: "Verification request not found. Please sign up again.",
   expired: "The code has expired. Please resend it.", tooManyAttempts: "Too many verification attempts. Please sign up again.",
+  forgotPassword: "Forgot your password?",
+  forgotGoogle: "Sign in with the Google account that uses the same email, then set a new password under Account security in Settings.",
+  forgotEmailSoon: "Password reset by email is coming soon.", backToLogin: "Back to sign in",
 } as const;
 
 type AuthMessages = { readonly [Key in keyof typeof en]: string };
@@ -49,6 +52,9 @@ const ko = {
   invalidEmail: "올바른 이메일 형식을 입력해주세요.", rateLimited: "요청이 너무 잦습니다. 잠시 후 다시 시도해주세요.",
   requestMissing: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요.",
   expired: "인증 코드가 만료되었습니다. 재발송을 눌러주세요.", tooManyAttempts: "인증 시도 횟수를 초과했습니다. 다시 회원가입을 시도해주세요.",
+  forgotPassword: "비밀번호를 잊으셨나요?",
+  forgotGoogle: "같은 이메일의 Google 계정으로 로그인한 뒤, 설정의 계정 보안에서 새 비밀번호를 정해 주세요.",
+  forgotEmailSoon: "이메일로 재설정하는 기능은 준비 중입니다.", backToLogin: "로그인으로 돌아가기",
 } as const satisfies AuthMessages;
 
 export const authMessages = { en, ko } as const;

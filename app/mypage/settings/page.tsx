@@ -1,6 +1,7 @@
 "use client";
 import { useAccountMessage } from "@/components/mypage/AccountText";
 import Link from "next/link";
+import { AccountSecuritySection } from "@/components/settings/AccountSecuritySection";
 import { UserSettingsForm } from "@/components/settings/UserSettingsForm";
 
 export default function SettingsPage() {
@@ -12,6 +13,7 @@ export default function SettingsPage() {
         <h1 className="text-3xl font-bold">{t("Settings")}</h1>
         <p className="mb-8 mt-2 text-zinc-400">{t("Potata에서 실제로 사용하는 로컬 계정 설정입니다.")}</p>
         <UserSettingsForm />
+        <AccountSecuritySection />
       </div>
     </main>
   );

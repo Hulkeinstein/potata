@@ -19,6 +19,7 @@ export const RESERVED_HANDLES = new Set<string>([
   "category",
   "checkout",
   "for-you",
+  "forgot-password",
   "liked",
   "login",
   "mypage",
