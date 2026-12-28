@@ -4,18 +4,11 @@ import { parseDescriptionField } from "@/lib/product-description";
 import { parseSizeGuide, type SizeGuide } from "@/lib/size-guide";
 import type { ProductCategory } from "@/types";
 
-const PAGE_SIZE = 100;
-// 이름만 나열하면 나머지 항목이 응답에서 조용히 빠진다. 기본 항목에 더하는 `+`·`*` 형태로만 요청한다.
-const FIELDS = [
-  "+external_id",
-  "+metadata",
-  "*images",
-  "+variants.metadata",
-  "+variants.manage_inventory",
-  "+variants.inventory_quantity",
-  "*variants.options",
-  "*variants.calculated_price",
-].join(",");
+/**
+ * Medusa에 우리가 만든 주소. 필요한 값만 한 번에 준다. 기본 주소는 상품 300개에 8초가 넘었고,
+ * 나눠 받으면 읽는 사이에 상품이 바뀌어 목록이 어긋날 수 있다.
+ */
+const CATALOG_PATH = "/store/potata-catalog";
 const CURRENCY = "aed";
 // 이 번호가 상품 주소에 그대로 들어간다.
 const EXTERNAL_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -30,7 +23,7 @@ export interface MedusaCatalogConfig {
   readonly baseUrl: string;
   readonly publishableKey: string;
   readonly regionId: string;
-  /** 모든 쪽을 다 받는 데 허용하는 전체 시간. 0 이상의 정수가 아니면 설정 실수이므로 예외가 난다. */
+  /** 답을 끝까지 다 받는 데 허용하는 전체 시간. 0 이상의 정수가 아니면 설정 실수이므로 예외가 난다. */
   readonly timeoutMs: number;
 }
 
@@ -106,53 +99,19 @@ export type MedusaCatalogResult =
   | { readonly ok: false; readonly error: MedusaCatalogError };
 
 type Json = Record<string, unknown>;
-type Page = { readonly count: number; readonly products: readonly Json[] };
-type PageResult = { readonly ok: true; readonly value: Page } | { readonly ok: false; readonly error: MedusaCatalogError };
 
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value <= MAX_INTEGER;
 
-/**
- * Medusa의 판매 중 상품을 모두 읽는다. 일부만 읽힌 목록을 전체처럼 돌려주지 않는다.
- * 이미 받은 구간 안에서만 상품이 바뀌면 알아채지 못한다. 다음 읽기와 정기 대조가 바로잡는다.
- */
+/** Medusa의 판매 중 상품을 모두 읽는다. 일부만 읽힌 목록을 전체처럼 돌려주지 않는다. */
 export async function readMedusaCatalog(config: MedusaCatalogConfig): Promise<MedusaCatalogResult> {
   const signal = AbortSignal.timeout(config.timeoutMs);
-  const invalid: MedusaCatalogResult = { ok: false, error: { kind: "invalid-response" } };
-  const raw: Json[] = [];
-  let total: number | null = null;
-
-  do {
-    // 앞쪽의 마지막 상품을 한 번 더 받아 견준다. 읽는 사이에 하나가 빠지고 하나가 늘면
-    // 전체 개수는 같아도 순서가 밀려 상품 하나를 건너뛰기 때문이다.
-    const last = raw.at(-1);
-    const page = await fetchPage(config, last ? raw.length - 1 : 0, signal);
-    if (!page.ok) return page;
-    if (total !== null && page.value.count !== total) return invalid;
-    total = page.value.count;
-    if (last && page.value.products[0]?.id !== last.id) return invalid;
-    const added = last ? page.value.products.slice(1) : page.value.products;
-    if (added.length === 0 && raw.length < total) return invalid;
-    for (const product of added) raw.push(product);
-  } while (raw.length < total);
-
-  if (raw.length !== total || new Set(raw.map((product) => product.id)).size !== total) return invalid;
-  return toCatalog(raw);
-}
-
-async function fetchPage(config: MedusaCatalogConfig, offset: number, signal: AbortSignal): Promise<PageResult> {
   let text: string;
   try {
-    const url = new URL("/store/products", config.baseUrl);
-    url.search = new URLSearchParams({
-      region_id: config.regionId,
-      fields: FIELDS,
-      order: "id",
-      limit: String(PAGE_SIZE),
-      offset: String(offset),
-    }).toString();
+    const url = new URL(CATALOG_PATH, config.baseUrl);
+    url.search = new URLSearchParams({ region_id: config.regionId }).toString();
     const response = await fetch(url, {
       headers: { "x-publishable-api-key": config.publishableKey },
       cache: "no-store",
@@ -167,11 +126,11 @@ async function fetchPage(config: MedusaCatalogConfig, offset: number, signal: Ab
     return { ok: false, error: { kind: signal.aborted ? "timeout" : "unavailable" } };
   }
 
-  const page = parsePage(text);
-  return page ? { ok: true, value: page } : { ok: false, error: { kind: "invalid-response" } };
+  const products = parseProducts(text);
+  return products ? toCatalog(products) : { ok: false, error: { kind: "invalid-response" } };
 }
 
-function parsePage(text: string): Page | null {
+function parseProducts(text: string): Json[] | null {
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -180,9 +139,10 @@ function parsePage(text: string): Page | null {
   }
   if (!isObject(body) || !Array.isArray(body.products)) return null;
   const { count, products } = body;
-  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return null;
   const wellFormed = products.every((product) => isObject(product) && isText(product.id) && isText(product.title));
-  return wellFormed ? { count, products } : null;
+  // 개수가 다르거나 같은 상품이 두 번 있으면 온전한 목록이 아니다.
+  if (!wellFormed || count !== products.length || new Set(products.map(({ id }) => id)).size !== count) return null;
+  return products;
 }
 
 function toCatalog(raw: readonly Json[]): MedusaCatalogResult {

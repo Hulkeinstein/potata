@@ -52,30 +52,16 @@ const json = (res: ServerResponse, body: unknown, status = 200) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 };
-/** offset과 limit을 지키는 서버. afterPage로 읽는 도중의 변화를 흉내 낸다. */
-const servePages = (products: unknown[], afterPage: (page: number) => void = () => undefined) => {
-  let page = 0;
-  return listen((req, res) => {
-    const { searchParams } = new URL(req.url ?? "", "http://127.0.0.1");
-    const offset = Number(searchParams.get("offset"));
-    json(res, { products: products.slice(offset, offset + Number(searchParams.get("limit"))), count: products.length });
-    page += 1;
-    afterPage(page);
-  });
-};
 const many = (length: number) => Array.from({ length }, (_, index) => product(String(index + 1)));
 const serve = (products: unknown[], count = products.length) => listen((_req, res) => json(res, { products, count }));
 
 describe("readMedusaCatalog", () => {
-  it("joins every page and sends the key, region and fields", async () => {
+  it("reads everything in one request and sends the key and region", async () => {
     const all = many(250);
-    const requests: { url: URL; key: string | string[] | undefined }[] = [];
+    const requests: { url: string | undefined; key: string | string[] | undefined }[] = [];
     const baseUrl = await listen((req, res) => {
-      const url = new URL(req.url ?? "", "http://127.0.0.1");
-      requests.push({ url, key: req.headers["x-publishable-api-key"] });
-      const offset = Number(url.searchParams.get("offset"));
-      const limit = Number(url.searchParams.get("limit"));
-      json(res, { products: all.slice(offset, offset + limit), count: all.length });
+      requests.push({ url: req.url, key: req.headers["x-publishable-api-key"] });
+      json(res, { products: all, count: all.length });
     });
 
     const result = await read(baseUrl);
@@ -102,13 +88,7 @@ describe("readMedusaCatalog", () => {
       colors: ["Black"],
       variants: [{ variantId: "variant_1", size: "S", color: "Black", stock: 7, isManuallySoldOut: false }],
     });
-    expect(requests.map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "99", "198"]);
-    expect(requests.every(({ key }) => key === KEY)).toBe(true);
-    expect(requests[0].url.searchParams.get("region_id")).toBe("reg_1");
-    expect(requests.every(({ url }) => url.searchParams.get("order") === "id")).toBe(true);
-    expect(requests[0].url.searchParams.get("fields")).toBe(
-      "+external_id,+metadata,*images,+variants.metadata,+variants.manage_inventory,+variants.inventory_quantity,*variants.options,*variants.calculated_price",
-    );
+    expect(requests).toEqual([{ url: "/store/potata-catalog?region_id=reg_1", key: KEY }]);
   });
 
   it("returns an empty list when there are no products", async () => {
@@ -256,6 +236,8 @@ describe("readMedusaCatalog", () => {
     ["broken JSON", '{"products":['],
     ["no product list", '{"count":0}'],
     ["no count", '{"products":[]}'],
+    ["a count that is not a number", '{"products":[],"count":"0"}'],
+    ["an answer cut in the middle", JSON.stringify({ products: many(3), count: 3 }).slice(0, -40)],
     ["a product without a title", JSON.stringify({ products: [{ id: "prod_1" }], count: 1 })],
   ])("reports %s as invalid-response", async (_name, body) => {
     const baseUrl = await listen((_req, res) => {
@@ -269,56 +251,9 @@ describe("readMedusaCatalog", () => {
     ["fewer products than the count", () => serve([product("1")], 2)],
     ["more products than the count", () => serve([product("1"), product("2")], 1)],
     ["the same product twice", () => serve([product("1"), product("1")])],
+    ["the same product twice with a count of one", () => serve([product("1"), product("1")], 1)],
   ])("reports %s as invalid-response", async (_name, start) => {
-    // 한 쪽만 보내고 뒤 쪽은 같은 내용을 되풀이하는 서버도 여기서 걸린다.
     expect(await read(await start())).toEqual({ ok: false, error: { kind: "invalid-response" } });
-  });
-
-  it.each([
-    ["an earlier product disappears", (all: unknown[]) => void all.shift()],
-    ["a later product disappears", (all: unknown[]) => void all.pop()],
-    ["one product appears", (all: unknown[]) => void all.push(product("new"))],
-    [
-      "one disappears and another appears",
-      (all: unknown[]) => {
-        all.shift();
-        all.push(product("new"));
-      },
-    ],
-  ])("reports invalid-response when %s between pages", async (_name, change) => {
-    const all = many(150);
-    const baseUrl = await servePages(all, (page) => {
-      if (page === 1) change(all);
-    });
-    expect(await read(baseUrl)).toEqual({ ok: false, error: { kind: "invalid-response" } });
-  });
-
-  it("applies one time limit to all pages together", async () => {
-    const all = many(250);
-    const baseUrl = await listen((req, res) => {
-      const offset = Number(new URL(req.url ?? "", "http://127.0.0.1").searchParams.get("offset"));
-      setTimeout(() => json(res, { products: all.slice(offset, offset + 100), count: all.length }), 300);
-    });
-    expect(await read(baseUrl, 600)).toEqual({ ok: false, error: { kind: "timeout" } });
-  });
-
-  it("stops at an empty page instead of asking forever", async () => {
-    let calls = 0;
-    const baseUrl = await listen((_req, res) => {
-      calls += 1;
-      json(res, { products: calls === 1 ? [product("1")] : [], count: 2 });
-    });
-    expect(await read(baseUrl)).toEqual({ ok: false, error: { kind: "invalid-response" } });
-    expect(calls).toBe(2);
-  });
-
-  it("reports a count that changes between pages as invalid-response", async () => {
-    let calls = 0;
-    const baseUrl = await listen((_req, res) => {
-      calls += 1;
-      json(res, { products: [product(String(calls))], count: calls + 1 });
-    });
-    expect(await read(baseUrl)).toEqual({ ok: false, error: { kind: "invalid-response" } });
   });
 
   it.each([
