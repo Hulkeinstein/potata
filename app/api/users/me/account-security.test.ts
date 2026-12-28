@@ -5,14 +5,16 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // next-auth는 mock하지 않는다 — 실제 cookie로 로그인 확인부터 응답까지 본다.
 const SECRET = "account-security-route-test-secret";
-const { db, requestHeaders } = vi.hoisted(() => {
+const { db, tasks, sendChanged, requestHeaders } = vi.hoisted(() => {
   vi.stubEnv("AUTH_SECRET", "account-security-route-test-secret");
   vi.stubEnv("AUTH_URL", undefined);
   vi.stubEnv("NEXTAUTH_URL", undefined);
   vi.stubEnv("AUTH_TRUST_HOST", "true");
-  return { db: { findUnique: vi.fn(), updateMany: vi.fn() }, requestHeaders: { current: new Headers() } };
+  return { db: { findUnique: vi.fn(), updateMany: vi.fn() }, tasks: [] as (() => Promise<unknown>)[], sendChanged: vi.fn(), requestHeaders: { current: new Headers() } };
 });
 vi.mock("next/headers", () => ({ headers: async () => requestHeaders.current }));
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => Promise<unknown>) => void tasks.push(task) }));
+vi.mock("@/lib/email", () => ({ sendPasswordChangedEmail: sendChanged, sendPasswordResetEmail: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: db } }));
 
 import { POST as changePassword } from "@/app/api/users/me/password/route";
@@ -48,6 +50,7 @@ const byPassword = { email: EMAIL, method: "password", currentPassword: PASSWORD
 
 beforeEach(() => {
   vi.clearAllMocks();
+  tasks.length = 0;
   resetRateLimitsForTests();
   member = { id: "u1", email: "a@example.test", name: "Member", avatar: null, emailVerified: true, passwordHash: HASH, onboardingCompletedAt: new Date() };
   db.findUnique.mockImplementation(async () => ({ ...member }));
@@ -171,6 +174,27 @@ describe("account security API", () => {
     db.updateMany.mockResolvedValue({ count: 0 });
     const changed = await send(changePassword, await signedIn("B"), byPassword);
     expect([changed.status, (await changed.json()).code]).toEqual([409, "ACCOUNT_CHANGED"]);
+  });
+
+  it("sends one notice after a password change, only while mail is open", async () => {
+    await send(changePassword, await signedIn(), byPassword);
+    expect(tasks).toEqual([]);
+
+    for (const [name, value] of [["PASSWORD_RESET_ENABLED", "true"], ["RESEND_API_KEY", "re_test"], ["EMAIL_FROM", "Potata <no-reply@example.test>"], ["NEXTAUTH_URL", "https://potata.example"]]) vi.stubEnv(name, value);
+    try {
+      sendChanged.mockRejectedValue(new Error("offline"));
+      expect((await send(changePassword, await signedIn("B", { secure: true }), { ...byPassword, currentPassword: "wrong" })).status).toBe(403);
+      expect((await send(revoke, await signedIn("B", { secure: true }), { ...byPassword, currentPassword: "new-password" })).status).toBe(200);
+      expect(tasks).toEqual([]);
+      expect((await send(changePassword, await signedIn("B", { secure: true }), { ...byPassword, currentPassword: "new-password", newPassword: "third-password" })).status).toBe(200);
+      expect(tasks).toHaveLength(1);
+      await tasks[0]!();
+      expect(sendChanged).toHaveBeenCalledExactlyOnceWith(EMAIL, "https://potata.example/forgot-password");
+      expect(await bcrypt.compare("third-password", member.passwordHash!)).toBe(true);
+    } finally {
+      vi.stubEnv("PASSWORD_RESET_ENABLED", undefined);
+      vi.stubEnv("NEXTAUTH_URL", undefined);
+    }
   });
 
   it("answers 500 and logs only the kind of a storage failure", async () => {
