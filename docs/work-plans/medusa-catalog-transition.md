@@ -2,7 +2,7 @@
 title: "Medusa 상품 전환 — 상품·재고 관리를 운영에서 Medusa 관리자로 옮기기"
 created: 2026-12-28
 updated: 2026-12-28
-status: draft
+status: approved
 risk: 2
 goal_source: "Medusa 정식으로 쓰기로 승인, 다음 단계 계획 세워줘 (사용자, 2026-12-27)"
 ---
@@ -191,13 +191,15 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
 
 | 상황 | 처리 |
 |---|---|
-| 읽는 옵션 값 | 실제 옵션 값(`Size`·`Color`)을 쓴다. `Default`만 `""`로 되돌린다. 옵션이 없는 상품의 기본 모양은 T002에서 확인해 같은 규칙에 넣는다. 다른 이름의 옵션이 있으면 그 상품을 건너뛴다 |
-| 건너뛰는 상품(`skipped`) | 연결 번호 없음·겹침·형식 틀림 · 옵션 없음·겹침 · 가격 없음·옵션마다 다름 · 재고 수량 없음 또는 재고 관리 꺼짐 · 브랜드·분류·사진 없음 또는 형식 틀림. **옛 값과 노출 상태를 그대로 두고**, 사본에 없던 상품이면 만들지 않는다. 연결 번호와 이유 코드는 갱신의 답에 담겨 Medusa 서버 기록에 남는다 |
+| 읽는 옵션 값 | 실제 옵션 값(`Size`·`Color`)을 쓴다. `Default`만 `""`로 되돌린다. 관리자가 옵션 없이 만든 상품은 이름이 `Default option`, 값이 `Default option value`이며 사이즈와 색상이 모두 없는 것으로 읽는다(T002에서 확인). 다른 이름의 옵션이 있으면 그 상품을 건너뛴다 |
+| 건너뛰는 상품(`skipped`) | 연결 번호 없음·겹침·형식 틀림 · 옵션 없음·겹침 · 가격 없음·옵션마다 다름 · 재고 수량 없음 또는 재고 관리 꺼짐 · 브랜드·분류·사진 없음 또는 형식 틀림. **옛 값과 노출 상태를 그대로 두고**, 사본에 없던 상품이면 만들지 않는다. 연결 번호와 이유 코드는 갱신의 답에 담겨 Medusa 서버 기록에 남는다. 연결 번호가 아예 없으면 어느 사본인지 알 수 없으므로, 그 사본은 응답에 없는 상품처럼 노출이 꺼진다 |
 | 응답에 없는 상품 | 행을 지우지 않고 노출만 끈다. 다시 나타나면 켠다 |
 | 사라진 옵션 | 행을 지우지 않고 재고 0, `sizes`·`colors`에서 뺀다. 옵션 이름을 바꾸면 potata에서는 새 옵션이다 |
 | 새 옵션 | 재고와 수동 품절을 항상 적는다. DB 기본값 5에 맡기지 않는다 |
 | 덮지 않는 값 | 평점 · 리뷰 수 · 조회수 · `createdAt` · `isNew`·`isBest`·`isHot` |
 | 재고 이력 | `InventoryAdjustment`에 남기지 않는다 |
+| 값이 바뀌었는지 견줄 때 | 사이즈 가이드는 항목의 순서를 무시하고 견준다. Medusa가 저장하면서 순서를 바꿀 수 있다(T002에서 확인) |
+| 재고 0 | 창고 수량을 넣지 않았거나 판매 채널과 창고의 연결이 빠져도 0으로 보인다(T002에서 확인). 상품 하나로는 품절과 구분할 수 없으므로 「멈춤 장치」의 전체 0 확인에 맡긴다 |
 | 부가 정보 이름 | 상품: `brand` `category` `original_price` `discount_rate`(이미 씀) · `description_ko` `description_en` `tags` `size_guide`(새로). 옵션: `potata_sold_out` |
 | 사진 주소 | `https`이고 `next.config.ts`가 허용하는 곳만(지금의 목록 + `CATALOG_IMAGE_BASE_URL` 하나). 예외 두 가지: 상품 9처럼 `/products/`로 시작하는 potata 안의 그림 파일, 그리고 `MEDUSA_URL`이 `127.0.0.1`일 때 그 주소의 `/static/` |
 
@@ -337,14 +339,14 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
 
 ## Phase 1: 관리자 화면의 실제 모양을 확인하고 읽기 모듈을 넓힌다
 
-- [ ] T001 이 PC에서 Medusa 관리자 화면과 시험용 사진 저장소를 켤 수 있게 한다 — `../potata-commerce/package.json` `../potata-commerce/scripts/run-medusa.mjs` `../potata-commerce/medusa-config.ts` `../potata-commerce/.gitignore` `category:ultrabrain`
+- [x] T001 이 PC에서 Medusa 관리자 화면과 시험용 사진 저장소를 켤 수 있게 한다 — `../potata-commerce/package.json` `../potata-commerce/scripts/run-medusa.mjs` `../potata-commerce/medusa-config.ts` `../potata-commerce/.gitignore` `category:ultrabrain`
   - **Goal**: `npm run build:admin`과 `npm run start:admin`으로 관리자 화면이 `http://127.0.0.1:9010/app`에서 열리고, 올린 사진이 같은 서버의 `/static/` 주소로 열린다.
   - **References**: `../potata-commerce/medusa-config.ts:18`(`MEDUSA_ADMIN=on`일 때만 켜짐) · `../potata-commerce/scripts/run-medusa.mjs:24`(명령을 한 곳에서 부름) · `../potata-commerce/node_modules/@medusajs/file-local/dist/services/local-file.js:60`(주소 기본값이 `localhost:9000`이라 그대로 두면 사진이 열리지 않음).
   - **Must DO**: 켜는 값은 script 안에서 넣어 shell 종류와 관계없이 같은 명령이 되게 한다. 사진 저장소 설정은 `@medusajs/medusa/file`에 local 방식과 `http://127.0.0.1:9010/static`을 적는다. `static/`은 `../potata-commerce/.gitignore:6`에 이미 있으므로 확인만 한다. `medusa start`는 `NODE_ENV`가 없으면 production으로 돌아 로그인 cookie가 `secure`가 되고, 이 PC의 `http://127.0.0.1:9010`에서는 로그인이 유지되지 않을 수 있다(`@medusajs/framework/dist/http/express-loader.js:79-82`, 소스로 본 추정). 이 PC의 관리자 실행에만 `projectConfig.cookieOptions`의 `secure: false`를 두고, 운영 설정(T021·T023)에는 들어가지 않는 것을 시험으로 확인한다. 시험용 관리자 계정은 이 PC 전용 이메일로 만들고 비밀번호는 git과 문서에 남기지 않는다. `setup:local`이 `.env.local`을 통째로 다시 쓰므로 그 파일에 두지 않는다. `medusa start`가 관리자 build 결과를 어디서 읽는지 소스로 확인한다.
   - **Must NOT do**: 기존 `start:local`(관리자 꺼짐)의 동작을 바꾸지 않는다. 새 패키지를 넣지 않는다. 실제 사진 저장소 key를 넣지 않는다.
   - **QA**: `npm run typecheck` → exit 0. `npm run build:admin` → exit 0. `npm run start:admin` 뒤 `curl -sL -o /dev/null -w "%{http_code}" http://127.0.0.1:9010/app` → `200`이고, 브라우저에서 로그인해 상품 9개가 보인다. 로그인한 뒤 새로고침해도 유지된다. 사진 하나를 올리면 `/static/` 주소가 `200`이다. `netstat -ano`에서 9010은 `127.0.0.1`에만 열림. `npm run start:local`로 켜면 `/app`이 `200`이 아니다.
 
-- [ ] T002 관리자 화면이 만드는 상품의 모양과 읽기 조건 Q15~Q21을 시험한다 — `../potata-commerce/src/scripts/trial-admin.ts` `../potata-commerce/src/lib/trial.ts` `../potata-commerce/package.json` (depends on T001) `category:ultrabrain`
+- [x] T002 관리자 화면이 만드는 상품의 모양과 읽기 조건 Q15~Q21을 시험한다 — `../potata-commerce/src/scripts/trial-admin.ts` `../potata-commerce/src/lib/trial.ts` `../potata-commerce/package.json` (depends on T001) `category:ultrabrain`
   - **Goal**: 항목마다 `가능`·`조건부`·`불가`와 관찰한 값이 `results/admin.json`에 있고, 수동 품절 표시 방법이 하나로 정해진다.
   - **References**: `../potata-commerce/src/scripts/trial-catalog.ts:16`(시험과 정리의 틀) · `../potata-commerce/src/lib/trial.ts:72`(시험 상품만 지움) · `../potata-commerce/src/lib/product-mapping.ts:72`(옮기기가 만드는 모양, 견줄 대상).
   - **Must DO**: 아래 일곱 가지를 관리자 화면이 쓰는 관리 API로 시험하고, Q15·Q16·Q19는 실제 화면에서도 한 번씩 해 본다.
@@ -363,21 +365,21 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
   - **Must NOT do**: 옮겨 둔 상품 9개와 기본 key·판매 채널·창고의 연결을 바꾸지 않는다. 결과를 맞추려고 기준을 바꾸지 않는다.
   - **QA**: `npm run trial:admin` → `judged=7`, exit 0. 화면에서 만든 상품은 연결 번호가 비어 있으므로 이름을 `TRIAL`로 시작하게 하고, script는 `TRIAL-` 연결 번호의 상품과, `TRIAL` 이름이면서 연결 번호가 빈 상품만 정리한다. 끝난 뒤 `npm run import:dry -- --stock 7` → `create=0 skip=9 variants=40`, `diff=0`. Medusa를 끄고 실행하면 exit 1이고 옛 결과 파일이 남지 않는다.
 
-- [ ] T003 시험 결과와 확정한 규칙을 문서에 적는다 — `docs/research/medusa-local-trial.md` `docs/work-plans/medusa-transition-inputs.md` (depends on T002) `category:writing`
+- [x] T003 시험 결과와 확정한 규칙을 문서에 적는다 — `docs/research/medusa-local-trial.md` `docs/work-plans/medusa-transition-inputs.md` (depends on T002) `category:writing`
   - **Goal**: Q15~Q21의 판정이 시험 결과 문서에 있고, 전환 입력 문서의 「수동 품절을 표현하는 방법」이 정해진 값으로 바뀐다.
   - **References**: `docs/research/medusa-local-trial.md:26`(표의 형식) · `docs/work-plans/medusa-transition-inputs.md:125`(남은 결정).
   - **Must DO**: 1순위는 옵션 부가 정보 방식이다. Q17이 `불가`면 예약 방식에 필요한 것(관리자 권한 key 또는 전용 주소)을 적고 **구현을 멈춰 사용자에게 알린다.** 시험으로 갱신 규칙이 바뀌면 이 계획의 「갱신 규칙」 표도 함께 고친다. 한 상품 한 가격, 사진 올리기, 부가 정보에 둘 값(사이즈 가이드 포함)을 정해진 항목으로 옮긴다.
   - **Must NOT do**: key·개인 경로·원문 로그를 넣지 않는다. 시험하지 않은 것을 확인한 것처럼 적지 않는다.
   - **QA**: `grep -oE '^\| Q(1[5-9]|2[01]) ' docs/research/medusa-local-trial.md | sort -u | wc -l` → `7`. 각 판정이 `../potata-commerce/results/admin.json`과 같다. 기존 Q01~Q14 행의 판정은 그대로다(`git diff`로 확인).
 
-- [ ] T004 읽기 모듈이 사본에 필요한 값을 모두 읽고, 실제 옵션 값을 기준으로 삼게 한다 — `lib/medusa-catalog.ts` `lib/medusa-catalog.test.ts` (depends on T002) `category:ultrabrain`
+- [x] T004 읽기 모듈이 사본에 필요한 값을 모두 읽고, 실제 옵션 값을 기준으로 삼게 한다 — `lib/medusa-catalog.ts` `lib/medusa-catalog.test.ts` (depends on T002) `category:ultrabrain`
   - **Goal**: 결과 상품에 이름·가격 하나·설명·한/영 설명·대표 사진과 사진 목록·브랜드·분류·할인 전 가격·할인율·태그·사이즈 가이드·사이즈와 색상의 순서·옵션별 재고와 수동 품절이 있고, 값이 빠진 상품은 이유와 함께 `skipped`에 나온다.
   - **References**: `lib/medusa-catalog.ts:6`(요청 항목) · `:67-89`(쪽을 모으는 방법, 바꾸지 않음) · `:150-173`(옵션을 부가 정보로 읽어 상품 전체를 빼는 곳) · `lib/products.ts:158`(분류 6종) · `app/api/admin/catalog/[id]/route.ts:33-35`(가격·할인 전 가격·할인율의 범위) · `lib/product-description.ts`(설명 길이 규칙) · `lib/size-guide.ts:71`(사이즈 가이드의 형식).
   - **Must DO**: 요청 항목에 상품 부가 정보, 옵션의 재고 수량과 재고 관리 여부를 더하고 각각 `+`로 적는다. 옵션은 상품의 옵션 이름과 연결해 읽는다. `Default`만 `""`로 되돌리고 T002에서 확인한 「옵션 없는 상품」도 같은 규칙으로 읽는다. 연결 번호는 `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`만 받는다. 재고 수량이 없거나 재고 관리가 꺼져 있으면 0으로 바꾸지 않고 `skipped`다. 옵션 가격이 다르면 `skipped`다. 꼭 있어야 하는 값(브랜드·분류·대표 사진)이 없으면 `skipped`이고, 없어도 되는 값(설명·할인 전 가격·할인율·태그·사이즈 가이드)은 없음으로 읽되 형식이 틀리면 `skipped`다. 사이즈 가이드는 형식만 보고 상품의 사이즈와 맞는지는 보지 않는다. 맞지 않으면 화면이 지금처럼 숨긴다(`lib/products.ts:61`). `potata_sold_out`은 없으면 품절이 아니고, 있으면 `true`·`false`만 받으며 다른 형식이면 `skipped`다. 사진 주소의 허용 목록 확인은 T008·T009의 몫이고 여기서는 주소가 비어 있지 않은지만 본다.
   - **Must NOT do**: 이 모듈에서 환경값을 읽지 않는다. 화면·API에 연결하지 않는다. 일부만 읽힌 목록을 전체처럼 돌려주지 않는다. 오류에 key나 주소를 넣지 않는다.
   - **QA**: `npx vitest run lib/medusa-catalog.test.ts` → exit 0. 쪽 수, 순서, 오류 종류의 기대는 그대로 두고, 요청 항목 문자열·상품 모양·가격 규칙의 기대는 새 규칙에 맞춰 바꾼다. 해당 시험은 `lib/medusa-catalog.test.ts:77-88`과 `:234-249`(옵션 가격이 서로 다른 상품은 이제 `skipped`)이고, 공용 fixture에 브랜드·분류·사진·재고·옵션을 더한다. 새로 다음을 본다: 옵션 이름을 바꾸고 부가 정보가 옛 값일 때 새 이름을 읽음, 부가 정보가 없는 옵션을 읽음, `Default` → `""`, 모르는 옵션 이름, 재고 수량 없음, 재고 관리 꺼짐, 옵션 가격 719·729, 분류 `All`, 브랜드 없음, 할인율 `101`, 연결 번호 `a/b`, 사이즈 가이드 정상·`version: 2`. `npx tsc --noEmit` → exit 0. `grep -rn "medusa-catalog" app components store` → 출력 없음.
 
-- [ ] T005 켜 둔 Medusa와 seed의 대조 범위를 넓힌다 — `lib/medusa-catalog.integration.test.ts` (depends on T004) `category:ultrabrain`
+- [x] T005 켜 둔 Medusa와 seed의 대조 범위를 넓힌다 — `lib/medusa-catalog.integration.test.ts` (depends on T004) `category:ultrabrain`
   - **Goal**: 상품 9개·옵션 40개의 이름·옵션·가격에 더해 설명·사진·분류·브랜드·할인 전 가격·할인율·재고가 `prisma/seed.ts`와 전부 같다.
   - **References**: `lib/medusa-catalog.integration.test.ts:24`(seed를 글자로 읽는 방법) · `prisma/seed.ts:4`(원본). 옮기기는 한/영 설명·태그·사이즈 가이드를 넣지 않으므로 이 셋은 「없음」으로 견준다.
   - **Must DO**: 재고는 옮길 때 넣은 `7`로 견준다. 환경값이 빠지면 건너뛰지 않고 실패하는 지금의 규칙을 지킨다.
@@ -387,11 +389,11 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
 - [ ] T006 사용자가 Medusa 관리자를 직접 눌러 보고 불편한 점을 적는다 — `docs/work-plans/medusa-transition-inputs.md` (depends on T002, T003) `category:writing`
   - **Goal**: 사용자가 상품 고치기·재고 고치기·사진 올리기를 한 번씩 해 봤고, 불편한 점과 꼭 필요한 입력 항목이 T017의 입력으로 적혀 있다.
   - **References**: `../potata-commerce/node_modules/@medusajs/cli/dist/create-cli.js`(관리자 계정을 만드는 명령) · 이 계획의 「관리자 기능 조사 결과」 표.
-  - **Must DO**: 이름이 `TRIAL`로 시작하는 연습용 상품 하나를 준비한다. 옮겨 둔 상품 9개를 고치면 T005의 대조가 어긋나기 때문이다. 관리자를 띄워 두고 `http://127.0.0.1:9010/app`을 알린다. **사용자 계정의 비밀번호는 사용자가 직접 정한다.** 비밀번호를 명령줄·계획·기록·채팅에 적지 않아도 되는 방법(초대 링크 등)을 설치된 소스로 확인해 안내한다. 옛 관리자 화면의 입력 항목(이름·브랜드·분류·가격·할인 전 가격·할인율·설명 3종·사진·사이즈·색상·태그·옵션별 재고·수동 품절·사이즈 가이드·노출)마다 Medusa에서 넣을 자리를 표로 적는다.
+  - **Must DO**: 이름이 `TRIAL`로 시작하는 연습용 상품 하나를 준비한다. 옮겨 둔 상품 9개를 고치면 T005의 대조가 어긋나기 때문이다. 연습용 상품이 있는 동안에는 그 상품이 `skipped`로 나오므로 T005·T014의 대조는 지운 뒤에 돌린다. 관리자를 띄워 두고 `http://127.0.0.1:9010/app`을 알린다. **사용자 계정의 비밀번호는 사용자가 직접 정한다.** 비밀번호를 명령줄·계획·기록·채팅에 적지 않아도 되는 방법(초대 링크 등)을 설치된 소스로 확인해 안내한다. 옛 관리자 화면의 입력 항목(이름·브랜드·분류·가격·할인 전 가격·할인율·설명 3종·사진·사이즈·색상·태그·옵션별 재고·수동 품절·사이즈 가이드·노출)마다 Medusa에서 넣을 자리를 표로 적는다.
   - **Must NOT do**: 사용자 대신 눌러 보고 끝난 것으로 적지 않는다. 답을 기다리는 동안 다른 task를 멈추지 않는다(T004·T005와 Phase 2는 계속한다).
   - **QA**: 세 가지마다 「됐다·불편하다·못 했다」와 이유가 문서에 있다. 입력 항목 표에 빈칸이 없다. 끝난 뒤 연습용 상품을 지우고 `npm run import:dry -- --stock 7` → `diff=0`. 켠 서버를 끄고 `npm run check:ports` → 세 port가 비어 있음. 사용자가 못 하겠다고 한 항목이 있으면 T017에 넣고, 입력 칸으로 풀 수 없으면 멈추고 사용자에게 묻는다.
 
-- [ ] T007 [P] 바뀐 순서와 기준을 ADR-010에 적는다 — `docs/adr/adr-010-commerce-engine-medusa.md` `category:writing`
+- [x] T007 [P] 바뀐 순서와 기준을 ADR-010에 적는다 — `docs/adr/adr-010-commerce-engine-medusa.md` `category:writing`
   - **Goal**: 「ADR-010과 어긋나는 곳」의 여섯 가지가 ADR에 개정 날짜와 함께 있다.
   - **References**: `docs/adr/adr-010-commerce-engine-medusa.md:5`(상태) · `:40`(사이즈 가이드의 기준) · `:41`과 `:89`(상품 사진의 위치) · `:79`(비용) · `:98-109`(전환 순서).
   - **Must DO**: 계획이 직접 승인된 뒤에 고친다. 승인한 날짜와 이 계획의 경로를 적는다. 옛 문구를 지우지 말고 「2026-12 개정」 절에 바뀐 것과 이유를 적은 뒤 표를 맞춘다.
@@ -400,44 +402,112 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
 
 **Checkpoint**: `npx tsc --noEmit`·`npm run lint`·`npm run test`·`npm run build`가 모두 exit 0이고 T005의 실제 연결 시험이 통과한 기록이 있다. potata 화면은 이전과 같다. PR 1. T006만 남았으면 Phase 2를 먼저 시작할 수 있다.
 
-## Phase 2: 이 PC에서 한 번의 호출로 사본을 맞춘다 (skeleton — 시작 직전에 완벽본으로 채운다)
+## Phase 2: 이 PC에서 한 번의 호출로 사본을 맞춘다
+
+이 Phase의 QA 공통:
+- **순서**: 시험을 먼저 쓰고 실패를 본 뒤 구현한다. 통과한 뒤 QA의 「망가뜨리기」를 하나씩 해 보고, 시험이 실패하는 것을 확인하고 되돌린다. 끝나면 `git diff`에 그 흔적이 없어야 한다.
+- **정적 검사**: task마다 `npx tsc --noEmit`과 `npm run lint` → exit 0.
+- **전체 시험**: `npx vitest run --exclude '.claude/**' --exclude '**/node_modules/**'` → exit 0. `npm run test`는 `.claude/worktrees`의 옛 사본까지 돌리므로 이 PC에서는 쓰지 않는다(F1도 같다).
+- **build의 DB 주소**: `npm run build`는 상품을 조회하므로 `DATABASE_URL`과 `DIRECT_URL`에 `potata_sync_test` 주소를 shell로 넘긴다. DB는 T014의 「준비」대로 먼저 만들어 둔다.
 
 - [ ] T008 [P] 켜는 설정과 사진 주소 규칙을 만든다 — `lib/catalog-source.ts` `lib/catalog-source.test.ts` `lib/catalog-image-source.ts` `lib/catalog-image-source.test.ts` `next.config.ts` `.env.example` (depends on T004) `category:ultrabrain`
   - **Goal**: 설정 여섯 개를 한 곳에서 읽고, 사진을 허용하는 곳의 목록을 `next.config.ts`와 갱신이 함께 쓴다.
-  - **DoD 방향**: `CATALOG_SOURCE`가 `medusa`가 아닌 모든 값은 꺼짐. 값이 빠지면 빠진 이름만 알리고 값은 알리지 않음. `MEDUSA_URL`이 `127.0.0.1`일 때만 그 주소의 `/static/` 사진을 허용하고, 그 밖에는 `https`만 받는다. `CATALOG_IMAGE_BASE_URL`은 그 host와 경로 하나만 더하고, `*`가 든 값이나 `http`는 거절한다. 설정이 없으면 이미지 설정의 결과가 지금과 같음을 시험으로 고정한다.
+  - **References**: `next.config.ts:17-43`(지금의 허용 목록 5개. 글자 그대로 옮긴다) · `lib/medusa-catalog.ts:29-35`(읽기 설정의 모양, `timeoutMs` 포함) · `:148`(주소는 `new URL`로 붙이므로 `MEDUSA_URL`의 경로 부분은 버려진다) · `app/api/orders/reservations/expire/route.ts:9-10`(32자 기준) · `.env.example:15-17`(설명 주석의 형식) · `node_modules/next/dist/shared/lib/match-remote-pattern.js:24-54`(Next가 사진 주소를 견주는 방법) · `node_modules/next/dist/server/image-optimizer.js:646-670`(내부 주소의 사진을 막는 곳).
+  - **Must DO**:
+    - `lib/catalog-source.ts`는 `server-only`이고 환경값을 인자로 받을 수 있다(기본 `process.env`). 결과는 Result 형태로, 꺼짐(`off`)과 빠진 값 있음(`incomplete`, 빠진 이름 목록)을 구분한다. `CATALOG_SOURCE`는 정확히 `medusa`일 때만 켜짐이다.
+    - `MEDUSA_URL`은 `https`이거나 host가 정확히 `127.0.0.1`인 `http`만 받는다. 형식이 틀리거나 비밀값이 32자보다 짧으면 그 이름을 빠진 목록에 넣는다. `CATALOG_IMAGE_BASE_URL`은 비어 있어도 된다.
+    - `lib/catalog-image-source.ts`는 `next.config.ts`가 불러오므로 `server-only`와 `@/` 경로를 쓰지 않는다. 허용 목록, `dangerouslyAllowLocalIP` 값, 사진 주소 하나를 확인하는 함수를 내보낸다. **구현 전에** 빈 목록만 내보내는 파일을 `next.config.ts`에서 불러 `npm run build`가 되는지 먼저 본다. 상대 경로로 불러오지 못하면 멈추고 보고한다.
+    - 이 PC의 사진은 `CATALOG_SOURCE=medusa`이고 `MEDUSA_URL`의 host가 정확히 `127.0.0.1`일 때만 그 port의 `/static/**`을 더하고, 같은 조건에서만 `dangerouslyAllowLocalIP`를 켠다. 조건이 아니면 그 칸을 아예 넣지 않는다.
+    - `CATALOG_IMAGE_BASE_URL`은 `https`, 계정 정보·query·`#` 없음, host와 경로가 영문·숫자·`.`·`-`·`_`·`~`·`/`뿐일 때만 `<경로>/**` 하나로 더한다. 값이 있는데 틀리면 조용히 빼지 않고 이름만 적은 오류로 build를 멈춘다.
+    - 주소 확인 함수는 「갱신 규칙」의 「사진 주소」 줄을 따른다. `/products/`로 시작하는 주소는 `//`·`..`·`\`가 없을 때만 받는다. 같은 주소 묶음을 Next의 `matchRemotePattern`에도 넣어 판정이 같은지 시험한다(시험에서만 불러온다).
+    - `.env.example`에는 이름 여섯 개와 뜻만 적고 값은 비워 둔다.
+  - **Must NOT do**: 지금의 허용 목록을 넓히거나 줄이지 않는다. `images`의 다른 설정과 `headers`를 바꾸지 않는다. 오류와 로그에 값을 넣지 않는다. `.env.local`을 고치지 않는다.
+  - **QA**: `npx vitest run lib/catalog-source.test.ts lib/catalog-image-source.test.ts` → exit 0. 보는 것: 꺼짐 = 없음·빈 값·`Medusa`·`medusa `·`true` / 빠진 이름만 나오고 결과 글자에 값이 없음 / 비밀값 31자 거절·32자 통과 / `http://example.com`·`http://127.0.0.1.example.com` 거절 / 설정이 없으면 이미지 설정이 지금의 5개와 완전히 같고 `dangerouslyAllowLocalIP`가 없음 / 운영 모양의 설정(`https` 주소)에서도 그 칸이 없음 / 사진 저장소 주소 `https://img.example.com/shop`은 `/shop/a.jpg` 통과, `/shop2/a.jpg`·`/a.jpg` 거절 / `*`·`http`·계정 정보가 든 값은 오류 / percent-encoding된 파일 이름 통과 / `/products/a.jpg` 통과, `//example.com/a.jpg`·`/products/../a.jpg` 거절. 설정 없이 `npm run build` → exit 0.
+  - **망가뜨리기**: `=== "medusa"`를 「값이 있으면」으로 바꿈 · `127.0.0.1` 조건을 뺌 · 저장소 경로를 견주지 않음 → 각각 시험이 실패한다.
   - **영향 범위**: 이미지 설정은 모든 화면이 쓴다. 이 PC의 사진을 여는 옵션(`dangerouslyAllowLocalIP`)이 운영에서 켜지지 않는 것을 확인한다.
 
 - [ ] T009 [P] 차이 계산을 순수 함수로 만든다 — `lib/catalog-sync-plan.ts` `lib/catalog-sync-plan.test.ts` (depends on T004) `category:ultrabrain`
   - **Goal**: Medusa 상품과 사본을 넣으면 만들 것·고칠 것·숨길 것·건너뛴 것·멈출 이유가 나온다.
-  - **DoD 방향**: 「갱신 규칙」과 「멈춤 장치」 표의 모든 줄마다 시험이 있다. 사본의 재고가 원래 전부 0이면 재고로는 멈추지 않는다. 적용한 결과를 다시 넣으면 차이 0이다. 허용하지 않는 사진 주소는 건너뛴다.
+  - **References**: `lib/medusa-catalog.ts:37-68`(입력 상품과 옵션) · `:70-95`(건너뛴 이유 20종) · `prisma/schema.prisma:439-477`(상품 칸) · `:479-494`(옵션 칸, 재고 기본값 5와 유일 조건) · `lib/products.ts:60-61`(화면이 사이즈 가이드를 읽는 방법) · 이 계획의 「갱신 규칙」·「멈춤 장치」.
+  - **Must DO**:
+    - 입력은 읽은 상품과 건너뛴 목록, 사본(상품과 옵션), 사진 확인 함수다. 출력은 만들 상품, 고칠 상품(**바뀐 칸만**), 만들 옵션, 고칠 옵션, 숨길 상품, 건너뛴 목록, 멈출 이유(없으면 `null`), 화면을 비울 상품 번호, 노출이 바뀌었는지다. 만들고 고치는 순서는 상품 번호 순으로 고정한다.
+    - 대표 사진이나 사진 목록에 허용하지 않는 주소가 하나라도 있으면 이유 `image-not-allowed`로 건너뛴다. 이 이유는 이 모듈의 타입에 더하고 `lib/medusa-catalog.ts`는 고치지 않는다.
+    - 건너뛴 상품은 연결 번호로 사본을 찾아 값과 노출을 그대로 두며, 「응답에 없는 상품」으로 세지 않는다. 연결 번호가 아예 없는 것(`missing-external-id`)은 어느 사본인지 알 수 없으므로 건너뛴 목록에만 남는다. 번호가 지워진 상품의 사본은 응답에 없는 상품과 같이 숨는다.
+    - 멈춤 기준 둘을 이렇게 센다. **상품이 모두 사라짐** = 노출 중인 사본이 있는데, 연결 번호를 아는 상품(읽은 것과 건너뛴 것)이 0개. **재고가 모두 0** = 읽은 상품이 1개 이상이고 그 재고의 합이 0인데, 같은 번호의 노출 중인 사본에는 재고가 있음. 멈출 이유가 있어도 차이의 수는 함께 돌려준다(`check`가 쓴다).
+    - 새 옵션은 재고와 수동 품절을 항상 담는다. 사라진 옵션은 재고 0으로만 고치고, 이미 0이면 차이가 아니다. 다시 나타난 옵션은 같은 행을 고친다.
+    - 사이즈 가이드는 안쪽 항목의 이름 순서만 무시하고 견준다. 배열의 순서는 뜻이 있으므로 그대로 견준다. 사진·사이즈·색상·태그의 순서가 바뀌면 차이다.
+  - **Must NOT do**: 「덮지 않는 값」을 출력에 넣지 않는다. 입력을 바꾸지 않는다. DB·네트워크·환경값·시각을 읽지 않는다. 새 이유로 멈추는 기준을 더하지 않는다.
+  - **QA**: `npx vitest run lib/catalog-sync-plan.test.ts` → exit 0. 보는 것: 「갱신 규칙」과 「멈춤 장치」 표의 줄마다 1개 이상 / 결과를 사본에 적용해 다시 넣으면 모든 차이 0 / 가격만 바꾸면 고칠 칸이 `price` 하나 / 새 옵션의 재고 0과 수동 품절이 그대로 담김 / 숨긴 상품이 다시 나타나면 노출이 켜짐 / 건너뛴 상품의 사본은 숨지 않고, 사본에 없으면 만들지 않음 / 연결 번호를 아는 상품이 전부 건너뛴 것이면 멈추지 않고 차이 0 / 전부 연결 번호가 없으면 「상품이 모두 사라짐」으로 멈춤 / 사본의 재고가 원래 전부 0이면 재고로 멈추지 않음 / 숨긴 사본에만 재고가 있으면 재고로 멈추지 않음 / 사이즈 가이드의 항목 순서만 다르면 차이 0, 배열 순서가 다르면 차이 1.
+  - **망가뜨리기**: 새 옵션에서 재고를 뺌 · 건너뛴 상품을 사라진 것으로 셈 · 멈춤 조건 하나를 뺌 · 사이즈 가이드를 글자 그대로 견줌 · 평점을 출력에 넣음 → 각각 시험이 실패한다.
   - **영향 범위**: 새 파일뿐이다. DB·네트워크·환경값을 쓰지 않는다. 사진 규칙은 인자로 받아 T008을 기다리지 않는다.
 
 - [ ] T010 잠금을 잡고 읽어 한 번에 저장한다 — `lib/catalog-sync.ts` `lib/catalog-sync.test.ts` (depends on T008, T009) `category:ultrabrain`
   - **Goal**: 「Approach」 2번의 순서대로 한 transaction 안에서 갱신하고, 결과를 Result 형태로 돌려준다.
-  - **DoD 방향**: 첫 질의가 기다리지 않는 잠금(`pg_try_advisory_xact_lock`)이고, 못 잡으면 Medusa를 부르지 않고 `busy`다. Medusa 읽기 8초, transaction 20초를 명시한다. 격리 수준은 기본(Read Committed)을 유지한다. 더 높이면 잠금 전의 값을 볼 수 있기 때문이다. 차이가 없으면 쓰기 0건, 바뀐 칸만 쓴다. `check`는 쓰지 않고 차이의 수만 돌려준다. 주문이 열려 있거나 ACTIVE 예약이 있으면 거절한다. `lib/prisma-transaction.static.test.ts`가 통과한다.
+  - **References**: `lib/prisma.ts:18`(연결 2개) · `:33`(transaction 시작을 기다리는 시간 5초) · `lib/prisma-transaction.static.test.ts:10`과 `:249-252`(callback은 그 자리에 적고, 안에서 바깥 `prisma`를 쓰지 않는다) · `lib/admin-product-catalog.ts:88`(상품을 고치는 transaction의 지금 모양) · `lib/commerce-schema.ts:3-5` · `app/api/orders/route.ts:17`(주문이 열렸는지 보는 조건) · `prisma/schema.prisma:287-307`과 `:318`(예약 상태는 `Order.reservationStatus`에 있다) · `lib/medusa-catalog.ts:97-106`(읽기 오류의 종류).
+  - **Must DO**:
+    - 순서: 주문 설정 확인 → transaction 시작 → 잠금 → 예약 확인 → Medusa 읽기 → 사본 읽기 → 차이 계산 → 멈춤 확인 → 쓰기. 첫 질의는 `pg_try_advisory_xact_lock`이고 번호는 상수 하나다. 못 잡으면 Medusa를 부르지 않고 `busy`다.
+    - transaction에 `timeout: 20_000`, `maxWait: 2_000`, 격리 수준 Read Committed를 명시한다. 시작을 기다리는 기본값 5초를 그대로 두면 합이 25초가 되어 부르는 쪽이 먼저 끊을 수 있다. 격리 수준을 더 높이면 잠금 전의 값을 볼 수 있다. Medusa 읽기는 8초다.
+    - `COMMERCE_ORDERS_ENABLED`가 `true`이거나, `commerceSchemaReady()`일 때 `Order.reservationStatus`가 `ACTIVE`인 행이 있으면 `orders-active`다. 준비되지 않았으면 그 표를 조회하지 않는다. `allow-empty`와 `check`도 같다.
+    - 결과는 Result 형태다. 성공 = 만든·고친·숨긴 수, 건너뛴 목록, 화면을 비울 상품 번호, 노출이 바뀌었는지. 실패 = `orders-active`·`busy`·`medusa`(읽기 오류의 종류)·`needs-review`(멈출 이유와 수). `check`는 멈출 이유가 있어도 실패로 답하지 않고 수와 그 이유를 함께 돌려준다. `--allow-empty` 전에 수를 보여 줘야 하기 때문이다(T015).
+    - 저장 중의 예외는 잡지 않고 그대로 던진다. 여기서 잡으면 일부만 저장된 채 성공으로 보일 수 있다. 처리는 T012의 맨 바깥이 한다.
+    - 사이즈 가이드를 없앨 때는 JSON 값 `null`이 아니라 DB의 빈 값(`Prisma.DbNull`)을 쓴다.
+  - **Must NOT do**: 잠금보다 먼저 Medusa나 사본을 읽지 않는다. 연결을 하나 더 쓰지 않는다(`tx`로만 읽고 쓴다). 상품이나 옵션 행을 지우지 않는다. `InventoryAdjustment`에 쓰지 않는다. 캐시를 비우지 않는다(T011의 몫). 실패했을 때 안에서 다시 시도하지 않는다.
+  - **QA**: `npx vitest run lib/catalog-sync.test.ts lib/prisma-transaction.static.test.ts` → exit 0. DB와 읽기 모듈은 mock으로 두고 부른 순서를 기록해 본다: 잠금 → 읽기 → 사본 → 쓰기 / 못 잡으면 Medusa 0회·쓰기 0건 / 읽기 오류 4종이 그대로 전달되고 쓰기 0건 / 차이 없음과 `check`는 쓰기 0건 / 바뀐 칸만 씀 / 멈출 이유가 있으면 쓰기 0건, `allow-empty`면 씀 / 주문이 열려 있으면 transaction을 시작하지 않음 / 예약 1건이면 거절, 준비되지 않은 DB면 예약 조회 0회 / 저장 오류가 밖으로 던져짐 / `timeout`·`maxWait`·격리 수준·8초가 넘겨짐.
+  - **망가뜨리기**: 잠금을 읽기 뒤로 옮김 · 저장 오류를 잡아 성공으로 돌려줌 · `commerceSchemaReady()` 확인을 뺌 · `check`에서 씀 → 각각 시험이 실패한다.
   - **영향 범위**: 연결 pool이 2개이므로 갱신이 연결 하나를 넘게 쓰지 않아야 한다. `lib/commerce-schema.ts:3`의 조건을 지키지 않으면 표가 없는 운영 DB에서 실패한다.
 
 - [ ] T011 바뀐 상품의 화면을 비우고 목록 캐시에 시간 제한을 둔다 — `lib/catalog-cache.ts` `lib/catalog-cache.test.ts` `lib/products.ts` (depends on T010) `category:ultrabrain`
   - **Goal**: 저장이 확정된 뒤 `products` 이름표와 바뀐·새·숨긴 상품의 상세 주소를 비우고, 노출이 바뀌면 `hot-products`도 비운다.
-  - **DoD 방향**: `revalidateTag("products", { expire: 0 })`와 상품마다 `revalidatePath("/product/<id>")`. 차이가 없으면 0회. 하나가 실패해도 나머지를 끝까지 비우고, 실패가 있으면 성공으로 답하지 않는다. `getCachedProductRows`의 시간 제한은 1800초다.
+  - **References**: `lib/products.ts:95-99`(시간 제한이 없는 목록 캐시) · `:36-48`(1800초를 이미 쓰는 `hot-products`) · `:91-110`(함께 고칠 설명 주석) · `app/api/admin/products/route.ts:271`(이름표를 비우는 지금의 형태) · `app/api/products/[id]/reviews/route.ts:310`(상세 주소를 비우는 지금의 형태) · `lib/products.test.ts:25`(`next/cache`를 대신하는 방법).
+  - **Must DO**:
+    - 입력은 T010의 「화면을 비울 상품 번호」와 「노출이 바뀌었는지」뿐이다. 번호가 0개면 아무것도 부르지 않는다. 옵션이나 재고만 바뀐 상품도 번호에 들어 있어야 한다.
+    - `revalidateTag("products", { expire: 0 })` 1회, 상품마다 `revalidatePath("/product/<번호>")` 1회, 노출이 바뀌었으면 `revalidateTag("hot-products", { expire: 0 })` 1회.
+    - 부르는 것마다 따로 예외를 받아 끝까지 비우고, 하나라도 실패했으면 실패한 수를 담은 실패 결과를 돌려준다. 하나의 실패가 나머지 상품의 화면을 막지 않게 하려는 것이므로 여기서는 맨 바깥이 아닌 곳의 try-catch를 쓰고 이유를 주석에 적는다.
+    - `getCachedProductRows`에 `revalidate: 1800`을 더하고 이유를 주석에 적는다. 저장은 됐는데 비우기가 실패하면, 다시 부른 갱신은 차이가 0이라 비우지 않는다. 그때 목록을 바로잡는 것은 이 시간 제한뿐이다.
+  - **Must NOT do**: 캐시의 이름(`all-product-rows`)과 이름표를 바꾸지 않는다. `/product/[id]` 전체를 한꺼번에 비우지 않는다. `lib/products.ts`의 다른 함수를 정리하지 않는다. 기존 관리자 주소가 쓰는 캐시 코드를 이 파일로 옮기지 않는다(T030에서 없앤다).
+  - **QA**: `npx vitest run lib/catalog-cache.test.ts lib/products.test.ts` → exit 0. 보는 것: 번호 0개면 0회 / 번호 3개면 상세 3회와 목록 1회 / 노출이 그대로면 `hot-products` 0회 / 첫 번째가 실패해도 나머지를 모두 부르고 결과는 실패 / `unstable_cache`에 넘긴 값이 `all-product-rows`는 `{ revalidate: 1800, tags: ["products"] }`(넘긴 값을 기록하는 mock으로 확인). `npm run build` → exit 0이고 상품 화면의 다시 만드는 주기가 전과 같다(목록 30분, 상세 1시간).
+  - **망가뜨리기**: 상세 주소 비우기를 뺌 · `revalidate`를 뺌 · 첫 실패에서 멈춤 · 실패를 성공으로 돌려줌 → 각각 시험이 실패한다.
   - **영향 범위**: 시간 제한은 켜기 전 운영에 적용되는 유일한 변화다. 근거는 「운영 영향」에 있다. `app/product/[id]/page.tsx:6`의 1시간은 바꾸지 않는다.
 
 - [ ] T012 갱신 주소를 만든다 — `app/api/catalog/sync/route.ts` `app/api/catalog/sync/route.test.ts` (depends on T010, T011) `category:ultrabrain`
   - **Goal**: Medusa가 부르는 주소 하나가 「응답과 재시도」 표대로 답한다.
-  - **DoD 방향**: `app/api/orders/reservations/expire/route.ts:9-13`과 같은 확인 방식(32자 이상, Bearer, `timingSafeEqual`). 꺼져 있으면 503이고 DB·캐시 호출 0회임을 시험으로 본다. 요청 본문은 읽지 않는다. `mode`는 없음·`check`·`allow-empty`만 받고 그 밖은 400이다. 답에는 수와 건너뛴 상품의 연결 번호·이유 코드만 있다. `maxDuration`은 60초. 로그는 상수 tag와 개수·코드만 남긴다(`lib/server-log.ts`).
+  - **References**: `app/api/orders/reservations/expire/route.ts:9-13`(비밀값 확인) · `:15-23`(맨 바깥 try-catch, 답과 로그의 모양) · `app/api/orders/reservations/expire/route.test.ts`(시험의 틀) · `lib/server-log.ts:105-113`(로그 함수 셋) · `:78`(`name`·`code`·`dbCode`·`kind`라는 key는 쓸 수 없다) · 이 계획의 「응답과 재시도」.
+  - **Must DO**:
+    - `POST`만 두고 순서는 설정(503) → 비밀값(401) → `mode`(400) → 갱신 → 캐시 비우기다. `mode`는 주소의 query에서 읽고 없음·`check`·`allow-empty`만 받는다. 두 번 적힌 `mode`도 400이다. `export const maxDuration = 60`을 둔다.
+    - 비밀값 확인은 지금의 방식(32자 이상, Bearer, 길이를 견준 뒤 `timingSafeEqual`)과 같다.
+    - 결과를 표대로 옮긴다: 성공 200 · `busy` 503 `SYNC_BUSY` · Medusa 읽기 오류 502 · `needs-review` 409 `SYNC_NEEDS_REVIEW` · `orders-active` 409 `ORDERS_ACTIVE` · 저장 예외와 캐시 비우기 실패 500.
+    - 성공의 답에는 만든·고친·숨긴 수와 건너뛴 상품의 연결 번호·이유만 담는다. `check`이면 멈출 이유(없으면 `null`)를 더한다. 409의 답에는 이유 코드와 수를 담는다.
+    - 설정이 빠졌을 때 답에는 빠진 이름을 넣지 않는다. 이름은 서버 로그에만 남긴다. 꺼짐과 401은 로그를 남기지 않는다.
+    - `check`는 캐시를 비우지 않는다.
+  - **Must NOT do**: 요청 본문을 읽지 않는다. `GET`을 만들지 않는다. 답과 로그에 상품 이름·가격·주소·비밀값을 넣지 않는다. 예외의 문구를 답에 넣지 않는다. 기존 예약 만료 주소를 고치거나 공통 함수로 묶지 않는다.
+  - **QA**: `npx vitest run app/api/catalog/sync/route.test.ts lib/server-log.static.test.ts` → exit 0. 보는 것: 「응답과 재시도」 표의 줄마다 1개 이상(마지막 줄 「25초」는 부르는 쪽인 T015에서 본다) / 꺼짐·설정 빠짐·비밀값 틀림·`mode` 틀림에서 갱신과 캐시 비우기 0회 / 비밀값 없음·길이 다름·길이는 같고 글자가 다름 모두 401 / `mode=force`·빈 값·두 번 적힘은 400 / 본문이 깨진 JSON이어도 200 / 저장 예외의 답에 예외 문구가 없음 / 캐시 비우기 실패는 500 / `maxDuration`이 60. 설정 없이 `npm run build`와 `npm start`를 하고 `curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:3000/api/catalog/sync` → `503`. 이 server에는 T014의 `potata_sync_test` 주소만 넘기고, 3000번이 쓰이고 있으면 다른 port로 하며, 끝나면 끈다.
+  - **망가뜨리기**: 비밀값 확인을 갱신 뒤로 옮김 · 모르는 `mode`를 없음으로 처리 · 캐시 실패를 200으로 답함 · `busy`를 200으로 답함 → 각각 시험이 실패한다.
   - **영향 범위**: 새 공개 주소다. 비밀값이 없는 요청이 DB나 Medusa에 닿지 않아야 한다.
 
 - [ ] T013 [P] 켜져 있으면 seed가 멈추게 한다 — `prisma/seed.ts` `lib/seed-guard.test.ts` `category:quick`
   - **Goal**: `CATALOG_SOURCE=medusa`이면 DB에 쓰기 전에 이유를 알리고 exit 1이다.
-  - **DoD 방향**: 한 줄 확인이다. 꺼져 있으면 지금과 같다. seed는 개발과 CI용으로 남는다. T005가 읽는 상품 배열의 모양은 바꾸지 않는다.
+  - **References**: `prisma/seed.ts:196-197`(`main`의 시작. 여기 첫 줄에 넣는다) · `:221`(쓰는 곳) · `:232-239`(예외를 받아 exit 1로 끝나는 곳) · `prisma.config.ts:9`(실행 명령 `tsx prisma/seed.ts`) · `lib/medusa-catalog.integration.test.ts:40-45`(상품 배열을 글자로 읽는 시험).
+  - **Must DO**: `main()`의 첫 줄에서 `process.env.CATALOG_SOURCE`가 `medusa`이면 이유를 담은 예외를 던진다. 지금의 `catch`가 알리고 exit 1로 끝낸다. seed는 불러오기만 해도 실행되므로 시험은 자식 process로 돌리고, DB 주소는 닿지 않는 값(`127.0.0.1`의 port 1)을 `DATABASE_URL`과 `DIRECT_URL`에 넘긴다. 자식 process에는 필요한 환경값만 골라 넘기고 이 PC의 다른 값은 물려주지 않는다. `CATALOG_SOURCE` 한 값만 보므로 T008을 기다리지 않는다.
+  - **Must NOT do**: `const PRODUCTS = [` 배열의 모양과 값을 바꾸지 않는다. `lib/catalog-source.ts`를 불러오지 않는다(`server-only`라 seed에서 실행되지 않는다). 시험에서 닿을 수 있는 DB 주소를 쓰지 않는다. seed를 지우지 않는다.
+  - **QA**: `npx vitest run lib/seed-guard.test.ts` → exit 0. 보는 것: `medusa`이면 exit 1, 알림에 `CATALOG_SOURCE`가 있고 「시드 시작」이 없음 / 빈 값이면 「시드 시작」이 나오고 알림은 없음(그 뒤 연결 오류로 끝나는 것이 정상). `git diff prisma/seed.ts` → `main()` 안의 추가뿐이다.
+  - **망가뜨리기**: 확인을 쓰는 반복문 뒤로 옮김 · 확인을 뺌 → 각각 시험이 실패한다.
   - **영향 범위**: 켜진 사본을 옛 값으로 덮는 일을 막는다.
 
 - [ ] T014 실제 DB와 Medusa로 갱신을 시험한다 — `lib/catalog-sync.integration.test.ts` (depends on T012) `category:ultrabrain`
   - **Goal**: Success Criteria의 두 번째·세 번째·네 번째 항목이 실제 Postgres에서 확인된다.
-  - **DoD 방향**: 대조 범위 전부 일치 · 두 번째 쓰기 0건(`updatedAt` 그대로) · 첫 읽기를 일부러 늦춘 동시 갱신 뒤 Medusa 최신 값과 같음 · 저장 도중 오류를 내면 전부 그대로 · 리뷰·찜·문의가 달린 상품을 숨겨도 연결된 기록이 남음 · 평점·조회수 그대로 · 새 옵션의 재고가 5로 들어가지 않음 · 전 상품 0개와 전 재고 0에서 멈추고 `allow-empty`로만 통과함 · `check`는 쓰기 0건.
+  - **References**: `lib/medusa-catalog.integration.test.ts:9-16`(Medusa 연결 값과 주소 확인) · `:53-93`(대조의 모양) · `lib/shared-daily-limit.integration.test.ts:7-16`(DB 주소를 확인하고 아니면 실패하는 방법) · `:25-31`(자기가 만든 행만 지우는 정리) · `lib/products.test.ts:25`(`next/cache`를 대신하는 방법. Next 밖에서는 캐시 함수가 동작하지 않는다) · `prisma.config.ts:4-5`와 `:12`(shell에 값이 없으면 `.env.local`의 주소를 쓴다).
+  - **준비**: ① Medusa와 상품 9개(재고 7)가 T005 때와 같은지 `npm run import:dry -- --stock 7` → `diff=0`으로 본다. ② `docker exec potata-commerce-postgres createdb -U potata potata_sync_test`(이미 있으면 그대로 쓴다). ③ `DATABASE_URL`과 `DIRECT_URL`을 **둘 다** `127.0.0.1:15461/potata_sync_test`로 shell에 넣고, host와 DB 이름만 출력해 확인한 **뒤에** `npm run db:migrate:deploy`와 `npx prisma db seed`를 실행한다. 하나라도 비어 있으면 `.env.local`의 주소로 이어지므로 실행하지 않는다.
+  - **Must DO**:
+    - `RUN_CATALOG_SYNC_INTEGRATION=1`일 때만 돌고 `CI` 값으로는 켜지지 않는다. 켠 상태에서 `MEDUSA_TEST_*` 3개가 빠졌거나, DB 주소가 host `127.0.0.1`·port `15461`·이름 `potata_sync_test`와 하나라도 다르면 첫 질의 전에 실패한다.
+    - T012의 `POST`를 직접 부른다. 캐시 함수만 mock이고 DB와 Medusa 읽기는 진짜다. 값이 바뀐 상황은 읽기 모듈의 진짜 결과를 받아 일부만 고쳐 돌려주는 방법으로 만든다. Medusa의 자료는 바꾸지 않는다.
+    - 시험마다 먼저 갱신을 한 번 해 사본을 Medusa와 맞춘 뒤 시작한다. 시험이 만든 회원·리뷰·찜·문의·상품만 끝나고 지운다.
+    - 아래를 모두 본다: ① 대조 범위 전부가 Medusa에서 읽은 값과 같음(상품 9개·옵션 40개) ② 두 번째 갱신은 쓰기 0건이고 상품과 옵션의 `updatedAt`이 그대로 ③ 첫 갱신의 읽기를 멈춰 둔 사이 값이 바뀌고 두 번째가 오면, 두 번째는 `SYNC_BUSY`이고 그것을 다시 부른 뒤 사본이 최신 값과 같음 ④ 마지막 상품에 DB가 거절하는 값(정수 한도를 넘는 가격)을 넣으면 500이고 앞의 상품까지 전부 그대로 ⑤ Medusa에 없는 상품은 숨고 달린 리뷰·찜·문의가 남음 ⑥ 평점·리뷰 수·조회수·`createdAt`이 그대로 ⑦ 새 옵션의 재고 0과 3이 그대로 들어감 ⑧ 사라진 옵션은 행이 남고 재고 0 ⑨ 전 상품 0개와 전 재고 0은 409이고 쓰기 0건, `allow-empty`로만 통과 ⑩ `check`는 쓰기 0건이고 수가 실제 갱신과 같음 ⑪ 갱신이 끝난 뒤 같은 잠금을 다시 잡을 수 있음(④의 실패 뒤에도).
+  - **Must NOT do**: 표를 비우거나 DB를 다시 만드는 명령을 쓰지 않는다. `.env*`에 주소를 적지 않는다. Medusa DB(`potata_commerce`)에 연결하지 않는다. 기다리는 시간을 늘려 동시 시험을 통과시키지 않는다(멈춤과 풀림을 신호로 맞춘다).
+  - **QA**: 위 환경값을 넘겨 `npx vitest run lib/catalog-sync.integration.test.ts` → exit 0, 건너뜀 0. 바로 한 번 더 → exit 0. 환경값 없이 → 전부 건너뜀, exit 0. DB 이름만 다르게 넘기면 → 첫 질의 전에 실패. `RUN_CATALOG_SYNC_INTEGRATION=1`에 `MEDUSA_TEST_URL`만 빼면 → 실패. 끝난 뒤 `npm run import:dry -- --stock 7` → `diff=0`(Medusa의 자료가 그대로).
+  - **망가뜨리기**: T010의 잠금을 뺌 → ③이 실패. transaction을 풀어 하나씩 저장 → ④가 실패. 숨기기를 삭제로 바꿈 → ⑤가 실패. 새 옵션에서 재고를 뺌 → ⑦이 실패.
   - **영향 범위**: `potata_sync_test`만 쓴다. CI에서는 건너뛴다.
 
-**Checkpoint**: 전체 검사와 build가 exit 0이다. 설정을 켠 이 PC에서 갱신 주소를 한 번 부르면 사본이 맞고, 설정이 없으면 503이며 화면은 이전과 같다. PR 2.
+**Checkpoint**: `npx tsc --noEmit`·`npm run lint`·위 「전체 시험」·`npm run build`(설정 없이)가 모두 exit 0이고 T014의 통과 기록이 있다. 설정을 켠 이 PC에서 갱신 주소를 한 번 부르면 사본이 맞고, 설정이 없으면 503이며 화면은 이전과 같다. PR 2.
 
 ## Phase 3: 이 PC에서 Medusa를 고치면 자동으로 반영된다 (skeleton)
 
@@ -478,7 +548,7 @@ ADR은 계획이 승인된 뒤 T007에서 고친다. 승인 전에는 고치지 
 
 - [ ] T021 운영에서 켜는 설정과 실행 묶음을 만든다 — `../potata-commerce/medusa-config.ts` `../potata-commerce/src/lib/local-only.ts` `../potata-commerce/src/lib/production-profile.ts` `../potata-commerce/src/lib/trial.ts` `../potata-commerce/test/production-profile.test.ts` `../potata-commerce/Dockerfile` `../potata-commerce/docker-compose.production.yml` `../potata-commerce/src/scripts/setup-production.ts` (depends on T020) `category:ultrabrain`
   - **Goal**: 같은 코드가 이 PC에서는 시험용으로, 서버에서는 운영용으로 켜지고, 빠진 값이 있으면 시작하지 않는다.
-  - **DoD 방향**: 운영 설정은 명시한 값이 있을 때만 켜진다. 값이 없으면 지금처럼 이 PC의 주소만 받는다. 시험·정리 script는 운영에서 exit 1이다. 비밀값은 새로 만들고 시험용 값과 같으면 시작하지 않는다. DB와 Redis는 밖으로 port를 열지 않는다. 첫 설정(지역·통화·판매 채널·창고·읽기 key)은 두 번 실행해도 하나씩만 생긴다. HTTPS 앞단은 Caddy이고, 인증서 자료는 다시 켜도 남는 곳에 둔다. 서버를 다시 켜면 저절로 올라온다. 이 PC에서 운영 묶음을 한 번 켜 본다.
+  - **DoD 방향**: 운영 설정은 명시한 값이 있을 때만 켜진다. 값이 없으면 지금처럼 이 PC의 주소만 받는다. 시험·정리 script는 운영에서 exit 1이다. 비밀값은 새로 만들고 시험용 값과 같으면 시작하지 않는다. 이 PC에서만 쓰는 cookie 값(`MEDUSA_LOCAL_HTTP_COOKIE`)이 운영 설정에 있으면 시작하지 않는다. DB와 Redis는 밖으로 port를 열지 않는다. 첫 설정(지역·통화·판매 채널·창고·읽기 key)은 두 번 실행해도 하나씩만 생긴다. HTTPS 앞단은 Caddy이고, 인증서 자료는 다시 켜도 남는 곳에 둔다. 서버를 다시 켜면 저절로 올라온다. 이 PC에서 운영 묶음을 한 번 켜 본다.
   - **영향 범위**: 이 PC의 주소만 받던 장치를 넓히는 일이라, 시험 script가 운영 자료를 지우지 않는 것을 시험으로 고정한다.
 
 - [ ] T022 지역과 금액을 정하고 가입 승인을 받는다 — `docs/work-plans/medusa-catalog-transition.md` (depends on T019) `category:writing`
