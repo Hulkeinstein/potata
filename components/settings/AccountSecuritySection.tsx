@@ -159,7 +159,7 @@ export function AccountSecuritySection() {
 
       <div className="space-y-2 border-t border-white/10 pt-5">
         <p className="text-sm text-zinc-400">{t(hasPassword ? "현재 비밀번호가 필요합니다. 비밀번호는 바뀌지 않습니다." : "추가 확인 없이 바로 로그아웃됩니다.")}</p>
-        {!hasPassword && !googleAvailable && <p className="text-sm text-amber-300">{t("지금 로그아웃하면 가입이나 이메일 재설정이 열릴 때까지 다시 로그인할 수 없습니다.")}</p>}
+        {!hasPassword && !googleAvailable && <p className="text-sm text-amber-300">{t("Google로는 아직 로그인할 수 없는 계정입니다. 지금 로그아웃하면 이메일 재설정이나 가입이 열려 있을 때만 다시 로그인할 수 있습니다.")}</p>}
         <button type="button" onClick={signOutEverywhere} disabled={pending} className={SECONDARY}>{t("모든 기기에서 로그아웃")}</button>
       </div>
 

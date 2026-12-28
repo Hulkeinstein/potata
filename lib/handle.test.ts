@@ -117,6 +117,7 @@ describe("validateHandle", () => {
       expect(RESERVED_HANDLES.has("me")).toBe(true);
       expect(RESERVED_HANDLES.has("settings")).toBe(true);
       expect(RESERVED_HANDLES.has("forgot-password")).toBe(true);
+      expect(RESERVED_HANDLES.has("reset-password")).toBe(true);
     });
 
     it("일반 유저 handle은 RESERVED_HANDLES에 없다", () => {

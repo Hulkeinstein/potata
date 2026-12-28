@@ -40,6 +40,7 @@
 | 공개 화면·권한 경계 | `npm run smoke -- https://potata.vercel.app` (읽기 전용 7항목, [health-smoke](health-smoke.md)) | 없음(수동 실행) |
 | 서버 오류 | Vercel runtime log의 `console.error/warn` — route가 잡은 오류는 각 태그, 잡지 못한 오류는 `[request error]`(`routePath`·`routeType`·`method`·`digest` 포함) | 없음(Sentry 도입 전) |
 | 인증 메일 발송 실패 | 서버 로그 `[signup] Failed to send email:`·`[resend] Failed to send email:`(모든 실패), `[Email Sending Error]`·`[Email Exception]`(Resend 응답 오류·예외만) — 재시도·기록 없음 | 없음 |
+| 비밀번호 재설정 메일·변경 알림 실패 | 서버 로그 `[password-reset] link mail failed:`·`[password-reset] notice mail failed:`(발송 실패), `[password-reset] after response failed:`(회원 조회 오류), `[password-reset/request] error:`·`[password-reset/confirm] error:`(요청 처리 오류) — `[password-reset`로 찾으면 모두 나온다. 자동 재시도 없음 | 없음 |
 | 상품·재고·Q&A·쿠폰 데이터 | `/admin/operations` 운영 어시스턴트(요청 시점 계산) | 없음 |
 | 미답변 문의 | `/admin/questions` | 없음 |
 | 결제 검토·대조 | `/admin/payments` — `COMMERCE_SCHEMA_READY=true`일 때만 동작 | 없음 |
@@ -87,6 +88,13 @@
 1. 서버 로그에서 `[signup] Failed to send email:`·`[resend] Failed to send email:`을 먼저 찾고 `code`를 본다. `EMAIL_FROM_MISSING`·`RESEND_API_KEY_MISSING`은 운영 환경값 누락, `RESEND_<종류>`(예: `RESEND_VALIDATION_ERROR`)는 Resend 응답 오류, `EMAIL_EXCEPTION`은 발송 중 예외다. Resend 응답 오류·예외는 `[Email Sending Error]`(`statusCode` 포함)·`[Email Exception]`도 함께 남는다.
 2. Resend dashboard에서 발송 기록과 반송을 본다. 발신 도메인 인증 전에는 sandbox 발신자로 소유자 주소에만 보낼 수 있다.
 3. 고객 발송은 도메인 인증 후 별도로 검증한다(로드맵 #5).
+
+**비밀번호 재설정 메일** — 기본으로 닫혀 있고, `.env.example`의 `PASSWORD_RESET_ENABLED` 설명에 적힌 조건이 모두 맞을 때만 열린다.
+
+1. 서버 로그에서 `[password-reset`을 찾고 `code`를 본다. 뜻은 위 1번과 같다.
+2. 로그가 없는데 메일이 오지 않으면 가입되지 않은 이메일, 이메일 인증을 마치지 않은 가입, 관리자 계정일 수 있다. 이 경우에는 로그도 남기지 않는다. 관리자는 Google 로그인으로만 되찾는다.
+3. 한 이메일은 30분에 2번까지 요청할 수 있다. 화면에는 가입 여부와 관계없이 같은 안내가 나온다.
+4. 닫으려면 `PASSWORD_RESET_ENABLED`를 지우고 다시 배포한다. 이미 보낸 링크도 함께 쓸 수 없게 된다.
 
 ### E. 상품·재고 이상
 

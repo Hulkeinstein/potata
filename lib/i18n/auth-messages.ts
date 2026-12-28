@@ -26,6 +26,15 @@ const en = {
   forgotPassword: "Forgot your password?",
   forgotGoogle: "Sign in with the Google account that uses the same email, then set a new password under Account security in Settings.",
   forgotEmailSoon: "Password reset by email is coming soon.", backToLogin: "Back to sign in",
+  resetHint: "Enter the email you signed up with. We will send a link for choosing a new password.",
+  resetSend: "Send reset email",
+  resetSent: "If this email is registered, a message is on its way. If it does not arrive in a few minutes, check your spam folder, ask again, or use Google.",
+  resetLimited: "Use the link in the latest email. If there is none, ask again in up to 30 minutes.",
+  resetTitle: "Choose a new password", newPassword: "New password", repeatPassword: "Repeat new password", resetSave: "Save password",
+  resetOpenLink: "Open the link in the email again.", resetExpired: "This link has expired or was already used.", resetAgain: "Get a new reset email",
+  samePassword: "Choose a password that is different from the current one.",
+  resetDone: "Your password was changed and you were signed out on every device.",
+  tryAgain: "Something went wrong. Please try again later.", loading: "Loading...",
 } as const;
 
 type AuthMessages = { readonly [Key in keyof typeof en]: string };
@@ -55,6 +64,15 @@ const ko = {
   forgotPassword: "비밀번호를 잊으셨나요?",
   forgotGoogle: "같은 이메일의 Google 계정으로 로그인한 뒤, 설정의 계정 보안에서 새 비밀번호를 정해 주세요.",
   forgotEmailSoon: "이메일로 재설정하는 기능은 준비 중입니다.", backToLogin: "로그인으로 돌아가기",
+  resetHint: "가입한 이메일을 입력하면 새 비밀번호를 정하는 링크를 보내 드립니다.",
+  resetSend: "재설정 메일 받기",
+  resetSent: "가입된 이메일이면 메일이 도착합니다. 몇 분 안에 없으면 스팸함을 확인하고, 다시 요청하거나 Google로 로그인해 주세요.",
+  resetLimited: "최근 받은 메일의 링크를 써 주세요. 메일이 없으면 최대 30분 뒤에 다시 요청할 수 있습니다.",
+  resetTitle: "새 비밀번호 정하기", newPassword: "새 비밀번호", repeatPassword: "새 비밀번호 확인", resetSave: "비밀번호 저장",
+  resetOpenLink: "메일의 링크를 다시 열어 주세요.", resetExpired: "링크가 만료됐거나 이미 쓰였습니다.", resetAgain: "재설정 메일 다시 받기",
+  samePassword: "지금과 다른 비밀번호를 입력해 주세요.",
+  resetDone: "비밀번호를 바꿨고 모든 기기에서 로그아웃됐습니다.",
+  tryAgain: "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.", loading: "불러오는 중...",
 } as const satisfies AuthMessages;
 
 export const authMessages = { en, ko } as const;

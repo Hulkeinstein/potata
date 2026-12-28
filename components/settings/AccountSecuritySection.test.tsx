@@ -104,7 +104,7 @@ describe("AccountSecuritySection", () => {
   });
 
   it("warns a member who could not sign in again", async () => {
-    const warning = /다시 로그인할 수 없습니다/;
+    const warning = /이메일 재설정이나 가입이 열려 있을 때만 다시 로그인할 수 있습니다/;
     await open({ hasPassword: false, googleAvailable: false });
     expect(screen.getByText(warning)).toBeTruthy();
     press("모든 기기에서 로그아웃");

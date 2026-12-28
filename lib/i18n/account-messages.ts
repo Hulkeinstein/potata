@@ -227,7 +227,7 @@ export const accountTranslations: Readonly<Record<string, string>> = {
   "아래 버튼을 누르면 이 기기를 포함한 모든 기기에서 로그아웃됩니다. 다시 로그인해야 합니다.": "The buttons below sign you out on every device, including this one. You will need to sign in again.",
   "현재 비밀번호가 필요합니다. 비밀번호는 바뀌지 않습니다.": "Your current password is required. It will not change.",
   "추가 확인 없이 바로 로그아웃됩니다.": "You will be signed out right away, without another confirmation.",
-  "지금 로그아웃하면 가입이나 이메일 재설정이 열릴 때까지 다시 로그인할 수 없습니다.": "If you sign out now, you cannot sign in again until sign up or email reset opens.",
+  "Google로는 아직 로그인할 수 없는 계정입니다. 지금 로그아웃하면 이메일 재설정이나 가입이 열려 있을 때만 다시 로그인할 수 있습니다.": "This account cannot sign in with Google yet. If you sign out now, you can sign in again only while email reset or sign up is open.",
   "모든 기기에서 로그아웃": "Sign out on all devices",
   "비밀번호 로그인이 꺼지고 다음부터 Google로 로그인합니다.": "Password sign in will be turned off. From then on, you sign in with Google.",
   "예전 비밀번호를 지우고 모든 기기에서 로그아웃": "Remove old password and sign out on all devices",
