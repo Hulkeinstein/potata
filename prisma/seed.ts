@@ -194,6 +194,10 @@ const PRODUCTS = [
 ];
 
 async function main() {
+  // 상품의 기준이 Medusa이면 seed의 옛 값이 사본을 덮는다. DB에 쓰기 전에 멈춘다.
+  if (process.env.CATALOG_SOURCE === "medusa") {
+    throw new Error("CATALOG_SOURCE=medusa: 상품은 Medusa에서 관리하므로 seed를 실행하지 않습니다.");
+  }
   console.log(`시드 시작: 상품 ${PRODUCTS.length}개 upsert...`);
 
   for (const product of PRODUCTS) {
