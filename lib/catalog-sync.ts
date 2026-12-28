@@ -91,21 +91,43 @@ const COPY_SELECT = {
   variants: { select: { id: true, size: true, color: true, stock: true, isManuallySoldOut: true } },
 } satisfies Prisma.ProductSelect;
 
+/**
+ * 종류마다 한 번에 쓴다. 서버와 DB의 지역이 멀어 한 줄씩 쓰면 왕복 시간이 쌓이고,
+ * 상품이 많을 때 시간 제한을 넘어 갱신이 계속 실패한다.
+ */
 async function writePlan(tx: Prisma.TransactionClient, plan: CatalogSyncPlan): Promise<void> {
-  for (const { id, data } of plan.create) await tx.product.create({ data: { ...toRow(data), id } });
-  for (const { id, data } of plan.update) await tx.product.update({ where: { id }, data: toRow(data) });
+  if (plan.create.length > 0) {
+    await tx.product.createMany({ data: plan.create.map(({ id, data }) => ({ ...data, ...toLists(data), id, sizeGuide: toJson(data.sizeGuide) })) });
+  }
+  // 바뀐 칸만 담겨 있으므로 나머지는 지금 값(o)을 그대로 쓴다. 평점·조회수처럼 potata가 기준인 칸은 SET에 없다.
+  if (plan.update.length > 0) {
+    await tx.$executeRaw`
+      UPDATE "Product" p SET
+        "name" = n."name", "brand" = n."brand", "price" = n."price", "originalPrice" = n."originalPrice",
+        "discountRate" = n."discountRate", "imageUrl" = n."imageUrl", "images" = n."images", "category" = n."category",
+        "description" = n."description", "descriptionKo" = n."descriptionKo", "descriptionEn" = n."descriptionEn",
+        "sizes" = n."sizes", "colors" = n."colors", "tags" = n."tags", "sizeGuide" = n."sizeGuide",
+        "isActive" = n."isActive", "updatedAt" = now() AT TIME ZONE 'UTC'
+      FROM jsonb_to_recordset(${JSON.stringify(plan.update)}::jsonb) AS x("id" text, "data" jsonb)
+      JOIN "Product" o ON o."id" = x."id"
+      CROSS JOIN LATERAL jsonb_populate_record(o, x."data") n
+      WHERE p."id" = o."id"`;
+  }
   if (plan.createVariants.length > 0) await tx.productVariant.createMany({ data: [...plan.createVariants] });
-  for (const { id, data } of plan.updateVariants) await tx.productVariant.update({ where: { id }, data });
+  if (plan.updateVariants.length > 0) {
+    await tx.$executeRaw`
+      UPDATE "ProductVariant" v SET
+        "stock" = COALESCE(x."stock", v."stock"),
+        "isManuallySoldOut" = COALESCE(x."isManuallySoldOut", v."isManuallySoldOut"),
+        "updatedAt" = now() AT TIME ZONE 'UTC'
+      FROM jsonb_to_recordset(${JSON.stringify(plan.updateVariants.map(({ id, data }) => ({ id, ...data })))}::jsonb)
+        AS x("id" text, "stock" int, "isManuallySoldOut" boolean)
+      WHERE v."id" = x."id"`;
+  }
   if (plan.hide.length > 0) await tx.product.updateMany({ where: { id: { in: [...plan.hide] } }, data: { isActive: false } });
 }
 
-type Row<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer Item)[] | undefined ? Item[] : T[K] };
+const toLists = ({ images, sizes, colors, tags }: ProductValues) => ({ images: [...images], sizes: [...sizes], colors: [...colors], tags: [...tags] });
 
 /** JSON 칸의 `null`은 「JSON null을 저장」이라는 뜻이라, 비우려면 DB의 빈 값을 따로 적어야 한다. */
-function toRow<T extends Partial<ProductValues>>(data: T) {
-  const { sizeGuide, ...rest } = data;
-  return {
-    ...(rest as Row<Omit<T, "sizeGuide">>),
-    ...(sizeGuide === undefined ? {} : { sizeGuide: sizeGuide === null ? Prisma.DbNull : (sizeGuide as unknown as Prisma.InputJsonValue) }),
-  };
-}
+const toJson = (value: ProductValues["sizeGuide"]) => (value === null ? Prisma.DbNull : (value as unknown as Prisma.InputJsonValue));

@@ -34,14 +34,15 @@ vi.mock("@/lib/prisma", () => {
       mocks.calls.push(sql.join("?").includes("pg_try_advisory_xact_lock") ? "lock" : "sql");
       return [{ locked: mocks.locked }];
     },
+    $executeRaw: async (sql: TemplateStringsArray, json: string) =>
+      write(sql.join("?").includes('UPDATE "ProductVariant"') ? "variant.update" : "product.update")(JSON.parse(json)),
     order: { findFirst: async () => (mocks.calls.push("orders"), mocks.activeOrder) },
     product: {
       findMany: async () => (mocks.calls.push("copy"), mocks.copy),
-      create: write("product.create"),
-      update: write("product.update"),
+      createMany: write("product.createMany"),
       updateMany: write("product.updateMany"),
     },
-    productVariant: { createMany: write("variant.createMany"), update: write("variant.update") },
+    productVariant: { createMany: write("variant.createMany") },
   };
   return {
     prisma: {
@@ -118,8 +119,8 @@ describe("syncCatalog", () => {
       },
     });
     expect(mocks.writes).toEqual([
-      { name: "product.create", args: { data: { ...values, id: "2", sizeGuide: Prisma.DbNull } } },
-      { name: "product.update", args: { where: { id: "1" }, data: { price: 800 } } },
+      { name: "product.createMany", args: { data: [{ ...values, id: "2", sizeGuide: Prisma.DbNull }] } },
+      { name: "product.update", args: [{ id: "1", data: { price: 800 } }] },
       { name: "variant.createMany", args: { data: [{ productId: "2", size: "S", color: "", stock: 7, isManuallySoldOut: false }] } },
       { name: "product.updateMany", args: { where: { id: { in: ["gone"] } }, data: { isActive: false } } },
     ]);
@@ -129,13 +130,23 @@ describe("syncCatalog", () => {
     const changed = product("1", { price: 800, variants: [{ variantId: "v", size: "S", color: "", stock: 1, isManuallySoldOut: false }] });
     Object.assign(mocks, { copy: [copy("1")], catalog: catalog(changed) });
     expect(await syncCatalog(source, "sync")).toMatchObject({ ok: true, value: { created: 0, updated: 1, hidden: 0 } });
-    expect(mocks.writes).toContainEqual({ name: "variant.update", args: { where: { id: "row-1" }, data: { stock: 1 } } });
+    expect(mocks.writes).toContainEqual({ name: "variant.update", args: [{ id: "row-1", stock: 1 }] });
+  });
+
+  // 한 줄씩 쓰면 서버와 DB 사이의 왕복이 상품 수만큼 쌓여 시간 제한을 넘는다.
+  it("writes once per kind however many products changed", async () => {
+    const ids = Array.from({ length: 30 }, (_, index) => `${index + 1}`);
+    const variants = [{ variantId: "v", size: "S", color: "", stock: 1, isManuallySoldOut: false }];
+    mocks.copy = ids.slice(0, 20).map((id) => copy(id));
+    mocks.catalog = catalog(...ids.map((id) => product(id, { price: 800, variants })));
+    expect(await syncCatalog(source, "sync")).toMatchObject({ ok: true, value: { created: 10, updated: 20 } });
+    expect(mocks.writes.map(({ name }) => name)).toEqual(["product.createMany", "product.update", "variant.createMany", "variant.update"]);
   });
 
   it("clears a size guide with the empty value of the database", async () => {
     Object.assign(mocks, { copy: [copy("1", { sizeGuide: GUIDE })], catalog: catalog(product("1")) });
     await syncCatalog(source, "sync");
-    expect(mocks.writes).toEqual([{ name: "product.update", args: { where: { id: "1" }, data: { sizeGuide: Prisma.DbNull } } }]);
+    expect(mocks.writes).toEqual([{ name: "product.update", args: [{ id: "1", data: { sizeGuide: null } }] }]);
   });
 
   it("passes the limits for the transaction and the read", async () => {
@@ -202,7 +213,7 @@ describe("syncCatalog", () => {
     expect(mocks.calls).not.toContain("orders");
   });
 
-  it.each(["product.create", "product.update", "variant.createMany", "product.updateMany"])("throws when %s fails", async (name) => {
+  it.each(["product.createMany", "product.update", "variant.createMany", "product.updateMany"])("throws when %s fails", async (name) => {
     Object.assign(mocks, {
       copy: [copy("1"), copy("gone")],
       catalog: catalog(product("1", { price: 800 }), product("2")),

@@ -218,6 +218,29 @@ describe.skipIf(!enabled)("catalog sync with a real database and Medusa", async 
     expect((await sync()).body.data).toMatchObject({ created: 0, updated: 0 });
   });
 
+  it("saves every kind of value of several products at once, and the empty ones", async () => {
+    const full = {
+      name: "이름 'q' \"d\" \\", brand: "B", price: 777, originalPrice: 999, discountRate: 0, category: "Shoes", description: "줄\n바꿈",
+      descriptionKo: "한글", descriptionEn: "EN", tags: ["a,b", "{c}", ""],
+    } as const;
+    const empty = { originalPrice: null, discountRate: null, description: null, descriptionKo: null, descriptionEn: null, tags: [] };
+    const soldOut = ({ variants }: MedusaCatalogProduct) => variants.map((variant, index) => ({ ...variant, stock: index, isManuallySoldOut: index === 0 }));
+    read.mockImplementation(change((products) => products.map((product) =>
+      product.externalId === "1" ? { ...product, ...full, variants: soldOut(product) } : product.externalId === "2" ? { ...product, ...empty } : product)));
+    const before = await snapshot();
+    expect((await sync()).body.data).toMatchObject({ created: 0, hidden: 0 });
+    const [first, second] = [await find("1"), await find("2")];
+    expect(first).toMatchObject(full);
+    expect(first.updatedAt.getTime()).toBeGreaterThan(before.find(({ id }) => id === "1")!.updatedAt.getTime());
+    expect(Math.abs(first.updatedAt.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(second).toMatchObject(empty);
+    expect(first.variants.filter(({ isManuallySoldOut }) => isManuallySoldOut)).toHaveLength(1);
+    // 바뀌지 않은 상품은 저장 시각까지 그대로다.
+    const others = (rows: typeof before) => rows.filter(({ id }) => id !== "1" && id !== "2");
+    expect(others(await snapshot())).toEqual(others(before));
+    expect((await sync()).body.data).toMatchObject({ created: 0, updated: 0 });
+  });
+
   it("does not touch the values potata owns", async () => {
     const owned = { rating: 4.5, reviewCount: 12, viewCount: 345, isNew: true, isBest: true, isHot: true };
     const original = await find("1");
