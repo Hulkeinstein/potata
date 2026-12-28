@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // vi.hoisted: mock fn을 vi.mock 호이스팅 전에 초기화
-const { productCreate, productFindMany, productFindFirst, productQueryRaw } = vi.hoisted(() => ({
+const { productCreate, productFindMany, productFindFirst, productQueryRaw, cacheOptions } = vi.hoisted(() => ({
+  cacheOptions: new Map<string, unknown>(),
   productCreate: vi.fn(),
   productFindMany: vi.fn(),
   productFindFirst: vi.fn(),
@@ -21,14 +22,23 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-// unstable_cache: 캐시 래핑을 제거하고 fn을 그대로 호출되게 pass-through
+// unstable_cache: 캐시 래핑을 제거하고 fn을 그대로 호출되게 pass-through. 넘긴 설정은 이름별로 기록한다.
 vi.mock("next/cache", () => ({
-  unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
+  unstable_cache: (fn: (...args: unknown[]) => unknown, [name]: string[], options: unknown) => {
+    cacheOptions.set(name, options);
+    return fn;
+  },
   revalidateTag: vi.fn(),
 }));
 
 import { createProduct, getAllProducts, getProductById, searchProducts } from "@/lib/products";
 import type { CreateProductInput } from "@/types";
+
+describe("상품 목록 캐시", () => {
+  it("이름표로 비우고, 비우기가 실패해도 30분 뒤에는 다시 읽는다", () => {
+    expect(cacheOptions.get("all-product-rows")).toEqual({ revalidate: 1800, tags: ["products"] });
+  });
+});
 
 /** UUID v4 형식 정규식 */
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

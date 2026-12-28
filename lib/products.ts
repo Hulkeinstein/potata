@@ -91,11 +91,12 @@ export function toAppProduct(p: ProductWithVariants, hotIds?: Set<string>): Prod
 /**
  * 전체 상품 raw rows 캐시 (카탈로그 캐시 — revalidateTag("products") 대상)
  * HOT 랭킹 캐시(hot-products)와 독립 분리: 조회수 갱신이 이 캐시를 건드리지 않음.
+ * 30분 제한은 백업이다: 저장은 됐는데 이름표 비우기가 실패하면, 다음 갱신은 차이가 없어 비우지 않는다.
  */
 export const getCachedProductRows = unstable_cache(
   async () => prisma.product.findMany({ where: { isActive: true }, include: { variants: true }, orderBy: { createdAt: "asc" } }),
   ["all-product-rows"],
-  { tags: ["products"] }
+  { revalidate: 1800, tags: ["products"] }
 );
 
 /**

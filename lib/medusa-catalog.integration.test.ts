@@ -18,7 +18,23 @@ function readConfig() {
 }
 const config = enabled ? readConfig() : null;
 
-type SeedProduct = { id: string; name: string; price: number; sizes: string[]; colors: string[] };
+/** 옮길 때 넣은 시험 재고(`npm run import:apply -- --stock 7`). */
+const STOCK = 7;
+
+type SeedProduct = {
+  id: string;
+  name: string;
+  brand: string;
+  price: number;
+  originalPrice?: number;
+  discountRate?: number;
+  imageUrl: string;
+  images: string[];
+  category: string;
+  sizes: string[];
+  colors: string[];
+  description?: string;
+};
 
 /** seed 파일은 불러오기만 해도 DB에 쓰므로, 글자로 읽어 상품 배열 부분만 계산한다. */
 function readSeed(): SeedProduct[] {
@@ -32,14 +48,29 @@ const orBlank = (values: string[]) => (values.length > 0 ? values : [""]);
 const sorted = (rows: string[]) => [...rows].sort();
 
 describe.skipIf(!enabled)("Medusa catalog compared with the potata seed", () => {
-  it("has the same ids, names, options and AED prices", async () => {
+  it("has the same values, options and stock", async () => {
     const seed = readSeed();
     const expected = seed.map((product) => ({
       id: product.id,
       name: product.name,
+      brand: product.brand,
+      price: product.price,
+      originalPrice: product.originalPrice ?? null,
+      discountRate: product.discountRate ?? null,
+      imageUrl: product.imageUrl,
+      images: product.images,
+      category: product.category,
+      sizes: product.sizes,
+      colors: product.colors,
+      description: product.description ?? null,
+      // 옮기기가 넣지 않는 값이다.
+      descriptionKo: null,
+      descriptionEn: null,
+      tags: [],
+      sizeGuide: null,
       variants: sorted(
         orBlank(product.sizes).flatMap((size) =>
-          orBlank(product.colors).map((color) => JSON.stringify([size, color, product.price])),
+          orBlank(product.colors).map((color) => JSON.stringify([size, color, STOCK, false])),
         ),
       ),
     }));
@@ -48,10 +79,12 @@ describe.skipIf(!enabled)("Medusa catalog compared with the potata seed", () => 
 
     expect(result.ok ? "ok" : result.error.kind).toBe("ok");
     if (!result.ok) return;
-    const actual = result.value.products.map((product) => ({
-      id: product.externalId,
-      name: product.name,
-      variants: sorted(product.variants.map(({ size, color, price }) => JSON.stringify([size, color, price]))),
+    const actual = result.value.products.map(({ externalId, variants, ...rest }) => ({
+      ...rest,
+      id: externalId,
+      variants: sorted(
+        variants.map(({ size, color, stock, isManuallySoldOut }) => JSON.stringify([size, color, stock, isManuallySoldOut])),
+      ),
     }));
     const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
     expect(result.value.skipped).toEqual([]);

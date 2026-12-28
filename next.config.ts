@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { catalogImageConfig } from "./lib/catalog-image-source";
 
 // 모든 응답에 붙이는 보안 헤더. CSP는 Next의 인라인 script 때문에 nonce 배선이 필요해 별도 작업으로 둔다.
 const SECURITY_HEADERS = [
@@ -14,33 +15,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: SECURITY_HEADERS }];
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-      {
-        protocol: "https",
-        hostname: "api.dicebear.com",
-      },
-      {
-        protocol: "https",
-        hostname: "kream-phinf.pstatic.net",
-      },
-      {
-        // Supabase Storage (OOTD 업로드 이미지) — public 버킷 오브젝트
-        protocol: "https",
-        hostname: "ptosrqkdatrygksyuvpm.supabase.co",
-        pathname: "/storage/v1/object/public/**",
-      },
-      {
-        // Google 계정 프로필 사진(OAuth 로그인 유저 아바타)
-        protocol: "https",
-        hostname: "lh3.googleusercontent.com",
-      },
-    ],
-  },
+  // 허용하는 사진 주소는 상품 갱신도 함께 쓰므로 lib/catalog-image-source.ts에 있다.
+  images: catalogImageConfig(process.env),
 };
 
 export default nextConfig;
