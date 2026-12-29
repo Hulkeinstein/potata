@@ -18,9 +18,9 @@ const BRAND_FOCUS_ITEMS = [
     { title: "Street\nRebel", brand: "G-CREEP", image: "https://images.unsplash.com/photo-1596578188127-9ecb16316323?q=80&w=800&auto=format&fit=crop", logo: "G" },
     { title: "Daily\nEssential", brand: "ELIMENO", image: "https://images.unsplash.com/photo-1604004382251-3d44b83d2903?q=80&w=800&auto=format&fit=crop", logo: "E" },
     { title: "Wide\nSilhouette", brand: "GOOD LIFE WORKS", image: "https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?q=80&w=800&auto=format&fit=crop", logo: "G" },
-    { title: "Vintage\nBiker", brand: "HARLEY-DAVIDSON", image: "https://images.unsplash.com/photo-1558981403-c5f11bbdba4d?q=80&w=800&auto=format&fit=crop", logo: "H" },
-    { title: "Ivy\nLeague", brand: "YALE", image: "https://images.unsplash.com/photo-1701198424269-e0f348f932e6?q=80&w=800&auto=format&fit=crop", logo: "Y" },
-    { title: "Tech\nWear", brand: "BLACKYAK", image: "https://images.unsplash.com/photo-1626084300465-bc1d058516fb?q=80&w=800&auto=format&fit=crop", logo: "B" },
+    { title: "Vintage\nBiker", brand: "HARLEY-DAVIDSON", image: "https://images.unsplash.com/photo-1558981806-ec527fa84c39?q=80&w=800&auto=format&fit=crop", logo: "H" },
+    { title: "Ivy\nLeague", brand: "YALE", image: "https://images.unsplash.com/photo-1558171813-4c088753af8f?q=80&w=800&auto=format&fit=crop", logo: "Y" },
+    { title: "Tech\nWear", brand: "BLACKYAK", image: "https://images.unsplash.com/photo-1551632811-561732d1e306?q=80&w=800&auto=format&fit=crop", logo: "B" },
 ];
 
 interface BrandsContentProps {
@@ -30,6 +30,9 @@ interface BrandsContentProps {
 export function BrandsContent({ products }: BrandsContentProps) {
     const { locale } = useLanguage();
     const t = discoveryMessages[locale];
+    // 파는 상품이 없는 브랜드의 링크는 「결과 없음」으로 끝나므로 보이지 않는다
+    const hasBrandProducts = (brand: string) =>
+        products.some((product) => product.brand.toLowerCase().includes(brand.toLowerCase()));
     // Infinite Loop: Triple the items
     const INFINITE_ITEMS = [...BRAND_FOCUS_ITEMS, ...BRAND_FOCUS_ITEMS, ...BRAND_FOCUS_ITEMS];
 
@@ -132,7 +135,9 @@ export function BrandsContent({ products }: BrandsContentProps) {
                                     </div>
                                     <h3 className="text-white text-2xl font-black leading-none mb-2 whitespace-pre-line uppercase tracking-tight shadow-black drop-shadow-lg">{brandEditorialLabel(item.title, locale)}</h3>
                                     <p className="text-gray-400 text-sm font-medium tracking-widest">{item.brand}</p>
-                                    <Link href={`/search?q=${encodeURIComponent(item.brand)}`} className="mt-3 w-fit text-xs font-bold text-white underline decoration-purple-400 underline-offset-4">{t.brandProducts}</Link>
+                                    {hasBrandProducts(item.brand) && (
+                                        <Link href={`/search?q=${encodeURIComponent(item.brand)}`} className="mt-3 w-fit text-xs font-bold text-white underline decoration-purple-400 underline-offset-4">{t.brandProducts}</Link>
+                                    )}
                                 </div>
                             </div>
                         ))}

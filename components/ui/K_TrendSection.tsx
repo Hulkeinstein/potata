@@ -41,7 +41,7 @@ export function K_TrendSection() {
             {/* Horizontal Scroll Container */}
             <div ref={scrollRef} className="flex gap-6 overflow-x-auto px-4 sm:px-6 lg:px-8 pb-8 no-scrollbar snap-x scroll-smooth">
                 {TRENDS.map((trend) => (
-                    <Link href={`/search?q=${encodeURIComponent(trend.title)}`} key={trend.id} className="relative min-w-[300px] md:min-w-[400px] aspect-video rounded-xl overflow-hidden shrink-0 snap-center group border border-white/5 hover:border-purple-500/50 transition-colors">
+                    <Link href={`/shop?category=${encodeURIComponent(trend.category)}`} key={trend.id} className="relative min-w-[300px] md:min-w-[400px] aspect-video rounded-xl overflow-hidden shrink-0 snap-center group border border-white/5 hover:border-purple-500/50 transition-colors">
                         <Image
                             src={trend.imageUrl}
                             alt={trend.title}

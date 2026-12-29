@@ -14,18 +14,18 @@ const CATEGORIES_DATA = [
     {
         id: "Outer",
         name: "Outer",
-        image: "https://images.unsplash.com/photo-1551028919-ac66c5f8b6b0?q=80&w=987&auto=format&fit=crop",
+        image: "https://images.unsplash.com/photo-1551028719-00167b16eac5?q=80&w=987&auto=format&fit=crop",
         subCategories: [
             { name: "Jackets", image: "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?q=80&w=1936&auto=format&fit=crop" },
             { name: "Coats", image: "https://images.unsplash.com/photo-1539533113208-f6df8cc8b543?q=80&w=987&auto=format&fit=crop" },
-            { name: "Padding", image: "https://images.unsplash.com/photo-1517409890289-5f2129e06cd2?q=80&w=987&auto=format&fit=crop" },
-            { name: "Cardigans", image: "https://images.unsplash.com/photo-1601614769062-841f391a27f7?q=80&w=2070&auto=format&fit=crop" },
+            { name: "Padding", image: "https://images.unsplash.com/photo-1548126032-079a0fb0099d?q=80&w=987&auto=format&fit=crop" },
+            { name: "Cardigans", image: "https://images.unsplash.com/photo-1434389677669-e08b4cac3105?q=80&w=2070&auto=format&fit=crop" },
         ]
     },
     {
         id: "Top",
         name: "Top",
-        image: "https://images.unsplash.com/photo-1551488852-080175b92648?q=80&w=2072&auto=format&fit=crop",
+        image: "https://images.unsplash.com/photo-1562157873-818bc0726f68?q=80&w=2072&auto=format&fit=crop",
         subCategories: [
             { name: "T-Shirts", image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=1780&auto=format&fit=crop" },
             { name: "Shirts", image: "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?q=80&w=2070&auto=format&fit=crop" },
@@ -41,7 +41,7 @@ const CATEGORIES_DATA = [
             { name: "Denim", image: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=1287&auto=format&fit=crop" },
             { name: "Slacks", image: "https://images.unsplash.com/photo-1473966968600-fa801b869a1a?q=80&w=987&auto=format&fit=crop" },
             { name: "Joggers", image: "https://images.unsplash.com/photo-1552902865-b72c031ac5ea?q=80&w=988&auto=format&fit=crop" },
-            { name: "Shorts", image: "https://images.unsplash.com/photo-1565538356163-548c21cb24a6?q=80&w=1035&auto=format&fit=crop" },
+            { name: "Shorts", image: "https://images.unsplash.com/photo-1591195853828-11db59a44f6b?q=80&w=1035&auto=format&fit=crop" },
         ]
     },
     {
@@ -50,18 +50,18 @@ const CATEGORIES_DATA = [
         image: "https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?q=80&w=2064&auto=format&fit=crop",
         subCategories: [
             { name: "Mini", image: "https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?q=80&w=2064&auto=format&fit=crop" },
-            { name: "Long", image: "https://images.unsplash.com/photo-1605763240004-7e93b172d754?q=80&w=987&auto=format&fit=crop" },
+            { name: "Long", image: "https://images.unsplash.com/photo-1568252542512-9fe8fe9c87bb?q=80&w=987&auto=format&fit=crop" },
             { name: "One-piece", image: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?q=80&w=1083&auto=format&fit=crop" },
         ]
     },
     {
         id: "Acc",
         name: "Acc",
-        image: "https://images.unsplash.com/photo-1599643478518-17488fbbcd75?q=80&w=987&auto=format&fit=crop",
+        image: "https://images.unsplash.com/photo-1611652022419-a9419f74343d?q=80&w=987&auto=format&fit=crop",
         subCategories: [
             { name: "Hats", image: "https://images.unsplash.com/photo-1533827432537-70133748f5c8?q=80&w=2070&auto=format&fit=crop" },
             { name: "Bags", image: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?q=80&w=2069&auto=format&fit=crop" },
-            { name: "Jewelry", image: "https://images.unsplash.com/photo-1515562141207-7a88fb05220c?q=80&w=2070&auto=format&fit=crop" },
+            { name: "Jewelry", image: "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?q=80&w=2070&auto=format&fit=crop" },
         ]
     },
     {
@@ -70,7 +70,7 @@ const CATEGORIES_DATA = [
         image: "https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=2012&auto=format&fit=crop",
         subCategories: [
             { name: "Sneakers", image: "https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=2012&auto=format&fit=crop" },
-            { name: "Boots", image: "https://images.unsplash.com/photo-1608256246200-53e635b5b69f?q=80&w=987&auto=format&fit=crop" },
+            { name: "Boots", image: "https://images.unsplash.com/photo-1520639888713-7851133b1ed0?q=80&w=987&auto=format&fit=crop" },
             { name: "Sandals", image: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?q=80&w=1780&auto=format&fit=crop" },
         ]
     },
