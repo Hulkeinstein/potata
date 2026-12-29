@@ -19,9 +19,9 @@ describe('Footer language preference', () => {
     expect(languageCookie('en', false)).not.toContain('Secure');
     expect(Object.keys(sharedMessages.en)).toEqual(Object.keys(sharedMessages.ko));
   });
-  it('translates editorial cards without changing search targets', () => {
+  it('translates editorial cards without changing link targets', () => {
     render(<LanguageProvider initialLocale="ko"><K_TrendSection /></LanguageProvider>);
-    expect(screen.getByText('고프코어 필수 아이템').closest('a')?.getAttribute('href')).toBe('/search?q=Gorpcore%20Essentials');
+    expect(screen.getByText('고프코어 필수 아이템').closest('a')?.getAttribute('href')).toBe('/shop?category=Outer');
     expect(screen.getByText('도시 탐험가를 위한 기능적이고 세련된 스타일.')).toBeTruthy();
   });
   it('changes chrome without discarding an unsaved input', () => {

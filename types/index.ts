@@ -63,6 +63,7 @@ export interface Trend {
   title: string;
   description: string;
   imageUrl: string;
+  category: string;
 }
 
 // 사용자 관련 타입
