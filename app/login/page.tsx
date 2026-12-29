@@ -185,6 +185,10 @@ function LoginContent() {
                                         />
                                     </div>
 
+                                    <Link href="/forgot-password" className="inline-block py-1 text-xs text-zinc-400 underline hover:text-white">
+                                        {t.forgotPassword}
+                                    </Link>
+
                                     <button
                                         type="submit"
                                         disabled={isLoading}

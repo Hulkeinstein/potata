@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 
-import { clientIp, consumeRateLimit, consumeSharedRateLimit, createDbRateLimitStore, DAY_MS, rateLimitStorageKey, resetRateLimitsForTests } from "./rate-limit";
+import { clearSharedRateLimit, clientIp, consumeRateLimit, consumeSharedRateLimit, createDbRateLimitStore, DAY_MS, rateLimitStorageKey, resetRateLimitsForTests } from "./rate-limit";
 
 beforeEach(() => {
   resetRateLimitsForTests();
@@ -198,12 +198,42 @@ describe("consumeSharedRateLimit", () => {
     vi.resetModules();
   });
 
-  async function loadWithDb(queryRaw: () => Promise<{ count: number }[]>) {
+  async function loadWithDb(queryRaw: () => Promise<{ count: number }[]>, deleteMany = vi.fn()) {
     vi.stubEnv("NEXTAUTH_SECRET", "test-secret");
     vi.resetModules();
-    vi.doMock("@/lib/prisma", () => ({ prisma: { $queryRaw: queryRaw, $executeRaw: vi.fn(async () => 0) } }));
+    vi.doMock("@/lib/prisma", () => ({ prisma: { $queryRaw: queryRaw, $executeRaw: vi.fn(async () => 0), rateLimitBucket: { deleteMany } } }));
     return import("./rate-limit");
   }
+
+  it("clears every window for the exact key only", async () => {
+    const windows = [1000, 2000];
+    for (const time of windows) {
+      vi.setSystemTime(time);
+      for (const key of ["k", "k2", "k@1"]) expect((await consumeSharedRateLimit(key, 1, 1000)).allowed).toBe(true);
+    }
+    await clearSharedRateLimit("k");
+    for (const time of windows) {
+      vi.setSystemTime(time);
+      expect(await consumeSharedRateLimit("k", 1, 1000)).toEqual({ allowed: true, count: 1 });
+      for (const key of ["k2", "k@1"]) expect((await consumeSharedRateLimit(key, 1, 1000)).allowed).toBe(false);
+    }
+  });
+
+  it.each(["memory", "", "db"])("clears only the HMAC key in the database with RATE_LIMIT_STORE set to '%s'", async (mode) => {
+    vi.stubEnv("RATE_LIMIT_STORE", mode);
+    const deleteMany = vi.fn().mockResolvedValue({ count: 2 });
+    const mod = await loadWithDb(vi.fn(), deleteMany);
+    const key = "password-reset-email:a@example.test";
+    await mod.clearSharedRateLimit(key);
+    expect(deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { key: await rateLimitStorageKey(key) } });
+    expect(JSON.stringify(deleteMany.mock.calls)).not.toContain(key);
+  });
+
+  it("propagates the database error when clearing a shared limit", async () => {
+    const failure = new Error("db down");
+    const mod = await loadWithDb(vi.fn(), vi.fn().mockRejectedValue(failure));
+    await expect(mod.clearSharedRateLimit("k")).rejects.toBe(failure);
+  });
 
   it.each(["memory", "", "db"])("RATE_LIMIT_STORE가 '%s'여도 항상 DB로 센다", async (mode) => {
     vi.stubEnv("RATE_LIMIT_STORE", mode);
