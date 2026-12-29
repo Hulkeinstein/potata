@@ -9,6 +9,7 @@ vi.mock("@/lib/prelaunch-access", () => ({ canCompleteOnboarding: () => onboardi
 
 import { changePassword, getAccountSecurity, revokeSessions, type Confirmation } from "./account-security";
 import { createLockedPassword, hasPassword } from "./password";
+import * as resetLimit from "./password-reset-limit";
 import { resetRateLimitsForTests } from "./rate-limit";
 
 const OLD = "old-password";
@@ -65,6 +66,32 @@ describe("member with a password, confirmed by the current password", () => {
     completed = null;
     expect(await change(withPassword())).toEqual(done);
     expect(await revokeSessions(request(withPassword(NEW)))).toEqual(done);
+  });
+});
+
+describe("reset email limit", () => {
+  it("keeps the limit when the stored value no longer matches", async () => {
+    const { shownEmail } = request(withPassword());
+    expect(await resetLimit.consumeResetEmailLimit(shownEmail)).toBe(true);
+    expect(await resetLimit.consumeResetEmailLimit(shownEmail)).toBe(true);
+    db.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await change(withPassword())).toEqual(error("ACCOUNT_CHANGED"));
+    expect(await resetLimit.consumeResetEmailLimit(shownEmail)).toBe(false);
+  });
+
+  it("reports a saved password and logs only the error type and code when clearing fails", async () => {
+    const failure = Object.assign(new Error("a@example.test"), { code: "P1001" });
+    const clear = vi.spyOn(resetLimit, "clearResetEmailLimit").mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await change(withPassword())).toEqual(done);
+      expect(await bcrypt.compare(NEW, stored!)).toBe(true);
+      expect(db.updateMany).toHaveBeenCalledBefore(clear);
+      expect(log.mock.calls).toEqual([["[password-reset] limit reset failed:", { name: "Error", code: "P1001" }]]);
+    } finally {
+      clear.mockRestore();
+      log.mockRestore();
+    }
   });
 });
 

@@ -54,6 +54,7 @@ describe.each(["ko", "en"] as const)("when mail is open (%s)", (locale) => {
     fireEvent.click(screen.getByRole("button", { name: t.resetSend }));
     expect(await screen.findByText(t.resetSent)).toBeTruthy();
     expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0]![1]).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
     expect([request.mock.calls[0]![0], JSON.parse(request.mock.calls[0]![1].body)]).toEqual(["/api/auth/password-reset/request", { email: EMAIL }]);
   });
 

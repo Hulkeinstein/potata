@@ -3,9 +3,11 @@ import bcrypt from "bcryptjs";
 import { isFreshGoogleAuth } from "@/lib/benefits/google-reauth";
 import { createLockedPassword, hasPassword, PASSWORD_HASH_COST } from "@/lib/password";
 import { findPasswordProblem } from "@/lib/password-policy";
+import { clearResetEmailLimit } from "@/lib/password-reset-limit";
 import { canCompleteOnboarding } from "@/lib/prelaunch-access";
 import { prisma } from "@/lib/prisma";
 import { consumeSharedRateLimit, DAY_MS } from "@/lib/rate-limit";
+import { logServerError } from "@/lib/server-log";
 
 const CONFIRM_WINDOW_MS = 10 * 60 * 1000;
 const CONFIRM_LIMIT = 5;
@@ -84,9 +86,16 @@ async function confirmMember(member: Member, { userId, signInId, googleAuthTime,
  * 읽은 값이 그대로일 때만 바꾼다 — 같은 순간의 두 요청 가운데 하나만 성공한다.
  * 저장된 값이 바뀌면 지금 기기를 포함해 이미 되어 있던 로그인이 모두 끝난다(lib/session-stamp.ts).
  */
-export async function replacePassword(userId: string, member: Pick<Member, "passwordHash">, passwordHash: string): Promise<Result<null>> {
+export async function replacePassword(userId: string, member: Pick<Member, "email" | "passwordHash">, passwordHash: string): Promise<Result<null>> {
   const { count } = await prisma.user.updateMany({ where: { id: userId, passwordHash: member.passwordHash }, data: { passwordHash } });
-  return count === 1 ? { ok: true, value: null } : failed("ACCOUNT_CHANGED");
+  if (count !== 1) return failed("ACCOUNT_CHANGED");
+  try {
+    await clearResetEmailLimit(member.email);
+  } catch (error) {
+    // 이미 저장된 비밀번호의 변경 결과는 유지한다.
+    logServerError("[password-reset] limit reset failed:", error);
+  }
+  return { ok: true, value: null };
 }
 
 export async function changePassword(request: AccountRequest & { readonly newPassword: string }): Promise<Result<null>> {

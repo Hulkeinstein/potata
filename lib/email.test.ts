@@ -1,3 +1,4 @@
+import { render } from "@react-email/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { resendConstructor, resendSend } = vi.hoisted(() => ({
@@ -170,15 +171,22 @@ describe("sendVerificationEmail", () => {
   });
 });
 
+const LINK = "https://potata.example/reset-password#token=secret-token";
+const recoveryLink = "https://accounts.example.test/forgot-password";
+
 describe.each([
-  ["reset link", sendPasswordResetEmail],
-  ["change notice", sendPasswordChangedEmail],
-])("password mail: %s", (_name, sendMail) => {
+  ["reset link", sendPasswordResetEmail, LINK, "비밀번호 재설정", "새 비밀번호 정하기"],
+  ["change notice", sendPasswordChangedEmail, recoveryLink, "비밀번호가 바뀌었습니다", "모든 기기에서 로그아웃"],
+] as const)("password mail: %s", (_name, sendMail, url, subject, body) => {
   const EMAIL = "user@example.com";
-  const LINK = "https://potata.example/reset-password#token=secret-token";
   const logged = () => JSON.stringify(vi.mocked(console.error).mock.calls);
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // React와 서버 렌더러가 같은 모드로 로드되도록 발송 환경을 바꾸기 전에 불러온다.
+    await import("react-dom/server");
+    const actual = await vi.importActual<typeof import("@react-email/render")>("@react-email/render");
+    const previous = vi.mocked(render).getMockImplementation()!;
+    vi.mocked(render).mockImplementation(actual.render);
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("EMAIL_DELIVERY_MODE", "");
     vi.stubEnv("RESEND_API_KEY", "re_test_key");
@@ -187,15 +195,22 @@ describe.each([
     resendConstructor.mockImplementation(function MockResend() {
       return { emails: { send: resendSend } };
     });
+    return () => { vi.mocked(render).mockImplementation(previous); };
   });
 
   it("is sent to this member only, without the link in the subject", async () => {
     resendSend.mockResolvedValue({ data: { id: "message-1" }, error: null });
-    expect(await sendMail(EMAIL, LINK)).toEqual({ success: true, messageId: "message-1" });
+    expect(await sendMail(EMAIL, url)).toEqual({ success: true, messageId: "message-1" });
     expect(resendSend).toHaveBeenCalledOnce();
     const mail = resendSend.mock.calls[0]![0];
     expect(mail).toMatchObject({ from: "Potata <verify@example.com>", to: [EMAIL] });
     expect(mail.subject).not.toMatch(/token|https?:/);
+    expect(mail.subject).toContain(subject);
+    const html = new DOMParser().parseFromString(mail.html, "text/html");
+    expect(html.body.textContent).toContain(body);
+    const links = html.querySelectorAll("a, [href]");
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.getAttribute("href")).toBe(url);
   });
 
   it("is not sent without a sender address", async () => {

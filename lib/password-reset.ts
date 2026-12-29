@@ -7,11 +7,11 @@ import { isAdmin } from "@/lib/admin";
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from "@/lib/email";
 import { hasPassword, PASSWORD_HASH_COST } from "@/lib/password";
 import { findPasswordProblem } from "@/lib/password-policy";
+import { LINK_LIFETIME_SECONDS } from "@/lib/password-reset-limit";
 import { prisma } from "@/lib/prisma";
 import { logServerError } from "@/lib/server-log";
 import { isSameSessionStamp, sessionStamp } from "@/lib/session-stamp";
 
-const LINK_LIFETIME_SECONDS = 30 * 60;
 const TOKEN_PATTERN = /^([A-Za-z0-9_-]{1,64})\.(\d{10})\.([0-9a-f]{64})$/;
 
 export type PasswordResetError = "RESET_LINK_INVALID" | "PASSWORD_SHORT" | "PASSWORD_LONG" | "PASSWORD_SAME";

@@ -12,6 +12,7 @@ import { changePassword, revokeSessions } from "./account-security";
 import { authorizeCredentials, refreshSessionToken, signInSessionToken } from "./auth-providers";
 import { createLockedPassword } from "./password";
 import { resetPassword, sendResetLink } from "./password-reset";
+import { consumeResetEmailLimit } from "./password-reset-limit";
 import { prisma } from "./prisma";
 import { rateLimitStorageKey } from "./rate-limit";
 
@@ -84,6 +85,25 @@ afterEach(async () => {
 });
 
 describe.skipIf(!enabled)("password reset on isolated PostgreSQL", () => {
+  it.each([
+    ["changePassword", (member: Member) => changePassword({ ...byPassword(member), newPassword: NEW })],
+    ["revokeSessions", (member: Member) => revokeSessions(byPassword(member))],
+    ["resetPassword", async (member: Member) => resetPassword(await newToken(member), NEW)],
+  ] as const)("renews only this member's email limit after %s", async (_name, act) => {
+    const member = await withPassword();
+    const other = await withPassword();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    for (const { email } of [member, other]) {
+      limitKeys.push(`password-reset-email:${email}`);
+      expect(await consumeResetEmailLimit(email)).toBe(true);
+      expect(await consumeResetEmailLimit(email)).toBe(true);
+      expect(await consumeResetEmailLimit(email)).toBe(false);
+    }
+    expect((await act(member)).ok).toBe(true);
+    expect(await consumeResetEmailLimit(member.email)).toBe(true);
+    expect(await consumeResetEmailLimit(other.email)).toBe(false);
+  });
+
   it.each([["one link", 0], ["two links", 1000]])("saves only one of two passwords sent at the same moment with %s", async (_name, apart) => {
     const member = await withPassword();
     const first = await newToken(member);

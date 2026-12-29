@@ -176,6 +176,24 @@ describe("account security API", () => {
     expect([changed.status, (await changed.json()).code]).toEqual([409, "ACCOUNT_CHANGED"]);
   });
 
+  it("sends one notice to an administrator who changes their password", async () => {
+    const settings = {
+      PASSWORD_RESET_ENABLED: "true", RESEND_API_KEY: "re_test", EMAIL_FROM: "Potata <no-reply@example.test>",
+      NEXTAUTH_URL: "https://potata.example", ADMIN_EMAILS: member.email,
+    };
+    const previous = Object.keys(settings).map((name) => [name, process.env[name]] as const);
+    try {
+      for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+      sendChanged.mockResolvedValueOnce({ success: true });
+      expect((await send(changePassword, await signedIn("A", { secure: true }), byPassword)).status).toBe(200);
+      expect(tasks).toHaveLength(1);
+      await tasks[0]!();
+      expect(sendChanged).toHaveBeenCalledExactlyOnceWith(member.email, "https://potata.example/forgot-password");
+    } finally {
+      for (const [name, value] of previous) vi.stubEnv(name, value);
+    }
+  });
+
   it("sends one notice after a password change, only while mail is open", async () => {
     await send(changePassword, await signedIn(), byPassword);
     expect(tasks).toEqual([]);

@@ -33,6 +33,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("opening the link", () => {
+  it("preserves the current history state first and clears it on the next turn", () => {
+    const state = { page: "reset" };
+    window.history.replaceState(state, "", "/reset-password#token=abc");
+    const replace = vi.spyOn(window.history, "replaceState");
+    vi.useFakeTimers();
+    try {
+      render(<StrictMode><ResetPasswordPage /></StrictMode>);
+      expect(replace).toHaveBeenCalledExactlyOnceWith(state, "", "/reset-password");
+      vi.runOnlyPendingTimers();
+      expect(replace).toHaveBeenNthCalledWith(2, null, "", "/reset-password");
+    } finally {
+      vi.useRealTimers();
+      replace.mockRestore();
+    }
+  });
+
   it("takes the value out of the address and keeps it on the screen only", async () => {
     open();
     expect(window.location.href).not.toContain("token");
@@ -73,6 +89,7 @@ describe.each(["ko", "en"] as const)("saving (%s)", (locale) => {
     expect(await screen.findByText(t().resetDone)).toBeTruthy();
     expect(screen.getByRole("link", { name: t().login }).getAttribute("href")).toBe("/login");
     expect(sent()).toEqual([[PATH, { token: "abc", newPassword: "new-password" }]]);
+    expect(request.mock.calls[0]![1]).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
     expect(screen.queryByLabelText(t().newPassword)).toBeNull();
     expect([signIn.mock.calls, signOut.mock.calls]).toEqual([[], []]);
   });

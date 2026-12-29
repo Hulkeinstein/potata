@@ -15,6 +15,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 
 import { POST as confirm } from "@/app/api/auth/password-reset/confirm/route";
 import { POST as request } from "@/app/api/auth/password-reset/request/route";
+import { changePassword, revokeSessions } from "@/lib/account-security";
 import { createLockedPassword } from "@/lib/password";
 import { resetRateLimitsForTests } from "@/lib/rate-limit";
 
@@ -34,9 +35,12 @@ function send(route: (req: Request) => Promise<Response>, body: unknown, { ip = 
 const runTasks = async () => { for (const task of tasks.splice(0)) await task(); };
 const seen = async (response: Response) => ({ status: response.status, body: await response.json(), headers: [...response.headers].sort() });
 const result = async (response: Response) => [response.status, (await response.json()).code];
-async function newToken(email = "a@example.test") {
-  await send(request, { email }, { ip: `token-${email}` });
+async function newToken(email = "a@example.test", ip = `token-${email}`) {
+  const sent = mail.reset.mock.calls.length;
+  expect((await send(request, { email }, { ip })).status).toBe(200);
   await runTasks();
+  expect(mail.reset).toHaveBeenCalledTimes(sent + 1);
+  expect(mail.reset.mock.calls.at(-1)![0]).toBe(email);
   return new URL(mail.reset.mock.calls.at(-1)![1]).hash.replace("#token=", "");
 }
 
@@ -63,7 +67,7 @@ beforeEach(() => {
   ];
   db.findUnique.mockImplementation(async ({ where }) => {
     const member = members.find(({ id, email }) => id === where.id || email === where.email);
-    return member ? { ...member } : null;
+    return member ? { ...member, onboardingCompletedAt: NOW } : null;
   });
   db.updateMany.mockImplementation(async ({ where, data }) => {
     const member = members.find(({ id, passwordHash }) => id === where.id && passwordHash === where.passwordHash);
@@ -111,6 +115,14 @@ describe("asking for a link", () => {
     expect((await send(request, { email: "m30@example.test" })).status).toBe(200);
   });
 
+  it("accepts a valid confirmation from the same address after twenty link requests", async () => {
+    const ip = "10.0.0.1";
+    const token = await newToken(find("u1").email, ip);
+    for (let i = 1; i < 20; i += 1) expect((await send(request, { email: `m${i}@example.test` }, { ip })).status).toBe(200);
+    expect(await result(await send(request, { email: "next@example.test" }, { ip }))).toEqual([429, "RESET_LIMIT"]);
+    expect((await send(confirm, { token, newPassword: "new-password" }, { ip })).status).toBe(200);
+  });
+
   it("writes the configured address into the mail, whatever the request says", async () => {
     await send(request, { email: "a@example.test" }, { headers: { host: "other.example", "x-forwarded-host": "other.example", origin: "https://other.example" } });
     await runTasks();
@@ -133,6 +145,41 @@ describe("asking for a link", () => {
   it.each([["no address", "nobody"], ["an empty address", " "], ["a very long address", `${"a".repeat(243)}@example.test`]])("refuses %s", async (_name, email) => {
     expect(await result(await send(request, { email }))).toEqual([400, "INVALID_EMAIL"]);
     expect(tasks).toEqual([]);
+  });
+});
+
+describe("requesting another link after the stored value changes", () => {
+  async function exhaust(email: string) {
+    await newToken(email);
+    const token = await newToken(email);
+    expect(await result(await send(request, { email }))).toEqual([429, "RESET_LIMIT"]);
+    return token;
+  }
+
+  it("renews only the email limit of the member who used a link", async () => {
+    const email = find("u1").email;
+    const other = find("u2").email;
+    await exhaust(other);
+    const token = await exhaust(email);
+    expect((await send(confirm, { token, newPassword: "new-password" })).status).toBe(200);
+    expect((await send(confirm, { token: await newToken(email), newPassword: "third-password" })).status).toBe(200);
+    expect(await result(await send(request, { email: other }))).toEqual([429, "RESET_LIMIT"]);
+  });
+
+  const account = {
+    userId: "u1", shownEmail: "a@example.test", signInId: "A", googleAuthTime: undefined,
+    confirmation: { method: "password", currentPassword: PASSWORD },
+  } as const;
+
+  it.each([
+    ["changing the password", () => changePassword({ ...account, newPassword: "from-settings" })],
+    ["signing out everywhere with a password", () => revokeSessions(account)],
+    ["signing out everywhere with Google", () => revokeSessions({ ...account, confirmation: { method: "google" }, googleAuthTime: Math.floor(Date.now() / 1000) })],
+  ] as const)("accepts a fresh link after %s", async (_name, act) => {
+    await exhaust(account.shownEmail);
+    expect(await act()).toEqual({ ok: true, value: null });
+    const token = await newToken(account.shownEmail);
+    expect((await send(confirm, { token, newPassword: "from-link" })).status).toBe(200);
   });
 });
 

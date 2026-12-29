@@ -15,6 +15,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 
 import { createLockedPassword } from "./password";
 import { isPasswordResetOpen, notifyPasswordChanged, resetPassword, runAfterResponse, sendResetLink } from "./password-reset";
+import { resetRateLimitsForTests } from "./rate-limit";
 import { sessionStamp } from "./session-stamp";
 
 const NOW = new Date("2026-12-29T09:00:00Z");
@@ -36,6 +37,7 @@ const later = (seconds: number) => vi.setSystemTime(NOW.getTime() + seconds * 10
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   vi.resetAllMocks();
+  resetRateLimitsForTests();
   tasks.length = 0;
   vi.stubEnv("AUTH_SECRET", "password-reset-test-secret");
   vi.stubEnv("PASSWORD_RESET_ENABLED", "true");
@@ -131,6 +133,26 @@ describe("resetPassword", () => {
     expect(first).not.toBe(second);
     expect(await resetPassword(second, NEW)).toEqual(DONE);
     expect(await resetPassword(first, "third-password")).toEqual(INVALID);
+  });
+
+  it("ends a link when the same password is hashed again at the same cost", async () => {
+    const previous = member.passwordHash!;
+    const token = await newToken();
+    member.passwordHash = await bcrypt.hash(OLD, bcrypt.getRounds(previous));
+    expect(member.passwordHash).not.toBe(previous);
+    expect(member.passwordHash.slice(0, 7)).toBe(previous.slice(0, 7));
+    expect(await resetPassword(token, NEW)).toEqual(INVALID);
+    expect(db.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("ends a link when one locked value replaces another", async () => {
+    const previous = createLockedPassword();
+    member.passwordHash = previous;
+    const token = await newToken();
+    member.passwordHash = createLockedPassword();
+    expect(member.passwordHash).not.toBe(previous);
+    expect(await resetPassword(token, NEW)).toEqual(INVALID);
+    expect(db.updateMany).not.toHaveBeenCalled();
   });
 
   it("works until just before thirty minutes have passed", async () => {

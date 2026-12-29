@@ -132,6 +132,7 @@ export function consumeRateLimit(key: string, limit: number, windowMs: number): 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 let sharedCounter: WindowCounter | null = null;
+let testCounts: Map<string, Map<number, number>> | null = null;
 
 /**
  * 하루 이용 횟수를 모든 서버가 함께 센다. RATE_LIMIT_STORE 와 무관하게 항상 DB 를 쓰고,
@@ -147,14 +148,26 @@ export async function consumeSharedRateLimit(
   return { allowed: count <= limit, count };
 }
 
+export async function clearSharedRateLimit(key: string): Promise<void> {
+  if (testCounts) {
+    testCounts.delete(key);
+    return;
+  }
+  const storageKey = await rateLimitStorageKey(key);
+  await prisma.rateLimitBucket.deleteMany({ where: { key: storageKey } });
+}
+
 /** 테스트용: 새 메모리 저장소로 교체한다(env 와 무관). */
 export function resetRateLimitsForTests(): void {
   store = createMemoryRateLimitStore();
-  const counts = new Map<string, number>();
+  const counts = new Map<string, Map<number, number>>();
+  testCounts = counts;
   sharedCounter = async (key, windowMs) => {
-    const id = `${key}@${Math.floor(Date.now() / windowMs)}`;
-    const next = (counts.get(id) ?? 0) + 1;
-    counts.set(id, next);
+    const windows = counts.get(key) ?? new Map<number, number>();
+    const start = Math.floor(Date.now() / windowMs) * windowMs;
+    const next = (windows.get(start) ?? 0) + 1;
+    windows.set(start, next);
+    counts.set(key, windows);
     return next;
   };
 }
