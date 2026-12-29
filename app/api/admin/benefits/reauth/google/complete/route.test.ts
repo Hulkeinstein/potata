@@ -16,13 +16,13 @@ import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
 const NOW = 1_700_000_000_000;
 
 function request(cookie?: string): Request {
-  return new Request("http://localhost/api/admin/benefits/reauth/google/complete", {
+  return new Request("https://0.0.0.0:3000/api/admin/benefits/reauth/google/complete", {
     headers: cookie ? { cookie } : {},
   });
 }
 
 function destination(response: Response): string {
-  return new URL(response.headers.get("location") ?? "").search;
+  return new URL(response.headers.get("location") ?? "", "https://localhost:15533").search;
 }
 
 beforeEach(() => {
@@ -41,6 +41,8 @@ describe("GET 관리자 Google 재인증 복귀", () => {
     const response = await GET(request(`${STEP_UP_COOKIE}=token-1`));
 
     expect(verifyMock).toHaveBeenCalledWith("admin1", "token-1");
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("/admin/benefits?stepUp=done");
     expect(destination(response)).toBe("?stepUp=done");
   });
 
@@ -69,6 +71,8 @@ describe("GET 관리자 Google 재인증 복귀", () => {
     const response = await GET(request());
 
     expect(verifyMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("/admin/benefits?stepUp=failed");
     expect(destination(response)).toBe("?stepUp=failed");
   });
 
@@ -89,9 +93,17 @@ describe("GET 관리자 Google 재인증 복귀", () => {
     expect(destination(response)).toBe("?stepUp=failed");
   });
 
-  it("성공해도 주소창에 proof 값을 싣지 않는다", async () => {
+  it("성공해도 주소창에 서버 주소와 proof 값을 싣지 않는다", async () => {
     const response = await GET(request(`${STEP_UP_COOKIE}=token-1`));
 
+    expect(response.headers.get("location")).not.toContain("0.0.0.0");
     expect(response.headers.get("location")).not.toContain("token-1");
+  });
+
+  it("재인증 응답에 헤더를 추가할 수 있다", async () => {
+    const response = await GET(request(`${STEP_UP_COOKIE}=token-1`));
+
+    response.headers.set("X-Test", "ok");
+    expect(response.headers.get("X-Test")).toBe("ok");
   });
 });

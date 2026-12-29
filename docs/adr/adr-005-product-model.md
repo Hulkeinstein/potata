@@ -4,6 +4,8 @@
 
 Accepted — `feat/catalog-db` 브랜치에서 구현 완료 (`docs/work-plans/catalog-db.md` PR1 참조)
 
+결정 3은 2026-12-29에 바뀌었다 — 맨 아래 「보충 (2026-12-29)」 참조. 나머지 결정은 그대로다.
+
 ## Date
 
 2026-06-16
@@ -119,3 +121,19 @@ ADR-003 하이브리드 테스트 전략이 Product에도 적용된다. 단위�
 - 관리자 상품 등록 UI + Supabase Storage 이미지 업로드
 - 상품 수 대폭 증가 시 `sizes`/`colors` 정규화 재검토
 - 결제 게이트웨이 연동 시 실재고 연동
+
+## 보충 (2026-12-29) — 결정 3을 요청마다 그리기로 바꿈
+
+**바뀐 것**: `app/product/[id]/page.tsx`는 `export const dynamic = "force-dynamic"` 한 줄로 요청마다 그린다. `revalidate` · `dynamicParams` · `generateStaticParams`는 없앴다.
+
+**까닭**:
+- 결정 3은 실제로 적용되지 않고 있었다. `app/layout.tsx`가 요청마다 언어 cookie를 읽으므로 이 화면은 미리 만들어 둘 수 없다. 2026-12-29에 읽은 운영 `/product/1`의 응답도 `private, no-cache, no-store` · `X-Vercel-Cache: MISS`였다.
+- 두 설정이 부딪히면 장애가 된다. build 때 DB를 읽지 못하면 `generateStaticParams`가 빈 목록을 돌려주고, Next가 이 화면을 미리 만들어 두는 화면으로 정한다. 그러면 실행 때 cookie를 읽다가 `DYNAMIC_SERVER_USAGE`로 500이 난다. DB 없이 build한 묶음의 측정에서 상품 화면 100건이 모두 500이었다.
+
+**영향**:
+- 상품을 고치면 다음 요청부터 보인다. 결정 3의 「재배포 없이 새 상품이 보인다」는 목적은 지켜지고, 「최대 1시간 늦게 보인다」는 제약은 이 화면에서 없어진다.
+- 요청마다 상품 조회가 1번 있다. 지금 운영과 같은 횟수다. 결정 3이 바란 첫 요청의 속도 이점은 얻지 못한다.
+
+**다시 볼 때**: 상품 화면의 조회가 DB에 부담이 되면, 화면을 미리 만드는 대신 상품 자료의 cache를 먼저 검토한다. 화면을 미리 만들려면 `app/layout.tsx`가 요청마다 cookie를 읽지 않게 바꾸는 일이 앞선다.
+
+근거와 측정: `docs/work-plans/archive/site-container-local.md`의 T012와 Implementation Log.
