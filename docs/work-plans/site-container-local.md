@@ -478,8 +478,8 @@ Critical Path: T005 -> T007 -> T008 -> T009 -> T012 -> T010 -> T011
 - [x] F3. 새로 시작해 `node deploy/site/check.mjs`의 `up` → `verify` → `measure` → `down`을 한 번에 돌려 모두 exit 0이다. 격리, 로그인, 긴 요청, 사진, 횟수 제한, DB 끊김 안내가 전부 PASS다.
 - [x] F4. Implementation Log에 사이트와 Medusa 묶음의 숫자(또는 `미수집`과 이유), 한 대와 두 대의 계산이 있다. README와 이 문서에 비밀값과 운영 주소가 없다(공개 사이트 주소 제외).
 - [x] F5. `docker ps -a`에 `potata-site-check`와 이번에 켠 `potata-commerce-prodcheck`가 없고, 15533이 비었으며, Prerequisites에서 적은 다른 container의 ID가 그대로다.
-- [ ] F6. (PR 뒤) PR의 CI가 모두 통과한다(`gh pr checks` → 실패 0, 통과 1건 이상).
-- [ ] F7. (PR 뒤) PR의 Vercel 미리보기 build가 성공한다.
+- [x] F6. (PR 뒤) PR의 CI가 모두 통과한다(`gh pr checks` → 실패 0, 통과 1건 이상).
+- [x] F7. (PR 뒤) PR의 Vercel 미리보기 build가 성공한다.
 
 ---
 
