@@ -136,4 +136,4 @@ ADR-003 하이브리드 테스트 전략이 Product에도 적용된다. 단위�
 
 **다시 볼 때**: 상품 화면의 조회가 DB에 부담이 되면, 화면을 미리 만드는 대신 상품 자료의 cache를 먼저 검토한다. 화면을 미리 만들려면 `app/layout.tsx`가 요청마다 cookie를 읽지 않게 바꾸는 일이 앞선다.
 
-근거와 측정: `docs/work-plans/site-container-local.md`의 T012와 Implementation Log.
+근거와 측정: `docs/work-plans/archive/site-container-local.md`의 T012와 Implementation Log.

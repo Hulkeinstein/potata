@@ -1,8 +1,8 @@
 ---
 title: "사이트를 Vercel 없이 이 PC에서 돌려 보기"
 created: 2026-12-29
-updated: 2026-12-29
-status: approved
+updated: 2026-12-30
+status: completed
 branch: feat/site-container
 risk: 1
 goal_source: "계속 다른 작업도 진행해줘. 멈추지 말고 (사용자, 2026-12-29, 지휘 창을 거쳐 받음) — AWS 이전의 이 PC 준비 단계"
@@ -50,7 +50,7 @@ goal_source: "계속 다른 작업도 진행해줘. 멈추지 말고 (사용자,
 - [x] DB가 끊겨도 로그인한 회원에게 500이 아니라 안내 화면이 나온다
 - [x] 코드가 읽는 설정 이름이 「build 때 / 켤 때」로 나뉜 목록에 모두 있고, 빠지면 시험이 실패한다
 - [x] 사이트와 Medusa 묶음의 메모리 숫자, 한 대와 두 대일 때의 계산이 Implementation Log에 있다(재지 못한 값은 `미수집`과 이유)
-- [ ] Vercel 배포가 그대로 된다: `next.config.ts`·`package.json`·`auth.ts` 변경 0줄, 저장소 맨 위에 Dockerfile·`vercel.json` 없음, 기존 CI와 Vercel 미리보기 build 통과
+- [x] Vercel 배포가 그대로 된다: `next.config.ts`·`package.json`·`auth.ts` 변경 0줄, 저장소 맨 위에 Dockerfile·`vercel.json` 없음, 기존 CI와 Vercel 미리보기 build 통과
 
 ---
 
@@ -81,10 +81,10 @@ goal_source: "계속 다른 작업도 진행해줘. 멈추지 말고 (사용자,
 - Dockerfile을 저장소 맨 위에 두면 Vercel이 container 방식을 고를 수 있어 `deploy/site/`에 둔다. 무시 목록은 옆의 `Dockerfile.dockerignore`가 맡는다.
 
 ## Prerequisites
-- [ ] `git worktree list`와 branch 목록에서 `../potata-site`와 `feat/site-container`가 없음을 보고, `origin/main`에서 새 작업 폴더 `../potata-site`(branch `feat/site-container`)를 만든다. 지금 폴더의 진행표(medusa-catalog-transition, paused)는 고치지 않는다.
-- [ ] 이 계획 파일을 새 폴더의 같은 경로로 복사한다. `.env.local`은 **복사하지 않는다**.
-- [ ] 새 폴더에서 `npm ci` → `npx next typegen`. 아래 줄 번호는 지금 폴더 기준이므로 새 폴더에서 `grep -n`으로 다시 확인한다. 지금 폴더에는 PR 102의 코드가 들어 있어 `lib/catalog-*.ts`는 새 폴더에 없다.
-- [ ] 켜기 전 `docker ps --format '{{.ID}} {{.Names}}'`를 적어 둔다(F5의 대조값). Docker Desktop은 끄거나 재시작하지 않는다.
+- [x] `git worktree list`와 branch 목록에서 `../potata-site`와 `feat/site-container`가 없음을 보고, `origin/main`에서 새 작업 폴더 `../potata-site`(branch `feat/site-container`)를 만든다. 지금 폴더의 진행표(medusa-catalog-transition, paused)는 고치지 않는다.
+- [x] 이 계획 파일을 새 폴더의 같은 경로로 복사한다. `.env.local`은 **복사하지 않는다**.
+- [x] 새 폴더에서 `npm ci` → `npx next typegen`. 아래 줄 번호는 지금 폴더 기준이므로 새 폴더에서 `grep -n`으로 다시 확인한다. 지금 폴더에는 PR 102의 코드가 들어 있어 `lib/catalog-*.ts`는 새 폴더에 없다.
+- [x] 켜기 전 `docker ps --format '{{.ID}} {{.Names}}'`를 적어 둔다(F5의 대조값). Docker Desktop은 끄거나 재시작하지 않는다.
 
 ## 운영 영향
 
@@ -105,10 +105,10 @@ goal_source: "계속 다른 작업도 진행해줘. 멈추지 말고 (사용자,
 - **Phase 3**: 묶음에 무거운 확인과 측정을 더한다. 앱 코드는 측정에서 드러난 상품 화면 하나만 고친다(T012). 멈춰도 Vercel의 결과는 같다.
 
 ## Test Strategy
-- [ ] Phase 1은 시험 먼저(TDD): 기존 vitest 파일에 앞단 서버 상황을 재현해 실패(RED)를 본 뒤 고친다.
-- [ ] Phase 2·3은 `deploy/site/check.mjs`가 실제 묶음에 대고 확인한다. 실패하면 0이 아닌 종료 코드를 낸다.
-- [ ] 기계 검사: `npx tsc --noEmit` · `npm run lint` · `npm run test` · `npm run build`. build의 DB 주소는 닿지 않는 `postgresql://build:build@127.0.0.1:9/build`다.
-- [ ] 검증의 양: 의도 검증은 Phase마다, 적대 검증은 끝에 1회(1등급). 구현은 Codex, 검증은 스위치가 고른 하나.
+- [x] Phase 1은 시험 먼저(TDD): 기존 vitest 파일에 앞단 서버 상황을 재현해 실패(RED)를 본 뒤 고친다.
+- [x] Phase 2·3은 `deploy/site/check.mjs`가 실제 묶음에 대고 확인한다. 실패하면 0이 아닌 종료 코드를 낸다.
+- [x] 기계 검사: `npx tsc --noEmit` · `npm run lint` · `npm run test` · `npm run build`. build의 DB 주소는 닿지 않는 `postgresql://build:build@127.0.0.1:9/build`다.
+- [x] 검증의 양: 의도 검증은 Phase마다, 적대 검증은 끝에 1회(1등급). 구현은 Codex, 검증은 스위치가 고른 하나.
 
 ---
 
