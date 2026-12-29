@@ -43,6 +43,13 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /Continue with Google/ })).toBeTruthy();
   });
 
+  it("links to the password help from the email form", () => {
+    render(<LoginPage />);
+    expect(screen.queryByRole("link", { name: "비밀번호를 잊으셨나요?" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "이메일로 로그인" }));
+    expect(screen.getByRole("link", { name: "비밀번호를 잊으셨나요?" }).getAttribute("href")).toBe("/forgot-password");
+  });
+
   it("preserves credentials and translates existing errors when locale changes", async () => {
     // Given
     signInMock.mockResolvedValue({ error: "CredentialsSignin" });

@@ -11,6 +11,7 @@ import {
 import { DEFAULT_MEMBER_NAME } from "@/lib/auth-constants";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isLegalSignupReady } from "@/lib/onboarding";
+import { PASSWORD_HASH_COST } from "@/lib/password";
 import { findPasswordProblem } from "@/lib/password-policy";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     const code = generateVerificationCode();
     const expiresAt = new Date(Date.now() + VERIFICATION_EXPIRY_MS);
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
 
     const [, , entry] = await prisma.$transaction([
       prisma.user.upsert({

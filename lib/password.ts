@@ -12,3 +12,6 @@ export function hasPassword(value: string | null | undefined): value is string {
 export function createLockedPassword(): string {
   return `${LOCKED_PREFIX}${randomBytes(16).toString("base64url")}`;
 }
+
+/** 비밀번호를 저장할 때 쓰는 bcrypt 비용. */
+export const PASSWORD_HASH_COST = 10;
