@@ -1,0 +1,6 @@
+services:
+  site:
+    mem_limit: ${SITE_MEMORY:?SITE_MEMORY}
+    memswap_limit: ${SITE_MEMORY:?SITE_MEMORY}
+    healthcheck:
+      disable: true

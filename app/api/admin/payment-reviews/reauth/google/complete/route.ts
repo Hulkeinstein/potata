@@ -7,14 +7,14 @@ import { PAYMENT_REVIEW_SCOPE, paymentReviewProof } from '@/lib/payment-review-a
 import { logServerError } from '@/lib/server-log';
 
 export async function GET(request: Request) {
-  const failed = NextResponse.redirect(new URL('/admin/payments?stepUp=failed', request.url));
+  const failed = new NextResponse(null, { status: 307, headers: { Location: '/admin/payments?stepUp=failed' } });
   failed.headers.set('Cache-Control', 'private, no-store');
   try {
     const session = await auth();
     if (!session?.user?.id || !isAdmin(session.user.email) || !isFreshGoogleAuth(session.googleAuthTime, Date.now())) return failed;
     const token = paymentReviewProof(request);
     if (!token || !(await verifyGoogleStepUp(session.user.id, token, PAYMENT_REVIEW_SCOPE))) return failed;
-    const done = NextResponse.redirect(new URL('/admin/payments?stepUp=done', request.url));
+    const done = new NextResponse(null, { status: 307, headers: { Location: '/admin/payments?stepUp=done' } });
     done.headers.set('Cache-Control', 'private, no-store');
     return done;
   } catch (error) {

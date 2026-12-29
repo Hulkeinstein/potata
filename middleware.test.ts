@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const authMock = vi.hoisted(() => vi.fn((handler: (request: { auth: null; nextUrl: URL }) => Response) => handler));
+const authMock = vi.hoisted(() =>
+  vi.fn<(request: NextRequest, context: unknown) => NextRequest>((request) => request)
+);
 const adminMock = vi.hoisted(() => vi.fn(() => false));
-vi.mock("@/auth", () => ({ authMiddleware: authMock }));
+vi.mock("@/auth", () => ({
+  authMiddleware: (handler: (request: NextRequest, context: unknown) => Response) =>
+    async (request: NextRequest, context: unknown) => {
+      // 인증을 기다리는 동안 다른 요청도 들어올 수 있다.
+      const authenticated = await authMock(request, context);
+      return handler(authenticated, context);
+    },
+}));
 vi.mock("@/lib/admin", () => ({ isAdmin: adminMock }));
 
 describe("middleware notifications protection", () => {
@@ -102,5 +111,54 @@ describe("middleware — 로그인 상태를 확인하지 못한 요청", () => 
     const response = await visit(path, null);
     expect(response.headers.get("location")).toBe(`http://localhost:3000/login?callbackUrl=${encodeURIComponent(path)}`);
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  describe("인증 중 공개 주소로 바뀐 요청", () => {
+    beforeEach(() => {
+      authMock.mockImplementation((request: NextRequest & { auth?: unknown }) => {
+        const url = new URL(request.nextUrl.pathname, "https://public.example.test");
+        return Object.assign(new NextRequest(url), { auth: request.auth });
+      });
+      return () => {
+        authMock.mockReset();
+      };
+    });
+
+    it("확인 실패 안내 화면은 서버 주소로 부른다", async () => {
+      const response = await visit("/mypage", unavailable);
+      expect(response.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/session-unavailable");
+    });
+
+    it("미인증 요청은 공개 주소의 로그인 화면으로 보낸다", async () => {
+      const response = await visit("/mypage", null);
+      expect(response.headers.get("location")).toBe("https://public.example.test/login?callbackUrl=%2Fmypage");
+    });
+
+    it("관리자 경로에서 확인에 실패하면 관리자 판정과 이동을 건너뛴다", async () => {
+      const response = await visit("/admin", unavailable);
+      expect(adminMock).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/session-unavailable");
+    });
+
+    it("인증 함수에 두 번째 인자를 그대로 넘긴다", async () => {
+      const middleware = (await import("./middleware")).default;
+      const context = { params: Promise.resolve({}) };
+      await middleware(new NextRequest("http://localhost:3000/mypage"), context);
+      expect(authMock.mock.calls[0][1]).toBe(context);
+    });
+
+    it("동시에 들어온 요청은 각자의 서버 주소로 안내 화면을 부른다", async () => {
+      const middleware = (await import("./middleware")).default;
+      const requests = [3000, 4000].map((port) =>
+        Object.assign(new NextRequest(`http://localhost:${port}/mypage`), { auth: unavailable })
+      );
+      const [first, second] = await Promise.all(
+        requests.map((request) => middleware(request, { params: Promise.resolve({}) }))
+      );
+      if (!(first instanceof Response && second instanceof Response)) throw new TypeError("Expected middleware responses");
+      expect(first.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/session-unavailable");
+      expect(second.headers.get("x-middleware-rewrite")).toBe("http://localhost:4000/session-unavailable");
+    });
   });
 });

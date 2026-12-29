@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { isAdmin } from "@/lib/admin";
 import { verifyGoogleStepUp } from "@/lib/benefits/admin-step-up";
@@ -11,7 +10,10 @@ import { isFreshGoogleAuth, STEP_UP_COOKIE } from "@/lib/benefits/google-reauth"
  * 이번 요청의 세션이 "방금 Google 인증을 통과한 세션"인지(googleAuthTime)까지 확인한 뒤에만 proof를 유효화한다.
  */
 export async function GET(request: Request) {
-  const failed = NextResponse.redirect(new URL("/admin/benefits?stepUp=failed", request.url));
+  const failed = new Response(null, {
+    status: 307,
+    headers: { Location: "/admin/benefits?stepUp=failed" },
+  });
 
   const session = await auth();
   if (!session?.user?.id || !isAdmin(session.user.email)) return failed;
@@ -28,5 +30,8 @@ export async function GET(request: Request) {
   if (!(await verifyGoogleStepUp(session.user.id, decodeURIComponent(token)))) return failed;
 
   // proof 값은 계속 쿠키에만 있고, 주소창에는 성공 여부만 싣는다.
-  return NextResponse.redirect(new URL("/admin/benefits?stepUp=done", request.url));
+  return new Response(null, {
+    status: 307,
+    headers: { Location: "/admin/benefits?stepUp=done" },
+  });
 }

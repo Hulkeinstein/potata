@@ -13,12 +13,16 @@ describe('payment review Google verification completion', () => {
   it('verifies the payment scope and uses a fixed private callback destination', async () => {
     const response = await GET(req(`${PAYMENT_REVIEW_STEP_UP_COOKIE}=token`));
     expect(mocks.verify).toHaveBeenCalledWith('admin', 'token', PAYMENT_REVIEW_SCOPE);
-    expect(response.headers.get('location')).toBe('https://potata.test/admin/payments?stepUp=done');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('location')).toBe('/admin/payments?stepUp=done');
+    expect(response.headers.get('location')).not.toContain('evil.test');
+    expect(response.headers.get('location')).not.toContain('potata.test');
     expect(response.headers.get('location')).not.toContain('token');
   });
   it.each([undefined, 'potata_admin_stepup=benefits-token', `${PAYMENT_REVIEW_STEP_UP_COOKIE}=%E0%A4%A`])('rejects absent/wrong/malformed cookies %s', async cookie => {
     const response = await GET(req(cookie));
-    expect(response.headers.get('location')).toBe('https://potata.test/admin/payments?stepUp=failed'); expect(mocks.verify).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe('/admin/payments?stepUp=failed'); expect(mocks.verify).not.toHaveBeenCalled();
   });
   it.each([undefined, (now - 10 * 60_000) / 1000, (now + 60_000) / 1000])('rejects missing or nonfresh Google authentication %s', async googleAuthTime => {
     mocks.auth.mockResolvedValue({ user: { id: 'admin', email: 'admin@example.test' }, googleAuthTime });
@@ -31,6 +35,8 @@ describe('payment review Google verification completion', () => {
   it('fails closed on an unexpected database error', async () => {
     mocks.verify.mockRejectedValue(new Error('private-secret'));
     const response = await GET(req(`${PAYMENT_REVIEW_STEP_UP_COOKIE}=token`));
-    expect(response.headers.get('location')).toBe('https://potata.test/admin/payments?stepUp=failed');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('location')).toBe('/admin/payments?stepUp=failed');
   });
 });

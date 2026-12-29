@@ -1,0 +1,14 @@
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+https://localhost:15533 {
+	reverse_proxy site:3000
+}
+
+https://api.replicate.com {
+	reverse_proxy fake-outside:8080
+}
