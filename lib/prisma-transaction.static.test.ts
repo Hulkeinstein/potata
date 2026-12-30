@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "..");
 const SCAN_DIRS = ["app", "lib"];
 const CLIENT_MODULE = "@/lib/prisma";
-const MEMBER_WRITE_MODULE = "@/lib/member-write";
 const DEFAULT_CLIENT_NAME = "prisma";
 // 마지막 db 인자를 빠뜨리면 바깥 client로 조회하는 함수와, db까지 채운 인자 수.
 const DB_ARGUMENT_COUNTS: ReadonlyMap<string, number> = new Map([["assertOrderAllowed", 3]]);
@@ -108,6 +107,9 @@ export function scanTransactions(fileName: string, text: string): ScanResult {
       if (ts.isIdentifier(node) && outerClients.has(node.text) && !shadowed.has(node.text) && isValueReference(node)) {
         report(node.parent, "transaction 안에서 바깥 client 사용");
       }
+      if (ts.isCallExpression(node) && isMemberWrite(node.expression)) {
+        report(node, "transaction 안에서 회원 저장을 다시 호출");
+      }
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         const required = DB_ARGUMENT_COUNTS.get(node.expression.text);
         if (required !== undefined && node.arguments.length < required) report(node, "transaction 안에서 db 인자 없이 호출");
@@ -122,7 +124,7 @@ export function scanTransactions(fileName: string, text: string): ScanResult {
   const memberNamespaces = new Set<string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (statement.moduleSpecifier.text !== MEMBER_WRITE_MODULE) continue;
+    if (!/(?:^|\/)member-write$/.test(statement.moduleSpecifier.text)) continue;
     const bindings = statement.importClause?.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings)) memberNamespaces.add(bindings.name.text);
     if (bindings && ts.isNamedImports(bindings)) {
@@ -263,6 +265,16 @@ describe("transaction client 정적 검사", () => {
     expect(result.wrapperNames).toEqual([]);
     expect(result.wrapperCallbacks).toBe(0);
     expect(result.violations.map((violation) => violation.line)).toEqual([5, 6, 7, 8]);
+  });
+
+  it("자기 차례를 기다리게 되는 중첩 회원 저장을 잡는다", () => {
+    const fixture = [
+      'import { writeAsMember as save } from "@/lib/member-write";',
+      'import * as members from "./member-write";',
+      "await save({ self }, async () => members.writeAsMember({ self }, async tx => tx.user.count()));",
+      "await members.writeAsMember({ self }, async () => save({ self }, async tx => tx.user.count()));",
+    ].join("\n");
+    expect(scanTransactions("fixture.ts", fixture).violations.map(v => v.line)).toEqual([3, 4]);
   });
 
   it("검사할 수 없는 형태는 통과시키지 않는다", () => {

@@ -32,6 +32,7 @@ const { tx, db, upload, remove, send, log } = vi.hoisted(() => {
     userCouponGrant: { createMany: vi.fn() },
   };
   const db = {
+    product: { findUnique: vi.fn() },
     user: { findUnique: vi.fn(), findMany: vi.fn() },
     verificationCode: { findFirst: vi.fn(), updateMany: vi.fn() },
     couponIssuanceBatch: { findUnique: vi.fn() },
@@ -72,6 +73,7 @@ const withdraw = () => tx.userConsent.findMany.mockResolvedValue([{ userId: "u1"
 beforeEach(() => {
   vi.clearAllMocks();
   db.user.findUnique.mockResolvedValue(member);
+  db.product.findUnique.mockResolvedValue({ id: "p" });
   tx.$queryRaw.mockResolvedValue([{ id: member.id }]);
   tx.userConsent.findMany.mockResolvedValue([]);
   tx.user.findUnique.mockReset().mockImplementation(async ({ where }) => where.handle ? null : member);

@@ -22,13 +22,17 @@ vi.mock("@/lib/prisma", () => {
       delete: wlDelete,
       createMany: wlCreateMany,
     },
-    product: { findUnique: productFindUnique },
   };
-  return { prisma: { ...tx, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+  return { prisma: {
+    ...tx,
+    product: { findUnique: productFindUnique },
+    $transaction: vi.fn((run: (client: typeof tx) => unknown) => run(tx)),
+  } };
 });
 
 import { type NextRequest } from "next/server";
 import { GET, POST } from "./route";
+import { prisma } from "@/lib/prisma";
 
 function makeReq(method: "POST" | "GET", body?: unknown): NextRequest {
   return new Request("http://localhost/api/wishlist", {
@@ -84,7 +88,20 @@ describe("/api/wishlist", () => {
     productFindUnique.mockResolvedValue(null);
     const res = await POST(makeReq("POST", { productId: "999" }));
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, error: "존재하지 않는 상품입니다." });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(wlFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("POST 상품 확인 뒤 저장 직전에 상품이 지워져도 같은 400이다", async () => {
+    authMock.mockResolvedValue({ user: { id: "u1" } });
+    productFindUnique.mockResolvedValue({ id: "1" });
+    wlFindUnique.mockResolvedValue(null);
+    wlCreateMany.mockRejectedValueOnce({ code: "P2003" });
+    const res = await POST(makeReq("POST", { productId: "1" }));
+    expect(productFindUnique).toHaveBeenCalledBefore(vi.mocked(prisma.$transaction));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, error: "존재하지 않는 상품입니다." });
   });
 
   it("POST 없던 상품은 createMany 호출 + liked:true (toggle on)", async () => {

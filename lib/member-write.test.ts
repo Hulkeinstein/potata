@@ -84,6 +84,68 @@ describe('회원 잠금과 탈퇴 판정', () => {
 
 const rawError = (originalCode: string) => ({ code: 'P2010', meta: { driverAdapterError: { cause: { originalCode } } } });
 
+describe('연결을 잡기 전 회원별 대기', () => {
+  const queues = globalThis as typeof globalThis & { memberWriteQueues?: Map<string, Set<() => void>> };
+
+  it('확정까지 기다린 뒤 호출 순서로 시작하고 다른 회원과 본인 없는 저장은 바로 시작한다', async () => {
+    const commit = Promise.withResolvers<void>();
+    const order: string[] = [];
+    transaction.mockImplementationOnce(async run => {
+      const result = await run(tx);
+      await commit.promise;
+      return result;
+    });
+    const first = writeAsMember(members, save);
+    const second = writeAsMember(members, async () => order.push('second'));
+    const third = writeAsMember(members, async () => order.push('third'));
+    await Promise.all([writeAsMember({ self: 'A' }, save), writeAsMember({}, save)]);
+    expect(transaction).toHaveBeenCalledTimes(3);
+    expect(order).toEqual([]);
+    expect(queues.memberWriteQueues?.size).toBe(1);
+    commit.resolve();
+    await Promise.all([first, second, third]);
+    expect(order).toEqual(['second', 'third']);
+    expect(queues.memberWriteQueues?.size).toBe(0);
+  });
+
+  it('충돌 재시도까지 차례를 유지하고 앞 저장이 실패해도 다음을 진행한다', async () => {
+    const order: string[] = [];
+    const first = writeAsMember(members, async () => {
+      order.push('first');
+      if (order.length === 1) throw { code: 'P2034' };
+      throw new Error('failed');
+    });
+    const second = writeAsMember(members, async () => order.push('second'));
+    await expect(first).rejects.toThrow('failed');
+    await second;
+    expect(order).toEqual(['first', 'first', 'second']);
+    expect(queues.memberWriteQueues?.size).toBe(0);
+  });
+
+  it('10초 넘게 기다린 요청만 409로 끝내고 뒤 차례가 앞을 추월하지 않는다', async () => {
+    vi.useFakeTimers();
+    try {
+      const commit = Promise.withResolvers<void>();
+      const first = writeAsMember(members, () => commit.promise);
+      const timeout = expect(writeAsMember(members, save)).rejects.toMatchObject({ status: 409, code: 'WRITE_RETRY' });
+      await vi.advanceTimersByTimeAsync(5000);
+      const last = writeAsMember(members, save);
+      await vi.advanceTimersByTimeAsync(5001);
+      await timeout;
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(save).not.toHaveBeenCalled();
+      commit.resolve();
+      await first;
+      await expect(last).resolves.toBe('saved');
+      expect(transaction).toHaveBeenCalledTimes(2);
+      expect(queues.memberWriteQueues?.size).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe.each([
   ['P2034', { code: 'P2034' }],
   ['P2010 / 40001', rawError('40001')],

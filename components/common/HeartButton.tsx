@@ -19,39 +19,22 @@ export function HeartButton({ productId, className, iconSize = 20 }: HeartButton
     const { locale } = useLanguage();
     const text = sharedMessages[locale];
     const router = useRouter();
-    const { status } = useSession();
-    const { hasItem, toggleItem } = useWishlistStore();
-    const isLiked = hasItem(productId);
-    const isLoggedIn = status === "authenticated";
+    const { status, data } = useSession();
+    const userId = status === "authenticated" ? data?.user?.id : undefined;
+    const isLiked = useWishlistStore(state => state.items.includes(productId));
 
     const handleClick = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
 
-        if (!isLoggedIn) {
-            // Show simple toast or alert, then redirect
-            // Ideally we use a Toast component, but for now simple alert/log is fine or a custom minimal absolute overlay
+        if (!userId) {
             if (confirm(text.loginRequired)) {
                 router.push("/login");
             }
             return;
         }
 
-        // 낙관적 토글 — UI 즉시 반영
-        toggleItem(productId);
-        // 백그라운드 저장(fire-and-forget) — 실패 시 조용히 롤백
-        void fetch("/api/wishlist", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ productId }),
-        })
-            .then((res) => {
-                if (!res.ok) throw new Error(`wishlist save failed: ${res.status}`);
-            })
-            .catch((err) => {
-                console.warn("[HeartButton] 위시리스트 저장 실패, 롤백:", err);
-                toggleItem(productId); // 원복
-            });
+        void useWishlistStore.getState().toggle(productId);
     };
 
     return (

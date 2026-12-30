@@ -63,8 +63,58 @@ export async function lockMembers(
   }
 }
 
+const WAIT_LIMIT_MS = 10_000;
+type Waiters = Set<() => void>;
+// 같은 프로세스의 서로 다른 빌드 묶음도 회원마다 한 줄만 사용한다.
+const globalForWrites = globalThis as typeof globalThis & {
+  memberWriteQueues?: Map<string, Waiters>;
+};
+
+function retryError() {
+  return new MemberWriteError('Please retry your request.', 409, 'WRITE_RETRY');
+}
+
+function waitForTurn(waiters: Waiters): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const resume = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      // 포기한 자리만 빼야 앞 저장이 끝날 때까지 나머지가 기다린다.
+      waiters.delete(resume);
+      reject(retryError());
+    }, WAIT_LIMIT_MS);
+    waiters.add(resume);
+  });
+}
+
 /** 충돌 시 operation이 여러 번 호출될 수 있으므로 외부 작업은 밖에서 처리한다. */
 export async function writeAsMember<T>(members: Members, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  const { self } = members;
+  if (self === undefined) return transact(members, operation);
+
+  const queues = (globalForWrites.memberWriteQueues ??= new Map<string, Waiters>());
+  const current = queues.get(self);
+  const waiters = current ?? new Set<() => void>();
+  const started = performance.now();
+  if (current) await waitForTurn(waiters);
+  else queues.set(self, waiters);
+
+  try {
+    // 이벤트 루프가 밀리면 제한 시각이 지나도 타이머보다 먼저 차례가 올 수 있다.
+    if (current && performance.now() - started >= WAIT_LIMIT_MS) throw retryError();
+    return await transact(members, operation);
+  } finally {
+    const next = waiters.values().next().value;
+    if (next) {
+      waiters.delete(next);
+      next();
+    } else queues.delete(self);
+  }
+}
+
+async function transact<T>(members: Members, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       return await prisma.$transaction(async tx => {
@@ -75,5 +125,5 @@ export async function writeAsMember<T>(members: Members, operation: (tx: Prisma.
       if (!isWriteConflict(error)) throw error;
     }
   }
-  throw new MemberWriteError('Please retry your request.', 409, 'WRITE_RETRY');
+  throw retryError();
 }

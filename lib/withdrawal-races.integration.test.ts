@@ -94,9 +94,13 @@ async function overlap<A, B>(
   inspect?: (tx: Tx) => Promise<void>,
 ): Promise<[A, B]> {
   const transact = prisma.$transaction.bind(prisma);
+  const queues = globalThis as typeof globalThis & { memberWriteQueues?: Map<string, Set<() => void>> };
+  const original = queues.memberWriteQueues;
   let pending: Promise<PromiseSettledResult<B>> | undefined;
   let observed = false;
   const pause = async (tx: Tx) => {
+    // 두 번째 요청은 다른 서버에서 온 것처럼 분리해야 실제 DB 잠금 대기를 관찰할 수 있다.
+    queues.memberWriteQueues = new Map();
     // 첫 요청이 끝나기 전에 거절돼도 아래에서 원래 예외를 다시 받는다.
     pending = second().then(
       value => ({ status: "fulfilled", value }),
@@ -143,6 +147,7 @@ async function overlap<A, B>(
   } finally {
     spy.mockRestore();
     await pending;
+    queues.memberWriteQueues = original;
   }
 }
 

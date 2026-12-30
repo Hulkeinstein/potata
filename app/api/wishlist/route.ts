@@ -36,7 +36,14 @@ export async function GET() {
   }
 }
 
-// POST: 좋아요 토글(멱등) — 있으면 삭제(liked:false), 없으면 생성(liked:true)
+function missingProduct() {
+  return NextResponse.json(
+    { success: false, error: "존재하지 않는 상품입니다." },
+    { status: 400 }
+  );
+}
+
+// POST: 있으면 삭제(liked:false), 없으면 생성(liked:true)
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
@@ -59,19 +66,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return await writeAsMember({ self: userId }, async (tx) => {
-      // 존재하는 상품만 허용 — FK 위반(P2003)을 사용자 친화 400으로 선차단
-      const product = await tx.product.findUnique({
-        where: { id: productId },
-        select: { id: true },
-      });
-      if (!product) {
-        return NextResponse.json(
-          { success: false, error: "존재하지 않는 상품입니다." },
-          { status: 400 }
-        );
-      }
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) return missingProduct();
 
+    return await writeAsMember({ self: userId }, async (tx) => {
       const existing = await tx.wishlistItem.findUnique({
         where: { userId_productId: { userId, productId } },
       });
@@ -97,6 +98,8 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const response = memberWriteErrorResponse(error);
     if (response) return response;
+    // 조회한 뒤 상품이 삭제된 경우도 같은 응답을 준다.
+    if (error && typeof error === "object" && "code" in error && error.code === "P2003") return missingProduct();
     logServerError("[wishlist POST] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
