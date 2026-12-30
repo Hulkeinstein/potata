@@ -27,6 +27,13 @@
 - 공개 가입을 열기 전에 연결 방식을 transaction mode로 바꾼다([판매 시작 체크리스트](sales-launch-checklist.md)).
 - 시작 절차와 운영 확인 방법은 [인계 문서](handoff/2026-12-26-db-connections.md).
 
+## 12월 30일 고장 수리 — 기본 프로필 그림
+
+- 고장: 사진이 없는 회원의 기본 그림이 OOTD 글·댓글·알림·공개 프로필에서 깨진다. 외부 그림 주소의 SVG를 사이트의 사진 변환이 400으로 거부한다. 12월 30일 이 PC의 운영용 build에서 네 화면을 재현했다.
+- 근거 위치: `components/ootd/OOTDFeedCard.tsx`, `components/ootd/OOTDComments.tsx`, `components/notifications/NotificationListItem.tsx`, `app/profile/[handle]/page.tsx`. 마이페이지(`app/mypage/page.tsx`)도 같은 외부 그림에 기대므로 함께 바꾼다.
+- 시작 근거: 기존 고장 수리의 자율 처리(2026-12-30 사용자 결정, 공통 규칙 ADR 0008). 순서는 지휘 창이 정했다. 0등급, 바로 변경.
+- 하는 일: 사이트 안에서 그리는 기본 그림 하나로 바꾼다. 사진이 있는 회원의 글·댓글·알림·마이페이지는 그대로다. 공개 프로필은 전부터 모두에게 기본 그림을 쓰며, 회원 사진을 보일지는 따로 정한다.
+
 ## 12월 23~25일 회원 활동·주문 정책 정비 — 운영 반영
 
 사용자가 정한 정책 값을 PR #86~#92로 나눠 적용했고 모두 운영에 배포됐다. DB 구조·의존성·인증 설정은 바꾸지 않았다.
