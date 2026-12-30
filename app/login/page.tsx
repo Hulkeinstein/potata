@@ -106,6 +106,9 @@ function LoginContent() {
                 {/* Main Content: Social Buttons or Form */}
                 <div className="bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl p-6 shadow-2xl">
 
+                    {searchParams.get("error") && !(showEmailForm && error) && (
+                        <p role="status" className="mb-4 text-center text-sm text-white">{t.loginErrorTitle}</p>
+                    )}
                     <AnimatePresence mode="wait">
                         {!showEmailForm ? (
                             <motion.div

@@ -36,6 +36,7 @@ const nextAuth = NextAuth({
   },
   pages: {
     signIn: "/login",
+    error: "/login/error",
   },
   callbacks: {
     // Google 로그인: DB에 유저를 멱등 동기화(없으면 생성, 있으면 갱신).

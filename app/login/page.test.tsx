@@ -33,6 +33,47 @@ vi.mock("framer-motion", () => ({
 describe("LoginPage", () => {
   beforeEach(() => { signInMock.mockReset(); getSessionMock.mockReset().mockResolvedValue(null); pushMock.mockClear(); replaceMock.mockClear(); navigation.query = ""; navigation.status = "unauthenticated"; language.locale = "ko"; });
 
+  it.each([
+    ["ko", "로그인을 마치지 못했습니다.", "이메일로 로그인", "닫기"],
+    ["en", "We couldn’t complete your sign-in.", "Sign in with email", "Close"],
+  ])("%s에서 이메일 양식을 열고 닫아도 공용 안내만 한 번 표시한다", (locale, title, open, close) => {
+    language.locale = locale;
+    navigation.query = "error=OAuthCallbackError";
+    const view = render(<LoginPage />);
+    function expectNotice() {
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(view.container.innerHTML).not.toContain("OAuthCallbackError");
+    }
+    expectNotice();
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    expectNotice();
+    fireEvent.click(screen.getByRole("button", { name: close }));
+    expectNotice();
+  });
+
+  it.each(["", "error="])("오류 값이 없으면 공용 안내를 표시하지 않는다 (%s)", (query) => {
+    navigation.query = query;
+    render(<LoginPage />);
+    expect(screen.queryByText("로그인을 마치지 못했습니다.")).toBeNull();
+  });
+
+  it("이메일 실패 후 언어를 바꿔도 이메일 오류만 표시한다", async () => {
+    navigation.query = "error=OAuthCallbackError";
+    signInMock.mockResolvedValue({ error: "CredentialsSignin" });
+    const view = render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: "이메일로 로그인" }));
+    fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+    expect(await screen.findByText("이메일 또는 비밀번호가 올바르지 않습니다.")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    language.locale = "en";
+    view.rerender(<LoginPage />);
+    expect(screen.getByText("The email or password is incorrect.")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(view.container.innerHTML).not.toContain("OAuthCallbackError");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByText("We couldn’t complete your sign-in.")).toBeTruthy();
+  });
+
   it("translates the login screen when English is selected", () => {
     // Given
     language.locale = "en";
