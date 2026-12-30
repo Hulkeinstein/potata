@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), findFirst: vi.fn(), remove: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
-vi.mock("@/lib/prisma", () => ({ prisma: { oOTDComment: { findFirst: mocks.findFirst, delete: mocks.remove } } }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+    userConsent: { findMany: async () => [] },
+    $transaction(callback: (tx: unknown) => Promise<unknown>) { return callback(this); },
+    oOTDPost: { findUnique: async () => ({ userId: "owner" }) },
+    oOTDComment: { findFirst: mocks.findFirst, delete: mocks.remove },
+  },
+}));
 
 import type { NextRequest } from "next/server";
 import { DELETE } from "./route";

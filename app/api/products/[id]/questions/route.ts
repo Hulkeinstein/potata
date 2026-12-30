@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isAdmin } from "@/lib/admin";
 import type { Question, Answer, QuestionListResponse, CreateQuestionRequest } from "@/types";
@@ -161,19 +162,19 @@ export async function POST(
     if (dailyLimit) return dailyLimit;
 
     // 6. 질문 생성 — content.trim() 저장 (앞뒤 공백 제거)
-    const question = await prisma.question.create({
-      data: {
-        userId: session.user.id,
-        productId,
-        content: content.trim(),
-      },
-    });
+    const question = await writeAsMember({ self: session.user.id }, (tx) =>
+      tx.question.create({
+        data: { userId: session.user.id, productId, content: content.trim() },
+      }),
+    );
 
     // 7. 캐시 무효화 — 상품 상세 페이지 (Product 집계 변경 없음 → path만)
     revalidatePath(`/product/${productId}`);
 
     return NextResponse.json({ success: true, data: question }, { status: 201 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[questions POST] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },

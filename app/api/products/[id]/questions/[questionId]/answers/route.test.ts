@@ -25,6 +25,12 @@ vi.mock("@/lib/admin", () => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction: async (operation: (tx: unknown) => Promise<unknown>) => operation({
+      $queryRaw: async (query: { values: string[] }) => query.values.map((id) => ({ id })),
+      userConsent: { findMany: async () => [] },
+      question: { findUnique: questionFindUniqueMock },
+      answer: { create: answerCreateMock },
+    }),
     question: {
       findUnique: questionFindUniqueMock,
     },
@@ -76,7 +82,7 @@ describe("POST /api/products/[id]/questions/[questionId]/answers", () => {
     authMock.mockResolvedValue({ user: { id: "admin1", email: "a@b.com" } });
     isAdminMock.mockReturnValue(true);
     // productId 포함 — URL productId("1")와 일치하도록 보강
-    questionFindUniqueMock.mockResolvedValue({ id: "q1", productId: "1" });
+    questionFindUniqueMock.mockResolvedValue({ id: "q1", productId: "1", userId: "u1" });
     answerCreateMock.mockResolvedValue(createdAnswer);
 
     const res = await POST(

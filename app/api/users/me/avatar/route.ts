@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { removeProfileImagesByUrl, uploadProfileImage } from "@/lib/supabase-storage";
 import { normalizeImage } from "@/lib/image-normalize";
 import { isDeclaredBodyTooLarge, multipartBodyLimit, requestBodyErrorResponse } from "@/lib/request-body";
@@ -111,10 +112,11 @@ export async function POST(request: Request) {
       ext,
     });
     uploadedUrl = uploaded.publicUrl;
-    const updated = await prisma.user.updateMany({
+    const updated = await writeAsMember({ self: session.user.id }, (tx) => tx.user.updateMany({
       where: { id: session.user.id, avatar: current.avatar },
       data: { avatar: uploaded.publicUrl },
-    });
+    }));
+    uploadedUrl = null;
     if (updated.count !== 1) {
       await cleanupProfileImages(session.user.id, [uploaded.publicUrl], "concurrent-upload");
       return errorResponse("프로필 사진이 다른 요청에서 변경되었습니다. 다시 시도해 주세요.", 409);
@@ -125,6 +127,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, data: { avatar: uploaded.publicUrl } });
   } catch (error) {
     if (uploadedUrl) await cleanupProfileImages(session.user.id, [uploadedUrl], "compensation");
+    const refusal = memberWriteErrorResponse(error);
+    if (refusal) return refusal;
     logServerError("[me/avatar POST] error:", error);
     return errorResponse(INTERNAL_ERROR_MESSAGE, 503);
   }
@@ -136,16 +140,18 @@ export async function DELETE() {
   const current = await prisma.user.findUnique({ where: { id: session.user.id }, select: { avatar: true } });
   if (!current) return errorResponse("계정을 찾을 수 없습니다.", 404);
   try {
-    const updated = await prisma.user.updateMany({
+    const updated = await writeAsMember({ self: session.user.id }, (tx) => tx.user.updateMany({
       where: { id: session.user.id, avatar: current.avatar },
       data: { avatar: null },
-    });
+    }));
     if (updated.count !== 1) return errorResponse("프로필 사진이 다른 요청에서 변경되었습니다. 다시 시도해 주세요.", 409);
     if (current.avatar) {
       await cleanupProfileImages(session.user.id, [current.avatar], "delete");
     }
     return NextResponse.json({ success: true, data: { avatar: null } });
   } catch (error) {
+    const refusal = memberWriteErrorResponse(error);
+    if (refusal) return refusal;
     logServerError("[me/avatar DELETE] error:", error);
     return errorResponse("프로필 사진을 삭제하지 못했습니다.", 500);
   }

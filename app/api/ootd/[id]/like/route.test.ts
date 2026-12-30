@@ -24,18 +24,22 @@ import { POST } from "./route";
 const request = new Request("http://localhost/api/ootd/p1/like", { method: "POST" }) as NextRequest;
 const context = { params: Promise.resolve({ id: "p1" }) };
 const tx = {
+  $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+  userConsent: { findMany: async () => [] },
   oOTDPost: { findUnique: mocks.postFindUnique },
-  oOTDLike: { findUnique: mocks.likeFindUnique, create: mocks.likeCreate, delete: mocks.likeDelete, count: mocks.likeCount },
+  oOTDLike: { findUnique: mocks.likeFindUnique, create: mocks.likeCreate, delete: mocks.likeDelete, deleteMany: mocks.likeDeleteMany, count: mocks.likeCount },
   notification: { create: mocks.notificationCreate },
 };
 
-beforeEach(() => resetRateLimitsForTests());
+beforeEach(() => {
+  resetRateLimitsForTests();
+  mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+});
 
 describe("POST /api/ootd/[id]/like", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     profileGate.status.mockResolvedValue({ kind: "complete" });
-    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -108,7 +112,19 @@ describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", ()
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.auth.mockResolvedValue({ user: { id: "member" } });
+    mocks.postFindUnique.mockResolvedValue({ id: "p1", userId: "owner" });
     profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: false });
+  });
+
+  it.each(["조회 전", "잠금 중"])("글이 %s 사라져도 프로필 미완료 응답을 유지한다", async (when) => {
+    if (when === "잠금 중") mocks.postFindUnique.mockResolvedValueOnce({ userId: "owner" });
+    mocks.postFindUnique.mockResolvedValueOnce(null);
+    const response = await POST(request, context);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: false });
+    expect(mocks.likeDeleteMany).not.toHaveBeenCalled();
+    expect(mocks.likeCreate).not.toHaveBeenCalled();
+    expect(mocks.notificationCreate).not.toHaveBeenCalled();
   });
 
   it("이미 누른 좋아요는 취소할 수 있다", async () => {
@@ -118,7 +134,7 @@ describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", ()
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, data: { postId: "p1", liked: false, likeCount: 4 } });
     expect(mocks.likeDeleteMany).toHaveBeenCalledWith({ where: { userId: "member", postId: "p1" } });
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
   });
 
   it("새로 누를 수 없고 행과 알림을 만들지 않는다", async () => {
@@ -126,7 +142,7 @@ describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", ()
     const response = await POST(request, context);
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: false });
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
     expect(mocks.likeCreate).not.toHaveBeenCalled();
     expect(mocks.notificationCreate).not.toHaveBeenCalled();
   });

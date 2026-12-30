@@ -29,6 +29,10 @@ function isDirectCheck(node: ts.Node): boolean {
   if (ts.isCallExpression(node)) return ts.isIdentifier(node.expression) && node.expression.text === "Boolean" && node.arguments.some(isHash);
   if (!ts.isBinaryExpression(node)) return false;
   if (LOGICAL.has(node.operatorToken.kind)) return isHash(node.left) || isHash(node.right);
+  // 잠금 전후의 해시 값끼리 엄격히 비교하는 것은 비밀번호 유무 판단이 아니다.
+  if ((node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+       node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken) &&
+      isHash(node.left) && isHash(node.right)) return false;
   return EQUALITY.has(node.operatorToken.kind) && (isHash(node.left) || isHash(node.right));
 }
 
@@ -52,6 +56,7 @@ function sourceFiles(dir: string): string[] {
 
 describe("비밀번호 유무 판단 정적 검사", () => {
   it.each([
+    'const a = user.passwordHash !== "";', "const a = null !== user.passwordHash;", "const a = passwordHash === undefined;",
     'const a = user?.passwordHash ? "PASSWORD" : "GOOGLE";', "if (!user.passwordHash) return;", "if (user.passwordHash) run();",
     "const a = !!user.passwordHash;", "const a = Boolean(user.passwordHash);", "const a = user && user.passwordHash;",
     "const a = passwordHash || other;", "const a = user.passwordHash === null;", "const a = undefined != passwordHash;", "const a = (user.passwordHash!) ? 1 : 2;",
@@ -59,6 +64,7 @@ describe("비밀번호 유무 판단 정적 검사", () => {
     expect(findDirectChecks("fixture.ts", code)).not.toEqual([]);
   });
   it.each([
+    "const changed = member.passwordHash !== confirmed.passwordHash;", "const same = entry.passwordHash === pending.passwordHash;",
     'const a = passwordHash ?? "";', "const a = existing ? { passwordHash: null } : {};", "type A = { passwordHash?: string | null };",
     "run(user.passwordHash!);", "const a = hasPassword(user.passwordHash) ? 1 : 2;", "const a = { select: { passwordHash: true } };",
   ])("통과시킨다: %s", (code) => {

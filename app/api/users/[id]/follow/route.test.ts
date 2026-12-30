@@ -58,17 +58,22 @@ function makeReq(body?: Record<string, unknown>): NextRequest {
   } as unknown as NextRequest;
 }
 
-beforeEach(() => resetRateLimitsForTests());
+const tx = {
+  $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+  userConsent: { findMany: async () => [] },
+  follow: { findUnique: followFindUniqueMock, deleteMany: followDeleteManyMock, createMany: followCreateManyMock, count: followCountMock },
+  notification: { create: notificationCreateMock },
+};
+
+beforeEach(() => {
+  resetRateLimitsForTests();
+  transactionMock.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+});
 
 describe("POST /api/users/[id]/follow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     profileGate.status.mockResolvedValue({ kind: "complete" });
-    const tx = {
-      follow: { findUnique: followFindUniqueMock, deleteMany: followDeleteManyMock, createMany: followCreateManyMock, count: followCountMock },
-      notification: { create: notificationCreateMock },
-    };
-    transactionMock.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
   });
 
   // ── 인증 ────────────────────────────────────────────────────────────────
@@ -227,6 +232,20 @@ describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원",
     vi.clearAllMocks();
     authMock.mockResolvedValue({ user: { id: "member" } });
     profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: true });
+    userFindUniqueMock.mockResolvedValue({ id: "target1" });
+  });
+
+  it("없는 회원을 팔로우해도 프로필 미완료 응답을 유지한다", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(null);
+    transactionMock.mockImplementation(async (action) => action({
+      ...tx, $queryRaw: async () => [{ id: "member" }],
+    }));
+    const response = await POST(makeReq(), makeParams("gone"));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: true });
+    expect(followDeleteManyMock).not.toHaveBeenCalled();
+    expect(followCreateManyMock).not.toHaveBeenCalled();
+    expect(notificationCreateMock).not.toHaveBeenCalled();
   });
 
   it("이미 한 팔로우는 취소할 수 있다", async () => {
@@ -236,7 +255,7 @@ describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원",
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { targetUserId: "target1", following: false, followerCount: 2 } });
     expect(followDeleteManyMock).toHaveBeenCalledWith({ where: { followerId: "member", followingId: "target1" } });
-    expect(transactionMock).not.toHaveBeenCalled();
+    expect(transactionMock).toHaveBeenCalledTimes(1);
   });
 
   it("새로 팔로우할 수 없고 행과 알림을 만들지 않는다", async () => {
@@ -244,7 +263,7 @@ describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원",
     const res = await POST(makeReq(), makeParams("target1"));
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: true });
-    expect(transactionMock).not.toHaveBeenCalled();
+    expect(transactionMock).toHaveBeenCalledTimes(1);
     expect(followCreateManyMock).not.toHaveBeenCalled();
     expect(notificationCreateMock).not.toHaveBeenCalled();
   });

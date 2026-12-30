@@ -19,6 +19,7 @@ const {
   removeMock,
   isAdminMock,
 } = vi.hoisted(() => {
+  const reviewFindUniqueMock = vi.fn();
   const reviewUpsertMock = vi.fn();
   const reviewDeleteMock = vi.fn();
   const reviewAggregateMock = vi.fn();
@@ -26,7 +27,10 @@ const {
 
   // $transaction: 콜백 실행형 — tx(txMock)를 전달해 콜백을 실제로 호출
   const txMock = {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+    userConsent: { findMany: async () => [] },
     review: {
+      findUnique: reviewFindUniqueMock,
       upsert: reviewUpsertMock,
       delete: reviewDeleteMock,
       aggregate: reviewAggregateMock,
@@ -46,7 +50,7 @@ const {
     revalidatePathMock: vi.fn(),
     reviewFindFirstMock: vi.fn(),
     reviewFindManyMock: vi.fn(),
-    reviewFindUniqueMock: vi.fn(),
+    reviewFindUniqueMock,
     reviewUpsertMock,
     reviewDeleteMock,
     productFindUniqueMock: vi.fn(),

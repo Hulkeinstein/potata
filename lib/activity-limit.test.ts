@@ -18,6 +18,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }
 vi.mock("@/lib/supabase-storage", () => ({ removeOOTDImagesByUrl: vi.fn() }));
 vi.mock("@/lib/prisma", () => {
   const client = {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map(id => ({ id })),
+    userConsent: { findMany: async () => [] },
     oOTDPost: { findUnique: mocks.postFind, update: mocks.postUpdate },
     oOTDComment: { create: mocks.commentCreate },
     question: { findUnique: mocks.questionFind, create: mocks.questionCreate, update: mocks.questionUpdate, delete: mocks.questionDelete },

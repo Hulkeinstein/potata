@@ -13,7 +13,10 @@ const { db, requestHeaders } = vi.hoisted(() => {
   return { db: { findUnique: vi.fn(), updateMany: vi.fn() }, requestHeaders: { current: new Headers() } };
 });
 vi.mock("next/headers", () => ({ headers: async () => requestHeaders.current }));
-vi.mock("@/lib/prisma", () => ({ prisma: { user: db } }));
+vi.mock("@/lib/prisma", () => {
+  const tx = { user: db, $queryRaw: async () => [{ id: "u1" }], userConsent: { findMany: async () => [] } };
+  return { prisma: { user: db, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+});
 
 import { POST as changePassword } from "@/app/api/users/me/password/route";
 import { GET as security } from "@/app/api/users/me/security/route";
@@ -171,6 +174,17 @@ describe("account security API", () => {
     db.updateMany.mockResolvedValue({ count: 0 });
     const changed = await send(changePassword, await signedIn("B"), byPassword);
     expect([changed.status, (await changed.json()).code]).toEqual([409, "ACCOUNT_CHANGED"]);
+  });
+
+  it.each([
+    { name: "비밀번호 변경", route: changePassword },
+    { name: "전체 로그아웃", route: revoke },
+  ])("$name 저장 충돌이 계속되면 409를 반환한다", async ({ route }) => {
+    db.updateMany.mockRejectedValue({ code: "P2034" });
+    const response = await send(route, await signedIn(), byPassword);
+    expect(db.updateMany).toHaveBeenCalledTimes(4);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ success: false, code: "WRITE_RETRY", error: expect.any(String) });
   });
 
   it("answers 500 and logs only the kind of a storage failure", async () => {

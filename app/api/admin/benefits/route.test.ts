@@ -22,6 +22,7 @@ vi.mock("@/lib/benefits/admin-service", () => ({
 
 import { GET, POST } from "./route";
 import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
+import { MemberWriteError } from "@/lib/member-write";
 
 const post = (body: unknown, cookie?: string) => POST(new Request("http://localhost/api/admin/benefits", { method: "POST", body: JSON.stringify(body), ...(cookie ? { headers: { cookie } } : {}) }));
 
@@ -75,6 +76,16 @@ describe("admin benefits route", () => {
     expect(mocks.issue).toHaveBeenCalledWith("admin-1", expect.objectContaining({ confirmedCount: 7, idempotencyKey: "issue-1" }));
   });
 
+
+  it.each([
+    { action: "ISSUE", service: mocks.issue, input: { campaignId: "c1", audience: "ALL_VERIFIED_USERS", confirmedCount: 7, confirmedToken: "preview-token" } },
+    { action: "GRANT_POINTS", service: mocks.grant, input: { email: "member@example.com", amount: 100 } },
+  ])("$action 저장 충돌이 계속되면 409를 반환한다", async ({ action, service, input }) => {
+    service.mockRejectedValueOnce(new MemberWriteError("Please retry your request.", 409, "WRITE_RETRY"));
+    const response = await post({ action, ...input, reason: "pilot", idempotencyKey: "retry-1", reauthPassword: "qa-password" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ success: false, code: "WRITE_RETRY", error: "Please retry your request." });
+  });
 
   it("Google proof는 본문이 아니라 쿠키에서 읽는다", async () => {
     mocks.deactivateCampaign.mockResolvedValue({ id: "c1" });

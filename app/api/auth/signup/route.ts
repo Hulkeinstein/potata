@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { sendVerificationEmail } from "@/lib/email";
 import {
@@ -14,6 +15,7 @@ import { isLegalSignupReady } from "@/lib/onboarding";
 import { PASSWORD_HASH_COST } from "@/lib/password";
 import { findPasswordProblem } from "@/lib/password-policy";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
+import { MemberWriteError, memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import type { SignupRequest } from "@/types";
 import { isJsonRequest, readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
@@ -78,50 +80,48 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error }, { status: 400 });
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
+    const findApplicant = () => prisma.user.findUnique({
+      where: { email }, select: { id: true, emailVerified: true },
     });
-
-    if (existingUser?.emailVerified) {
-      return NextResponse.json(
-        { success: false, error: "이미 가입된 이메일입니다. 로그인해주세요." },
-        { status: 409 }
-      );
-    }
+    const existingUser = await findApplicant();
+    const conflict = () => NextResponse.json(
+      { success: false, error: "이미 가입된 이메일입니다. 로그인해주세요." },
+      { status: 409 }
+    );
+    if (existingUser?.emailVerified) return conflict();
 
     const code = generateVerificationCode();
     const expiresAt = new Date(Date.now() + VERIFICATION_EXPIRY_MS);
     const passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
 
-    const [, , entry] = await prisma.$transaction([
-      prisma.user.upsert({
-        where: { email },
-        // passwordHash는 User가 아니라 VerificationCode에만 둔다. 인증 전 계정에 비밀번호를
-        // 심어두면, 그 이메일 주인이 나중에 Google로 로그인해 emailVerified가 true가 되는 순간
-        // 남의 비밀번호로 로그인할 수 있게 된다(계정 탈취). 인증 성공 시 verify가 심는다.
-        // 기존 계정은 그대로 둔다 — 위에서 확인한 뒤 다른 경로로 인증됐을 수 있다.
-        // 빈 객체로 두면 조회와 생성이 나뉘어 동시 가입이 충돌하므로 같은 값을 다시 쓴다.
-        update: { email },
-        create: {
-          email,
-          name,
-          emailVerified: false,
-        },
-      }),
-      // 유효한 대기 기록은 같은 이메일이라도 남긴다 — 가입을 시작한 브라우저마다 자기 기록을 이어서 쓴다.
-      prisma.verificationCode.deleteMany({
+    const savePending = async (tx: Prisma.TransactionClient) => {
+      // 인증 전 비밀번호는 해당 브라우저의 대기 기록에만 둔다.
+      await tx.verificationCode.deleteMany({
         where: { expiresAt: { lt: new Date(Date.now() - SIGNUP_PENDING_TTL_MS) } },
-      }),
-      prisma.verificationCode.create({
-        data: {
-          email,
-          name,
-          passwordHash,
-          code,
-          expiresAt,
-        },
-      }),
-    ]);
+      });
+      return tx.verificationCode.create({ data: { email, name, passwordHash, code, expiresAt } });
+    };
+    const createApplicant = () => writeAsMember({}, async (tx) => {
+      // 동시 가입으로 먼저 생긴 계정은 건드리지 않고 새 transaction에서 잠근다.
+      const created = await tx.user.createMany({
+        data: [{ email, name, emailVerified: false }], skipDuplicates: true,
+      });
+      return created.count ? savePending(tx) : null;
+    });
+    const saveForApplicant = (userId: string) => writeAsMember({ self: userId }, async (tx) => {
+      const current = await tx.user.findUnique({
+        where: { id: userId }, select: { email: true, emailVerified: true },
+      });
+      if (current?.email !== email || current.emailVerified) return null;
+      return savePending(tx);
+    });
+
+    let entry = existingUser ? await saveForApplicant(existingUser.id) : await createApplicant();
+    if (!entry && !existingUser) {
+      const concurrent = await findApplicant();
+      if (concurrent && !concurrent.emailVerified) entry = await saveForApplicant(concurrent.id);
+    }
+    if (!entry) return conflict();
 
     const emailResult = await sendVerificationEmail(email, code);
     if (!emailResult.success) {
@@ -141,6 +141,11 @@ export async function POST(req: NextRequest) {
     response.cookies.set(SIGNUP_PENDING_COOKIE, createSignupPendingToken(entry.id), signupPendingCookieOptions("set"));
     return response;
   } catch (error) {
+    if (error instanceof MemberWriteError && error.code === "MEMBER_GONE") {
+      return NextResponse.json({ success: false, error: "다시 회원가입을 시도해주세요." }, { status: 409 });
+    }
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     // Prisma unique 제약 위반(P2002) — 동시 가입 경쟁 최종 방어
     if (
       error instanceof Error &&

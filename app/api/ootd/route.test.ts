@@ -18,6 +18,9 @@ const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Respons
 vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+    userConsent: { findMany: async () => [] },
+    $transaction(callback: (tx: unknown) => Promise<unknown>) { return callback(this); },
     oOTDPost: { create: postCreate, findMany: postFindMany, count: postCount },
     product: { findMany: productFindMany },
   },

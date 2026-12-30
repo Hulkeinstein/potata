@@ -12,7 +12,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user: { findUnique: mocks.findUnique, update: mocks.update, updateMany: mocks.updateMany } },
+  prisma: {
+    user: { findUnique: mocks.findUnique, update: mocks.update },
+    $transaction: (action: (tx: unknown) => Promise<unknown>) => action({
+      $queryRaw: async () => [{ id: "owner" }, { id: "rate-limited-owner" }],
+      userConsent: { findMany: async () => [] },
+      user: { updateMany: mocks.updateMany },
+    }),
+  },
 }));
 vi.mock("@/lib/supabase-storage", () => ({
   uploadProfileImage: mocks.upload,

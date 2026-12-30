@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), updateMany: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
-vi.mock("@/lib/prisma", () => ({ prisma: { notification: { updateMany: mocks.updateMany } } }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+    userConsent: { findMany: async () => [] },
+    $transaction(callback: (tx: unknown) => Promise<unknown>) { return callback(this); },
+    notification: { updateMany: mocks.updateMany },
+  },
+}));
 
 import { PATCH } from "./route";
 

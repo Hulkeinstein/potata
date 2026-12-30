@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), orderFirst: vi.fn(), orderClaim: vi.fn(), attemptFirst: vi.fn(), attemptFind: vi.fn(), attemptCreate: vi.fn(), attemptUpdate: vi.fn(), eventFind: vi.fn(), eventOutside: vi.fn(), eventCreate: vi.fn(), release: vi.fn() }));
-vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: mocks.transaction, paymentAttempt: { findFirst: mocks.attemptFirst }, paymentEvent: { findUnique: mocks.eventOutside } } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: mocks.transaction, paymentEvent: { findUnique: mocks.eventOutside } } }));
 vi.mock('@/lib/order-service', () => ({ releaseInTransaction: mocks.release }));
 import { beginPaymentAttempt, bindProviderPayment, processVerifiedPaymentEvent } from './payment-service';
 const order = { id: 'order1', userId: 'user1', total: 130, currency: 'AED', status: 'PENDING', reservationStatus: 'ACTIVE', reservationExpiresAt: new Date('2099-01-01'), paymentAttempt: null };
 const attempt = { id: 'attempt1', orderId: order.id, provider: 'qa_psp', externalPaymentId: 'pi-1', amountMinor: 13000, currency: 'AED', status: 'PENDING', order };
 const event = { provider: 'qa_psp', eventId: 'evt-1', attemptId: attempt.id, externalPaymentId: 'pi-1', amountMinor: 13000, currency: 'AED', kind: 'SUCCEEDED' };
-const tx = { order: { findFirst: mocks.orderFirst, updateMany: mocks.orderClaim }, paymentAttempt: { findUnique: mocks.attemptFind, create: mocks.attemptCreate, update: mocks.attemptUpdate }, paymentEvent: { findUnique: mocks.eventFind, create: mocks.eventCreate } };
+const tx = { $queryRaw: vi.fn(), userConsent: { findMany: vi.fn() }, order: { findFirst: mocks.orderFirst, updateMany: mocks.orderClaim }, paymentAttempt: { findFirst: mocks.attemptFirst, findUnique: mocks.attemptFind, create: mocks.attemptCreate, update: mocks.attemptUpdate }, paymentEvent: { findUnique: mocks.eventFind, create: mocks.eventCreate } };
 beforeEach(() => {
   vi.resetAllMocks(); vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'true');
+  tx.$queryRaw.mockImplementation(({ values }) => [{ id: values[0] }]); tx.userConsent.findMany.mockResolvedValue([]);
   mocks.transaction.mockImplementation(operation => operation(tx)); mocks.orderFirst.mockResolvedValue(order);
   mocks.attemptFind.mockResolvedValue(attempt); mocks.attemptCreate.mockImplementation(({ data }) => Promise.resolve({ id: attempt.id, ...data })); mocks.attemptUpdate.mockImplementation(({ data }) => Promise.resolve({ ...attempt, ...data }));
   mocks.eventFind.mockResolvedValue(null); mocks.orderClaim.mockResolvedValue({ count: 1 }); mocks.eventCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'event1', ...data }));
@@ -17,6 +18,8 @@ afterEach(() => vi.unstubAllEnvs());
 describe('payment attempt lifecycle', () => {
   it('creates a server amount snapshot in minor units', async () => {
     expect(await beginPaymentAttempt('user1', order.id, 'qa_psp')).toMatchObject({ amountMinor: 13000, currency: 'AED' });
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.userConsent.findMany);
+    expect(tx.userConsent.findMany).toHaveBeenCalledBefore(mocks.orderFirst);
     expect(mocks.orderFirst).toHaveBeenCalledWith({ where: { id: order.id, userId: 'user1' }, include: { paymentAttempt: true } });
   });
   it('blocks creation before any DB call when commerce is closed', async () => {

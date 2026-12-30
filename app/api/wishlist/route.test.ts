@@ -12,8 +12,10 @@ const { authMock, wlFindMany, wlFindUnique, wlDelete, wlCreateMany, productFindU
   }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
+vi.mock("@/lib/prisma", () => {
+  const tx = {
+    $queryRaw: async () => [{ id: "u1" }],
+    userConsent: { findMany: async () => [] },
     wishlistItem: {
       findMany: wlFindMany,
       findUnique: wlFindUnique,
@@ -21,8 +23,9 @@ vi.mock("@/lib/prisma", () => ({
       createMany: wlCreateMany,
     },
     product: { findUnique: productFindUnique },
-  },
-}));
+  };
+  return { prisma: { ...tx, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+});
 
 import { type NextRequest } from "next/server";
 import { GET, POST } from "./route";

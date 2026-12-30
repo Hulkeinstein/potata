@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db, onboardingOpen } = vi.hoisted(() => ({ db: { findUnique: vi.fn(), updateMany: vi.fn() }, onboardingOpen: { current: false } }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/prisma", () => ({ prisma: { user: db } }));
+vi.mock("@/lib/prisma", () => {
+  const tx = { user: db, $queryRaw: async () => [{ id: "u1" }], userConsent: { findMany: async () => [] } };
+  return { prisma: { user: db, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+});
 vi.mock("@/lib/prelaunch-access", () => ({ canCompleteOnboarding: () => onboardingOpen.current }));
 
 import { changePassword, getAccountSecurity, revokeSessions, type Confirmation } from "./account-security";

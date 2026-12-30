@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { readSignInId } from "./sign-in-id";
+import { readSignInId, readSignInWithStamp } from "./sign-in-id";
 
 const SECRET = "sign-in-id-test-secret";
 const PLAIN = "authjs.session-token";
@@ -18,6 +18,28 @@ beforeEach(() => {
   vi.stubEnv("NEXTAUTH_SECRET", "");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("readSignInWithStamp", () => {
+  it.each([PLAIN, SECURE])("%s에서 같은 회원의 로그인 식별자와 표식을 함께 읽는다", async (name) => {
+    const headers = cookies(`${name}=${await seal(token({ sessionStamp: "stamp" }), name)}`);
+    expect(await readSignInWithStamp(headers, "u1")).toEqual({ signInId: "sign-in-1", sessionStamp: "stamp" });
+    expect(await readSignInWithStamp(headers, "u2")).toBeNull();
+  });
+
+  it.each([undefined, "", 123])("표식이 잘못돼도 기존 식별자 조회는 유지한다 (%#)", async (sessionStamp) => {
+    const headers = cookies(`${PLAIN}=${await seal(token({ sessionStamp }))}`);
+    expect(await readSignInWithStamp(headers, "u1")).toBeNull();
+    expect(await readSignInId(headers, "u1")).toBe("sign-in-1");
+  });
+
+  it("다른 cookie의 표식을 가져와 섞지 않는다", async () => {
+    const headers = cookies(
+      `${SECURE}=${await seal(token(), SECURE)}`,
+      `${PLAIN}=${await seal(token({ signInId: "other", sessionStamp: "stamp" }))}`,
+    );
+    expect(await readSignInWithStamp(headers, "u1")).toBeNull();
+  });
+});
 
 describe("readSignInId", () => {
   it.each([PLAIN, SECURE])("reads the identifier from %s", async (name) => {

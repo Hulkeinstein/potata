@@ -1,6 +1,7 @@
 import { MAX_OPTION_QUANTITY } from "@/lib/order-contract";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import { getProductById } from "@/lib/products";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
@@ -90,35 +91,34 @@ export async function PUT(req: NextRequest) {
       merged.set(key, { productId, size, color, quantity: (prev?.quantity ?? 0) + quantity });
     }
 
-    let lines = [...merged.values()];
+    return await writeAsMember({ self: userId }, async (tx) => {
+      let lines = [...merged.values()];
 
-    // 존재하는 상품만 저장(삭제된 상품 라인 무시 — FK 위반 방지)
-    if (lines.length > 0) {
-      const ids = [...new Set(lines.map((l) => l.productId))];
-      const existing = await prisma.product.findMany({
-        where: { id: { in: ids }, isActive: true },
-        include: { variants: true },
-      });
-      const products = new Map(existing.map((product) => [product.id, product]));
-      lines = lines.flatMap((line) => {
-        const product = products.get(line.productId);
-        if (!product) return [];
-        if (product.variants === undefined) return [{ ...line, quantity: Math.min(line.quantity, MAX_OPTION_QUANTITY) }];
-        const variant = findPurchasableVariant(product.variants, { ...line, quantity: 1 });
-        return variant ? [{ ...line, quantity: Math.min(line.quantity, variant.stock, MAX_OPTION_QUANTITY) }] : [];
-      });
-    }
+      // 존재하는 상품만 저장(삭제된 상품 라인 무시 — FK 위반 방지)
+      if (lines.length > 0) {
+        const ids = [...new Set(lines.map((l) => l.productId))];
+        const existing = await tx.product.findMany({
+          where: { id: { in: ids }, isActive: true },
+          include: { variants: true },
+        });
+        const products = new Map(existing.map((product) => [product.id, product]));
+        lines = lines.flatMap((line) => {
+          const product = products.get(line.productId);
+          if (!product) return [];
+          if (product.variants === undefined) return [{ ...line, quantity: Math.min(line.quantity, MAX_OPTION_QUANTITY) }];
+          const variant = findPurchasableVariant(product.variants, { ...line, quantity: 1 });
+          return variant ? [{ ...line, quantity: Math.min(line.quantity, variant.stock, MAX_OPTION_QUANTITY) }] : [];
+        });
+      }
 
-    // 전체 교체(트랜잭션): 본인 cart 비우고 새로 생성
-    await prisma.$transaction([
-      prisma.cartItem.deleteMany({ where: { userId } }),
-      ...(lines.length > 0
-        ? [prisma.cartItem.createMany({ data: lines.map((l) => ({ userId, ...l })) })]
-        : []),
-    ]);
+      await tx.cartItem.deleteMany({ where: { userId } });
+      if (lines.length) await tx.cartItem.createMany({ data: lines.map((l) => ({ userId, ...l })) });
 
-    return NextResponse.json({ success: true, data: { count: lines.length } }, { status: 200 });
+      return NextResponse.json({ success: true, data: { count: lines.length } }, { status: 200 });
+    });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[cart PUT] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },

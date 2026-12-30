@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
 import { limitActivity } from "@/lib/activity-limit";
 import { logServerError } from "@/lib/server-log";
@@ -24,16 +25,10 @@ export async function POST(
     // 프로필 설정을 마친 회원만 새로 팔로우할 수 있다. 이미 한 팔로우는 언제든 취소할 수 있다.
     const profile = await getProfileStatus(followerId);
     const profileBlock = profileStatusResponse(profile);
-    if (profileBlock) {
-      if (profile.kind === "missing") return profileBlock;
-      const removed = await prisma.follow.deleteMany({ where: { followerId, followingId: targetId } });
-      if (removed.count === 0) return profileBlock;
-      const followerCount = await prisma.follow.count({ where: { followingId: targetId } });
-      return NextResponse.json({ success: true, data: { targetUserId: targetId, following: false, followerCount } });
-    }
+    if (profileBlock && profile.kind === "missing") return profileBlock;
 
     // self-follow 차단
-    if (followerId === targetId) {
+    if (!profileBlock && followerId === targetId) {
       return NextResponse.json(
         { success: false, error: "자기 자신을 팔로우할 수 없습니다." },
         { status: 400 }
@@ -46,16 +41,25 @@ export async function POST(
       select: { id: true },
     });
     if (!targetUser) {
-      return NextResponse.json(
+      return profileBlock ?? NextResponse.json(
         { success: false, error: "사용자를 찾을 수 없습니다." },
         { status: 404 }
       );
+    }
+    const members = { self: followerId, others: [targetUser.id] };
+    if (profileBlock) {
+      return await writeAsMember(members, async (tx) => {
+        const removed = await tx.follow.deleteMany({ where: { followerId, followingId: targetId } });
+        if (removed.count === 0) return profileBlock;
+        const followerCount = await tx.follow.count({ where: { followingId: targetId } });
+        return NextResponse.json({ success: true, data: { targetUserId: targetId, following: false, followerCount } });
+      });
     }
 
     const activityLimit = (await limitActivity("follow", followerId)) ?? (await limitActivity("followOnUser", followerId, targetId));
     if (activityLimit) return activityLimit;
 
-    const state = await prisma.$transaction(async (tx) => {
+    const state = await writeAsMember(members, async (tx) => {
       const pair = { followerId, followingId: targetId };
       const existing = await tx.follow.findUnique({
         where: { followerId_followingId: pair },
@@ -91,6 +95,8 @@ export async function POST(
       { status: 200 }
     );
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[follow toggle] error:", error);
     return NextResponse.json(
       { success: false, error: "팔로우 상태를 변경하지 못했습니다." },

@@ -21,7 +21,13 @@ const context = { params: Promise.resolve({ id: "p1" }) };
 const getRequest = (cursor?: string) => new Request(`http://localhost/api/ootd/p1/comments${cursor ? `?cursor=${cursor}` : ""}`) as NextRequest;
 const postRequest = (body: string) => new Request("http://localhost/api/ootd/p1/comments", { method: "POST", headers: { "content-type": "application/json" }, body }) as NextRequest;
 const row = { id: "c1", postId: "p1", content: "Nice", createdAt: new Date("2026-01-01T00:00:00Z"), user: { id: "u1", name: "A", handle: "a", avatar: null } };
-const tx = { oOTDComment: { create: mocks.commentCreate }, notification: { create: mocks.notificationCreate } };
+const tx = {
+  $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+  userConsent: { findMany: async () => [] },
+  oOTDPost: { findUnique: mocks.postFindUnique },
+  oOTDComment: { create: mocks.commentCreate },
+  notification: { create: mocks.notificationCreate },
+};
 
 describe("/api/ootd/[id]/comments", () => {
   beforeEach(() => {

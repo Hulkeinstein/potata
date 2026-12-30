@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { isAdmin } from "@/lib/admin";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
@@ -63,31 +64,35 @@ export async function POST(
     }
 
     // 6. 질문 존재 확인 + URL productId와 실제 리소스 부모 일치 검증
-    const question = await prisma.question.findUnique({
+    const query = {
       where: { id: questionId },
-      select: { id: true, productId: true },
+      select: { userId: true, productId: true },
+    } as const;
+    const question = await prisma.question.findUnique(query);
+    const answer = await writeAsMember({
+      self: session.user.id,
+      others: question ? [question.userId] : [],
+    }, async (tx) => {
+      const current = await tx.question.findUnique(query);
+      if (!question || question.productId !== productId || !current ||
+          current.productId !== productId || current.userId !== question.userId) return null;
+      return tx.answer.create({
+        data: { questionId, userId: session.user.id, content: content.trim() },
+      });
     });
-    // 질문이 없거나 URL productId와 실제 productId 불일치 → 404 (존재 누출 방지)
-    if (!question || question.productId !== productId) {
+    if (!answer) {
       return NextResponse.json(
         { success: false, error: "질문을 찾을 수 없습니다." },
         { status: 404 },
       );
     }
 
-    // 7. 답변 생성 — session.user.id + URL param만 신뢰
-    const answer = await prisma.answer.create({
-      data: {
-        questionId,
-        userId: session.user.id,
-        content: content.trim(),
-      },
-    });
-
     revalidatePath(`/product/${productId}`);
 
     return NextResponse.json({ success: true, data: answer }, { status: 201 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[answers POST] error:", error);
     return NextResponse.json(
       { success: false, error: "답변 처리 중 오류가 발생했습니다." },

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
 import { limitActivity } from "@/lib/activity-limit";
@@ -11,52 +12,6 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 function isUniqueConflict(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
-
-async function readLikeState(userId: string, postId: string) {
-  return prisma.$transaction(async (tx) => {
-    const [like, likeCount] = await Promise.all([
-      tx.oOTDLike.findUnique({ where: { userId_postId: { userId, postId } }, select: { id: true } }),
-      tx.oOTDLike.count({ where: { postId } }),
-    ]);
-    return { liked: like !== null, likeCount };
-  });
-}
-
-async function createLike(userId: string, postId: string, recipientId: string) {
-  return prisma.$transaction(async (tx) => {
-    const like = await tx.oOTDLike.create({ data: { userId, postId }, select: { id: true } });
-    if (recipientId !== userId) {
-      await tx.notification.create({
-        data: { recipientId, actorId: userId, postId, type: "LIKE", sourceLikeId: like.id },
-      });
-    }
-  });
-}
-
-async function toggleLike(userId: string, postId: string) {
-  return prisma.$transaction(async (tx) => {
-    const post = await tx.oOTDPost.findUnique({
-      where: { id: postId },
-      select: { id: true, userId: true },
-    });
-    if (!post) return { kind: "missing" } as const;
-    const existing = await tx.oOTDLike.findUnique({
-      where: { userId_postId: { userId, postId } },
-      select: { id: true },
-    });
-    if (existing) {
-      await tx.oOTDLike.delete({ where: { id: existing.id } });
-      return { kind: "unliked" } as const;
-    }
-    const like = await tx.oOTDLike.create({ data: { userId, postId }, select: { id: true } });
-    if (post.userId !== userId) {
-      await tx.notification.create({
-        data: { recipientId: post.userId, actorId: userId, postId, type: "LIKE", sourceLikeId: like.id },
-      });
-    }
-    return { kind: "liked" } as const;
-  });
 }
 
 export async function POST(_request: NextRequest, { params }: RouteContext) {
@@ -71,56 +26,68 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     // 프로필 설정을 마친 회원만 새로 누를 수 있다. 이미 누른 좋아요는 언제든 취소할 수 있다.
     const profile = await getProfileStatus(userId);
     const profileBlock = profileStatusResponse(profile);
-    if (profileBlock) {
-      if (profile.kind === "missing") return profileBlock;
-      const removed = await prisma.oOTDLike.deleteMany({ where: { userId, postId } });
-      if (removed.count === 0) return profileBlock;
-      const likeCount = await prisma.oOTDLike.count({ where: { postId } });
-      return NextResponse.json({ success: true, data: { postId, liked: false, likeCount } });
+    if (profileBlock && profile.kind === "missing") return profileBlock;
+    if (!profileBlock) {
+      const activityLimit = (await limitActivity("like", userId)) ?? (await limitActivity("likeOnPost", userId, postId));
+      if (activityLimit) return activityLimit;
     }
 
-    const activityLimit = (await limitActivity("like", userId)) ?? (await limitActivity("likeOnPost", userId, postId));
-    if (activityLimit) return activityLimit;
+    const lookup = { where: { id: postId }, select: { userId: true } };
+    const post = await prisma.oOTDPost.findUnique(lookup);
+    const missing = () => profileBlock ?? NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+    if (!post) return missing();
+    const recipientId = post.userId;
 
-    // 존재하는 게시물만 좋아요 가능
-    let outcome: { readonly kind: "missing" | "liked" | "unliked" };
-    try {
-      outcome = await toggleLike(userId, postId);
-    } catch (error) {
-      if (!isUniqueConflict(error)) throw error;
-      const state = await readLikeState(userId, postId);
-      if (state.liked) {
-        return NextResponse.json({ success: true, data: { postId, ...state } });
-      }
-      try {
-        const post = await prisma.oOTDPost.findUnique({
-          where: { id: postId },
-          select: { id: true, userId: true },
+    // 중복 충돌 뒤에는 이미 저장된 좋아요를 다시 취소하지 않는다.
+    const applyLike = (mode: "toggle" | "ensure" | "read") =>
+      writeAsMember({ self: userId, others: [recipientId] }, async (tx) => {
+        const current = await tx.oOTDPost.findUnique(lookup);
+        if (!current || current.userId !== recipientId) return missing();
+
+        const state = async (liked: boolean) => {
+          const likeCount = await tx.oOTDLike.count({ where: { postId } });
+          return NextResponse.json({ success: true, data: { postId, liked, likeCount } });
+        };
+        if (profileBlock) {
+          const removed = await tx.oOTDLike.deleteMany({ where: { userId, postId } });
+          return removed.count === 0 ? profileBlock : state(false);
+        }
+
+        const existing = await tx.oOTDLike.findUnique({
+          where: { userId_postId: { userId, postId } },
+          select: { id: true },
         });
-        if (!post) {
-          return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+        if (existing) {
+          if (mode !== "toggle") return state(true);
+          await tx.oOTDLike.delete({ where: { id: existing.id } });
+          return state(false);
         }
-        await createLike(userId, postId, post.userId);
-        outcome = { kind: "liked" };
-      } catch (retryError) {
-        if (!isUniqueConflict(retryError)) throw retryError;
-        const finalState = await readLikeState(userId, postId);
-        if (finalState.liked) {
-          return NextResponse.json({ success: true, data: { postId, ...finalState } });
+        if (mode === "read") {
+          return NextResponse.json(
+            { success: false, error: "좋아요 처리 중 충돌이 발생했습니다. 다시 시도해 주세요." },
+            { status: 409 },
+          );
         }
-        return NextResponse.json(
-          { success: false, error: "좋아요 처리 중 충돌이 발생했습니다. 다시 시도해 주세요." },
-          { status: 409 },
-        );
+        const like = await tx.oOTDLike.create({ data: { userId, postId }, select: { id: true } });
+        if (recipientId !== userId) {
+          await tx.notification.create({
+            data: { recipientId, actorId: userId, postId, type: "LIKE", sourceLikeId: like.id },
+          });
+        }
+        return state(true);
+      });
+
+    for (const mode of ["toggle", "ensure"] as const) {
+      try {
+        return await applyLike(mode);
+      } catch (error) {
+        if (profileBlock || !isUniqueConflict(error)) throw error;
       }
     }
-
-    if (outcome.kind === "missing") {
-      return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
-    }
-    const likeCount = await prisma.oOTDLike.count({ where: { postId } });
-    return NextResponse.json({ success: true, data: { postId, liked: outcome.kind === "liked", likeCount } });
+    return await applyLike("read");
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[ootd like] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

@@ -10,7 +10,12 @@ const { authMock, postFindUnique, postUpdate, postDelete, removeMock } = vi.hois
 
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { oOTDPost: { findUnique: postFindUnique, update: postUpdate, delete: postDelete } },
+  prisma: {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+    userConsent: { findMany: async () => [] },
+    $transaction(callback: (tx: unknown) => Promise<unknown>) { return callback(this); },
+    oOTDPost: { findUnique: postFindUnique, update: postUpdate, delete: postDelete },
+  },
 }));
 vi.mock("@/lib/supabase-storage", () => ({
   removeOOTDImagesByUrl: removeMock,

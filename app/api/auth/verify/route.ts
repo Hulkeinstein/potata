@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { isLegalSignupReady } from "@/lib/onboarding";
+import { MemberWriteError, memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 import type { VerifyEmailRequest } from "@/types";
@@ -16,6 +17,13 @@ import { readSignupPendingId, SIGNUP_PENDING_COOKIE, SIGNUP_PENDING_TTL_MS, sign
 const VERIFY_WINDOW_MS = 10 * 60 * 1000;
 // 여러 사람이 한 IP를 함께 쓰는 통신사가 있어 넉넉히 둔다. 가입 1건당 한도는 대기 기록의 attempts가 맡는다.
 const VERIFY_LIMIT_PER_IP = 60;
+
+function missing() {
+  return NextResponse.json(
+    { success: false, error: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요." },
+    { status: 404 }
+  );
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -61,12 +69,7 @@ export async function POST(req: NextRequest) {
     const resendable = entry !== null && entry.attempts < MAX_VERIFICATION_ATTEMPTS
       && entry.createdAt.getTime() + SIGNUP_PENDING_TTL_MS > now.getTime();
 
-    if (!entry || (expired && !resendable)) {
-      return NextResponse.json(
-        { success: false, error: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요." },
-        { status: 404 }
-      );
-    }
+    if (!entry || (expired && !resendable)) return missing();
 
     // 만료된 기록은 남긴다 — 같은 브라우저가 재발송으로 이어서 쓴다.
     if (expired) {
@@ -82,6 +85,8 @@ export async function POST(req: NextRequest) {
       data: { attempts: { increment: 1 } },
     });
     if (claimed.count !== 1) {
+      // 시도 횟수를 쓰기 전에 탈퇴로 대기 기록이 사라질 수 있다.
+      if (!await prisma.verificationCode.findFirst({ where: { id: entry.id, email } })) return missing();
       return NextResponse.json(
         { success: false, error: "인증 시도 횟수를 초과했습니다. 다시 회원가입을 시도해주세요.", tooManyAttempts: true },
         { status: 429 }
@@ -95,10 +100,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.$transaction(async (tx) => {
+    const applicant = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (!applicant) return missing();
+
+    const user = await writeAsMember({ self: applicant.id }, async (tx) => {
+      const current = await tx.user.findUnique({ where: { id: applicant.id }, select: { email: true } });
+      if (current?.email !== email) return missing();
+      // 다른 요청도 시도 횟수를 쓸 수 있으므로 인증할 기록과 비밀번호만 대조한다.
+      const pending = await tx.verificationCode.findFirst({ where: { id: entry.id, email } });
+      if (!pending || pending.code !== entry.code || pending.passwordHash !== entry.passwordHash) return missing();
+
       // 아직 인증되지 않은 계정만 확정한다. 이미 인증된 계정의 비밀번호와 이름은 바꾸지 않는다.
       const confirmed = await tx.user.updateMany({
-        where: { email, emailVerified: false },
+        where: { id: applicant.id, email, emailVerified: false },
         data: { name: entry.name, passwordHash: entry.passwordHash, emailVerified: true },
       });
       if (confirmed.count !== 1) return null;
@@ -110,15 +124,13 @@ export async function POST(req: NextRequest) {
       return tx.user.findUniqueOrThrow({ where: { email } });
     });
 
+    if (user instanceof NextResponse) return user;
     if (!user) {
       return NextResponse.json(
         { success: false, error: "이미 가입된 이메일입니다. 로그인해주세요." },
         { status: 409 }
       );
     }
-
-    // 로그에 이메일 원문을 남기지 않는다 — 로그 열람자에게 가입자 명단이 그대로 노출된다.
-    console.log(`[AUTH] User verified: ${user.id}`);
 
     const response = NextResponse.json({
       success: true,
@@ -133,6 +145,9 @@ export async function POST(req: NextRequest) {
     response.cookies.set(SIGNUP_PENDING_COOKIE, "", signupPendingCookieOptions("clear"));
     return response;
   } catch (error) {
+    if (error instanceof MemberWriteError && error.code === "MEMBER_GONE") return missing();
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[verify] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },

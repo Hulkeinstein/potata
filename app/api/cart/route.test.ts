@@ -14,18 +14,21 @@ const {
   ciDeleteMany: vi.fn(),
   ciCreateMany: vi.fn(),
   productFindMany: vi.fn(),
-  txMock: vi.fn(async (arr: unknown) => arr),
+  txMock: vi.fn(),
   getProductByIdMock: vi.fn(),
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
+vi.mock("@/lib/prisma", () => {
+  const tx = {
+    $queryRaw: async () => [{ id: "u1" }],
+    userConsent: { findMany: async () => [] },
     cartItem: { findMany: ciFindMany, deleteMany: ciDeleteMany, createMany: ciCreateMany },
     product: { findMany: productFindMany },
-    $transaction: txMock,
-  },
-}));
+  };
+  txMock.mockImplementation((run) => run(tx));
+  return { prisma: { ...tx, $transaction: txMock } };
+});
 vi.mock("@/lib/products", () => ({ getProductById: getProductByIdMock }));
 
 import { type NextRequest } from "next/server";
@@ -54,7 +57,6 @@ function makeReq(method: "PUT" | "GET", body?: unknown): NextRequest {
 describe("/api/cart", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    txMock.mockImplementation(async (arr: unknown) => arr);
   });
 
   it.each([

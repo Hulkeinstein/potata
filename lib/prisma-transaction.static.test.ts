@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "..");
 const SCAN_DIRS = ["app", "lib"];
 const CLIENT_MODULE = "@/lib/prisma";
+const MEMBER_WRITE_MODULE = "@/lib/member-write";
 const DEFAULT_CLIENT_NAME = "prisma";
 // 마지막 db 인자를 빠뜨리면 바깥 client로 조회하는 함수와, db까지 채운 인자 수.
 const DB_ARGUMENT_COUNTS: ReadonlyMap<string, number> = new Map([["assertOrderAllowed", 3]]);
@@ -24,6 +25,7 @@ type ScanResult = {
   readonly directCallbacks: number;
   readonly wrapperNames: string[];
   readonly wrapperCallbacks: number;
+  readonly memberCallbacks: number;
 };
 type FunctionLike = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction | ts.MethodDeclaration;
 
@@ -115,6 +117,26 @@ export function scanTransactions(fileName: string, text: string): ScanResult {
     visit(callback.body);
   };
 
+  // 가져온 함수가 파일 안의 감싼 함수 검사를 대신하지 않도록 따로 센다.
+  const memberWrites = new Set<string>();
+  const memberNamespaces = new Set<string>();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (statement.moduleSpecifier.text !== MEMBER_WRITE_MODULE) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) memberNamespaces.add(bindings.name.text);
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        if ((element.propertyName ?? element.name).text === "writeAsMember") memberWrites.add(element.name.text);
+      }
+    }
+  }
+  const isMemberWrite = (expression: ts.Expression): boolean => {
+    if (ts.isIdentifier(expression)) return memberWrites.has(expression.text);
+    return ts.isPropertyAccessExpression(expression) && expression.name.text === "writeAsMember"
+      && ts.isIdentifier(expression.expression) && memberNamespaces.has(expression.expression.text);
+  };
+
   // 1) transaction을 직접 여는 곳: callback이면 본문 검사, 감싼 함수면 이름 수집.
   const wrapperNames = new Set<string>();
   let directCallbacks = 0;
@@ -141,8 +163,15 @@ export function scanTransactions(fileName: string, text: string): ScanResult {
 
   // 2) 감싼 함수를 부르는 곳: 넘긴 callback 본문 검사.
   let wrapperCallbacks = 0;
+  let memberCallbacks = 0;
   const visitWrapperCalls = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && wrapperNames.has(node.expression.text)) {
+    if (ts.isCallExpression(node) && isMemberWrite(node.expression)) {
+      const operation = node.arguments[1];
+      if (operation && isCallback(operation)) {
+        memberCallbacks += 1;
+        checkCallback(operation);
+      } else report(node, "검사할 수 없는 transaction 호출 형태");
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && wrapperNames.has(node.expression.text)) {
       const callbacks = node.arguments.filter(isCallback);
       if (callbacks.length === 0) report(node, "검사할 수 없는 transaction 호출 형태");
       wrapperCallbacks += callbacks.length;
@@ -152,7 +181,7 @@ export function scanTransactions(fileName: string, text: string): ScanResult {
   };
   visitWrapperCalls(source);
 
-  return { violations, directCallbacks, wrapperNames: [...wrapperNames], wrapperCallbacks };
+  return { violations, directCallbacks, wrapperNames: [...wrapperNames], wrapperCallbacks, memberCallbacks };
 }
 
 function scanRepository(): Map<string, ScanResult> {
@@ -216,6 +245,24 @@ describe("transaction client 정적 검사", () => {
     expect(result.wrapperNames).toEqual(["transact", "serializable"]);
     expect(result.wrapperCallbacks).toBe(3);
     expect(result.violations.map((violation) => violation.line)).toEqual([7, 8]);
+  });
+
+  it("다른 파일에서 가져온 writeAsMember도 같은 기준으로 검사한다", () => {
+    const fixture = [
+      IMPORT,
+      'import { writeAsMember, writeAsMember as save } from "@/lib/member-write";',
+      'import * as members from "@/lib/member-write";',
+      "await writeAsMember({ self }, async (tx) => tx.user.count());",
+      "await writeAsMember({ self }, async (tx) => prisma.user.count());",
+      "await save({ self }, async (tx) => assertOrderAllowed(self, input));",
+      "await members.writeAsMember({ self }, async (tx) => prisma.order.count());",
+      "await save({ self }, namedOperation);",
+    ].join("\n");
+    const result = scanTransactions("fixture.ts", fixture);
+    expect(result.memberCallbacks).toBe(4);
+    expect(result.wrapperNames).toEqual([]);
+    expect(result.wrapperCallbacks).toBe(0);
+    expect(result.violations.map((violation) => violation.line)).toEqual([5, 6, 7, 8]);
   });
 
   it("검사할 수 없는 형태는 통과시키지 않는다", () => {

@@ -13,17 +13,22 @@ const {
 
 vi.mock("@/auth", () => ({ auth: authMock }));
 const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
-vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
+vi.mock("@/lib/onboarding-gate", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/onboarding-gate")>(),
+  requireCompletedProfile: profileGate.require,
+}));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: {
-      findUnique: userFindUniqueMock,
-      update: userUpdateMock,
-    },
+    $transaction: vi.fn((action: (tx: unknown) => Promise<unknown>) => action({
+      $queryRaw: async () => [{ id: "user1" }, { id: "honest_user" }, { id: "member" }],
+      userConsent: { findMany: async () => [] },
+      user: { findUnique: userFindUniqueMock, update: userUpdateMock },
+    })),
   },
 }));
 
 import { PATCH } from "./route";
+import { prisma } from "@/lib/prisma";
 import type { NextRequest } from "next/server";
 import { MAX_JSON_BODY_BYTES } from "@/lib/request-body";
 
@@ -97,7 +102,7 @@ describe("PATCH /api/users/me/handle", () => {
   it("이미 handle 보유(non-null) → 409 변경 불가, update 미호출", async () => {
     authMock.mockResolvedValue({ user: { id: "user1" } });
     // 1st findUnique: 본인 handle 조회 → 이미 set
-    userFindUniqueMock.mockResolvedValueOnce({ handle: "existing_handle" });
+    userFindUniqueMock.mockResolvedValueOnce({ handle: "existing_handle", onboardingCompletedAt: new Date() });
 
     const res = await PATCH(makeReq({ handle: "new_handle" }));
     expect(res.status).toBe(409);
@@ -114,7 +119,7 @@ describe("PATCH /api/users/me/handle", () => {
   it("handle 중복(findUnique hit, 다른 유저) → 409", async () => {
     authMock.mockResolvedValue({ user: { id: "user1" } });
     // 1st findUnique: 본인 handle 조회 → null(미설정)
-    userFindUniqueMock.mockResolvedValueOnce({ handle: null });
+    userFindUniqueMock.mockResolvedValueOnce({ handle: null, onboardingCompletedAt: new Date() });
     // 2nd findUnique: target handle 체크 → 다른 유저가 보유
     userFindUniqueMock.mockResolvedValueOnce({ id: "other_user" });
 
@@ -132,7 +137,7 @@ describe("PATCH /api/users/me/handle", () => {
   it("update 중 P2002(경쟁 조건) → 409", async () => {
     authMock.mockResolvedValue({ user: { id: "user1" } });
     // 1st findUnique: 본인 handle 조회 → null(미설정)
-    userFindUniqueMock.mockResolvedValueOnce({ handle: null });
+    userFindUniqueMock.mockResolvedValueOnce({ handle: null, onboardingCompletedAt: new Date() });
     // 2nd findUnique: target handle 체크 → 충돌 없음
     userFindUniqueMock.mockResolvedValueOnce(null);
     const p2002Error = Object.assign(new Error("Unique constraint failed"), {
@@ -152,7 +157,7 @@ describe("PATCH /api/users/me/handle", () => {
   it("정상: auth ok, validateHandle ok, findUnique miss → update 호출 + 200", async () => {
     authMock.mockResolvedValue({ user: { id: "user1" } });
     // 1st findUnique: 본인 handle 조회 → null(미설정)
-    userFindUniqueMock.mockResolvedValueOnce({ handle: null });
+    userFindUniqueMock.mockResolvedValueOnce({ handle: null, onboardingCompletedAt: new Date() });
     // 2nd findUnique: target handle 체크 → 중복 없음
     userFindUniqueMock.mockResolvedValueOnce(null);
     userUpdateMock.mockResolvedValue({ id: "user1", handle: "cool_handle" });
@@ -177,7 +182,7 @@ describe("PATCH /api/users/me/handle", () => {
     // session user = "honest_user"
     authMock.mockResolvedValue({ user: { id: "honest_user" } });
     // 1st findUnique: 본인 handle 조회 → null(미설정)
-    userFindUniqueMock.mockResolvedValueOnce({ handle: null });
+    userFindUniqueMock.mockResolvedValueOnce({ handle: null, onboardingCompletedAt: new Date() });
     // 2nd findUnique: target handle 체크 → 중복 없음
     userFindUniqueMock.mockResolvedValueOnce(null);
     userUpdateMock.mockResolvedValue({ id: "honest_user", handle: "legit_handle" });
@@ -209,6 +214,7 @@ describe("PATCH /api/users/me/handle — 프로필 완료 확인", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
     expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(req.bodyUsed).toBe(false);
     expect(userFindUniqueMock).not.toHaveBeenCalled();
     expect(userUpdateMock).not.toHaveBeenCalled();

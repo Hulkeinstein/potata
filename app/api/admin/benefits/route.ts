@@ -6,6 +6,7 @@ import { parseAdminCommand } from "@/lib/benefits/admin-command";
 import { AdminReauthRateLimitError, verifyAdminReauth } from "@/lib/benefits/admin-reauth";
 import { consumeGoogleStepUp } from "@/lib/benefits/admin-step-up";
 import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
+import { memberWriteErrorResponse } from "@/lib/member-write";
 import { hasPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
@@ -61,6 +62,8 @@ export async function POST(request: Request) {
       case "REVERSE_POINTS": return NextResponse.json({ success: true, data: await reversePoints(gate.userId, command) });
     }
   } catch (error) {
+    const refusal = memberWriteErrorResponse(error);
+    if (refusal) return refusal;
     if (error instanceof AdminReauthRateLimitError) return NextResponse.json({ success: false, error: "관리자 재인증 시도가 제한되었습니다." }, { status: 429, headers: { "Retry-After": "300" } });
     if (error instanceof BenefitInputError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     logServerError("[admin benefits] error", error);

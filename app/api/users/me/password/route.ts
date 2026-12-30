@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { changePassword } from "@/lib/account-security";
 import { accountSecurityErrorResponse, readAccountRequest } from "@/lib/account-security-api";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
+import { memberWriteErrorResponse } from "@/lib/member-write";
 import { requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
 
@@ -15,6 +16,8 @@ export async function POST(req: Request) {
     const result = await changePassword({ ...account, newPassword: body.newPassword });
     return result.ok ? NextResponse.json({ success: true }) : accountSecurityErrorResponse(result.error);
   } catch (error) {
+    const refusal = memberWriteErrorResponse(error);
+    if (refusal) return refusal;
     logServerError("[me/password] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

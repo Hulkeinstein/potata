@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { uploadOOTDImage, removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { POST_PHOTO_FORMAT, normalizeImage, type NormalizedImage } from "@/lib/image-normalize";
@@ -128,28 +129,38 @@ export async function POST(req: NextRequest) {
       return postError("OOTD_DAILY_LIMIT", `게시물은 하루 ${OOTD_DAILY_LIMIT}개까지 올릴 수 있습니다.`, 429);
     }
 
-    // 4. 업로드 + DB 생성 — 어느 쪽이 실패해도 올라간 파일을 보상 삭제 후 re-throw(최상위 catch가 500)
     const imageUrls: string[] = [];
+    let post;
     try {
       for (const photo of photos) {
         const { publicUrl } = await uploadOOTDImage(userId, photo);
         imageUrls.push(publicUrl);
       }
-      const post = await prisma.oOTDPost.create({
-        data: {
-          userId,
-          imageUrls,
-          caption,
-          products: { create: productIds.map((productId) => ({ productId })) },
-        },
-        select: { id: true },
+      post = await writeAsMember({ self: userId }, async (tx) => {
+        // 업로드 중 다른 요청이 마지막 보관 자리를 쓸 수 있다.
+        if ((await tx.oOTDPost.count({ where: { userId } })) >= OOTD_STORED_LIMIT) return null;
+        return tx.oOTDPost.create({
+          data: {
+            userId,
+            imageUrls,
+            caption,
+            products: { create: productIds.map((productId) => ({ productId })) },
+          },
+          select: { id: true },
+        });
       });
-      return NextResponse.json({ success: true, data: { id: post.id } }, { status: 200 });
-    } catch (saveError) {
-      await removeOOTDImagesByUrl(imageUrls).catch((cleanupError) => logServerWarn("[ootd POST] compensation cleanup failed", cleanupError)); // 고아 파일 방지(보상)
-      throw saveError;
+    } finally {
+      if (!post) {
+        await removeOOTDImagesByUrl(imageUrls).catch((cleanupError) => logServerWarn("[ootd POST] compensation cleanup failed", cleanupError));
+      }
     }
+    if (!post) {
+      return postError("OOTD_STORED_LIMIT", `게시물은 ${OOTD_STORED_LIMIT}개까지 보관할 수 있습니다.`, 409);
+    }
+    return NextResponse.json({ success: true, data: { id: post.id } }, { status: 200 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[ootd POST] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

@@ -2,9 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { isAdmin } from "@/lib/admin";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
+
+function answerQuery(answerId: string) {
+  return {
+    where: { id: answerId },
+    select: { questionId: true, question: { select: { productId: true, userId: true } } },
+  } as const;
+}
+
+type AnswerTarget = { questionId: string; question: { productId: string; userId: string } } | null;
+
+function matchesAnswer(before: AnswerTarget, after: AnswerTarget, questionId: string, productId: string) {
+  return before?.questionId === questionId && before.question.productId === productId &&
+    after?.questionId === questionId && after.question.productId === productId &&
+    before.question.userId === after.question.userId;
+}
 
 // PATCH: 답변 수정 — admin only
 // 보안 게이트: auth(401) → isAdmin(403) → 답변 존재(404) → content 검증(400) → update → revalidate → 200
@@ -64,37 +80,33 @@ export async function PATCH(
     }
 
     // 6. 답변 존재 확인 + 경로 정합 검증 (answerId→questionId, question→productId 부모 체인)
-    const existing = await prisma.answer.findUnique({
-      where: { id: answerId },
-      select: {
-        id: true,
-        questionId: true,
-        question: { select: { productId: true } },
-      },
+    const query = answerQuery(answerId);
+    const existing = await prisma.answer.findUnique(query);
+    const updated = await writeAsMember({
+      self: session.user.id,
+      others: existing ? [existing.question.userId] : [],
+    }, async (tx) => {
+      const current = await tx.answer.findUnique(query);
+      if (!matchesAnswer(existing, current, questionId, productId)) return null;
+      return tx.answer.update({
+        where: { id: answerId },
+        data: { content: content.trim() },
+      });
     });
-    // 없거나 URL questionId·productId와 실제 부모 불일치 → 404 (존재 누출 방지)
-    if (
-      !existing ||
-      existing.questionId !== questionId ||
-      existing.question.productId !== productId
-    ) {
+    if (!updated) {
       return NextResponse.json(
         { success: false, error: "답변을 찾을 수 없습니다." },
         { status: 404 },
       );
     }
 
-    // 7. 답변 내용 업데이트
-    const updated = await prisma.answer.update({
-      where: { id: answerId },
-      data: { content: content.trim() },
-    });
-
     // 8. 캐시 무효화 — 상품 상세 페이지
     revalidatePath(`/product/${productId}`);
 
     return NextResponse.json({ success: true, data: updated }, { status: 200 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[answers PATCH] error:", error);
     return NextResponse.json(
       { success: false, error: "답변 처리 중 오류가 발생했습니다." },
@@ -131,34 +143,31 @@ export async function DELETE(
     const { id: productId, questionId, answerId } = await params;
 
     // 4. 답변 존재 확인 + 경로 정합 검증 (answerId→questionId, question→productId 부모 체인)
-    const existing = await prisma.answer.findUnique({
-      where: { id: answerId },
-      select: {
-        id: true,
-        questionId: true,
-        question: { select: { productId: true } },
-      },
+    const query = answerQuery(answerId);
+    const existing = await prisma.answer.findUnique(query);
+    const deleted = await writeAsMember({
+      self: session.user.id,
+      others: existing ? [existing.question.userId] : [],
+    }, async (tx) => {
+      const current = await tx.answer.findUnique(query);
+      if (!matchesAnswer(existing, current, questionId, productId)) return null;
+      await tx.answer.delete({ where: { id: answerId } });
+      return true;
     });
-    // 없거나 URL questionId·productId와 실제 부모 불일치 → 404 (존재 누출 방지)
-    if (
-      !existing ||
-      existing.questionId !== questionId ||
-      existing.question.productId !== productId
-    ) {
+    if (!deleted) {
       return NextResponse.json(
         { success: false, error: "답변을 찾을 수 없습니다." },
         { status: 404 },
       );
     }
 
-    // 5. 답변 삭제
-    await prisma.answer.delete({ where: { id: answerId } });
-
     // 6. 캐시 무효화 — 상품 상세 페이지
     revalidatePath(`/product/${productId}`);
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[answers DELETE] error:", error);
     return NextResponse.json(
       { success: false, error: "답변 처리 중 오류가 발생했습니다." },

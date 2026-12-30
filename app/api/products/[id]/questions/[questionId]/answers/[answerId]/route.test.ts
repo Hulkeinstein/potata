@@ -27,6 +27,11 @@ vi.mock("@/lib/admin", () => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction: async (operation: (tx: unknown) => Promise<unknown>) => operation({
+      $queryRaw: async (query: { values: string[] }) => query.values.map((id) => ({ id })),
+      userConsent: { findMany: async () => [] },
+      answer: { findUnique: answerFindUniqueMock, update: answerUpdateMock, delete: answerDeleteMock },
+    }),
     answer: {
       findUnique: answerFindUniqueMock,
       update: answerUpdateMock,
@@ -90,7 +95,7 @@ describe("PATCH /api/products/[id]/questions/[questionId]/answers/[answerId]", (
     authMock.mockResolvedValue({ user: { id: "admin1", email: "a@b.com" } });
     isAdminMock.mockReturnValue(true);
     // questionId·question.productId 포함 — URL params와 일치하도록 보강
-    answerFindUniqueMock.mockResolvedValue({ id: "a1", questionId: "q1", question: { productId: "1" } });
+    answerFindUniqueMock.mockResolvedValue({ id: "a1", questionId: "q1", question: { productId: "1", userId: "u1" } });
     answerUpdateMock.mockResolvedValue(updatedAnswer);
 
     const res = await PATCH(
@@ -232,7 +237,7 @@ describe("DELETE /api/products/[id]/questions/[questionId]/answers/[answerId]", 
     authMock.mockResolvedValue({ user: { id: "admin1", email: "a@b.com" } });
     isAdminMock.mockReturnValue(true);
     // questionId·question.productId 포함 — URL params와 일치하도록 보강
-    answerFindUniqueMock.mockResolvedValue({ id: "a1", questionId: "q1", question: { productId: "1" } });
+    answerFindUniqueMock.mockResolvedValue({ id: "a1", questionId: "q1", question: { productId: "1", userId: "u1" } });
     answerDeleteMock.mockResolvedValue(undefined);
 
     const res = await DELETE(
