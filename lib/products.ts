@@ -10,6 +10,7 @@
  */
 
 import { unstable_cache } from "next/cache";
+import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
 import type { Product, ProductCategory, CreateProductInput } from "@/types";
 import type { Product as PrismaProduct, ProductVariant as PrismaProductVariant } from "@prisma/client";
@@ -28,6 +29,14 @@ const NEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 등록 1주일 이내 = NEW
 const BEST_MIN_RATING = 4.8;   // BEST: 별점 임계값(조정 가능)
 const BEST_MIN_REVIEWS = 100;  // BEST: 최소 리뷰수(소수 리뷰 5점 배제)
 
+// NOTE: Next.js가 캐시 갱신을 등록하지 못해도 응답 뒤 조회가 끝날 때까지 서버를 유지한다.
+// Prisma 조회가 중복 실행되지 않도록 하나의 Promise를 공유하고, 등록한 쪽에서만 실패를 처리한다.
+function keepProductQueryAlive<T>(query: PromiseLike<T>): Promise<T> {
+  const result = Promise.resolve(query);
+  waitUntil(result.catch(() => undefined));
+  return result;
+}
+
 /**
  * HOT 랭킹: 조회수 상위 4개 id.
  * products 캐시와 독립(30분 주기 갱신) — 조회 증가가 카탈로그 캐시를 깨지 않게 분리.
@@ -35,12 +44,12 @@ const BEST_MIN_REVIEWS = 100;  // BEST: 최소 리뷰수(소수 리뷰 5점 배�
  */
 export const getHotProductIds = unstable_cache(
   async (): Promise<string[]> => {
-    const rows = await prisma.product.findMany({
+    const rows = await keepProductQueryAlive(prisma.product.findMany({
       where: { isActive: true, viewCount: { gte: 1 } },
       orderBy: { viewCount: "desc" },
       take: 4,
       select: { id: true },
-    });
+    }));
     return rows.map((r) => r.id);
   },
   ["hot-product-ids"],
@@ -93,7 +102,11 @@ export function toAppProduct(p: ProductWithVariants, hotIds?: Set<string>): Prod
  * HOT 랭킹 캐시(hot-products)와 독립 분리: 조회수 갱신이 이 캐시를 건드리지 않음.
  */
 export const getCachedProductRows = unstable_cache(
-  async () => prisma.product.findMany({ where: { isActive: true }, include: { variants: true }, orderBy: { createdAt: "asc" } }),
+  async () => keepProductQueryAlive(prisma.product.findMany({
+    where: { isActive: true },
+    include: { variants: true },
+    orderBy: { createdAt: "asc" },
+  })),
   ["all-product-rows"],
   { tags: ["products"] }
 );
