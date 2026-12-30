@@ -20,6 +20,9 @@ describe("OOTDComments", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Expand comments (1)" }));
     expect(await screen.findByText("멋진 룩이에요")).toBeTruthy();
+    const author = screen.getByRole("link", { name: "Mina" });
+    expect(author.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(author.querySelector("img")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Collapse comments" }));
     fireEvent.click(screen.getByRole("button", { name: "Expand comments (1)" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -34,7 +37,7 @@ describe("OOTDComments", () => {
   });
 
   it("댓글 작성 성공 시 목록과 개수를 갱신하고 중복 제출을 막는다", async () => {
-    const created = { ...page.data.items[0], id: "c2", content: "새 댓글" };
+    const created = { ...page.data.items[0], id: "c2", content: "새 댓글", author: { ...page.data.items[0].author, avatar: "/mina.png" } };
     let resolvePost: ((value: Response) => void) | undefined;
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { items: [], nextCursor: null } }), { status: 200 }))
@@ -49,6 +52,8 @@ describe("OOTDComments", () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     resolvePost?.(new Response(JSON.stringify({ success: true, data: created }), { status: 201 }));
     expect(await screen.findByText("새 댓글")).toBeTruthy();
+    const photo = screen.getByRole("link", { name: "Mina" }).querySelector("img");
+    expect(new URL(photo!.src).searchParams.get("url")).toBe("/mina.png");
     expect(onCountChange).toHaveBeenCalledWith(1);
   });
 

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Heart, Trash2 } from "lucide-react";
 import { OOTDComments } from "./OOTDComments";
+import { DefaultAvatar } from "@/components/common/DefaultAvatar";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { socialMessages } from "@/lib/i18n/social-messages";
 import type { OOTDFeedItem } from "@/types";
@@ -29,9 +30,11 @@ export function OOTDFeedCard({
   const t = socialMessages[locale];
   const cover = item.imageUrls[0];
   const shopProduct = item.products[0];
-  const avatarSeed = item.author.handle ?? item.author.id;
-  const avatar =
-    item.author.avatar ?? `https://api.dicebear.com/7.x/avataaars/svg?seed=${avatarSeed}`;
+  const avatar = item.author.avatar ? (
+    <Image src={item.author.avatar} alt={t.avatar} width={24} height={24} />
+  ) : (
+    <DefaultAvatar label={t.avatar} className="w-full h-full" />
+  );
 
   return (
     <div className="break-inside-avoid relative group rounded-xl overflow-hidden bg-zinc-900 mb-4 border border-white/5 hover:border-purple-500/50 transition-colors">
@@ -84,14 +87,14 @@ export function OOTDFeedCard({
           className="absolute top-2 left-2 flex items-center gap-2 hover:opacity-80 transition-opacity"
         >
           <div className="w-6 h-6 rounded-full bg-zinc-800 overflow-hidden border border-white/20">
-            <Image src={avatar} alt={t.avatar} width={24} height={24} />
+            {avatar}
           </div>
           <span className="text-xs font-bold text-white drop-shadow-md">{item.author.name}</span>
         </Link>
       ) : (
         <div className="absolute top-2 left-2 flex items-center gap-2">
           <div className="w-6 h-6 rounded-full bg-zinc-800 overflow-hidden border border-white/20">
-            <Image src={avatar} alt={t.avatar} width={24} height={24} />
+            {avatar}
           </div>
           <span className="text-xs font-bold text-white drop-shadow-md">{item.author.name}</span>
         </div>

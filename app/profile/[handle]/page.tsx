@@ -1,4 +1,5 @@
 import { AccountText } from "@/components/mypage/AccountText";
+import { DefaultAvatar } from "@/components/common/DefaultAvatar";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { auth } from "@/auth";
@@ -13,7 +14,6 @@ interface ProfilePageProps {
  * 공개 프로필 페이지 — server component, 비로그인 공개(middleware matcher 미포함).
  *
  * URL: /profile/[handle]  (@handle 표기는 UI에서만)
- * dicebear seed=handle — 7.x 버전 일관(mypage의 seed=name과 구별)
  */
 export default async function ProfilePage({ params }: ProfilePageProps) {
   // Next 15+ params Promise → await 필수
@@ -35,15 +35,10 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
 
         {/* 프로필 헤더 */}
         <div className="flex items-start gap-6 mb-10">
-          {/* dicebear 아바타 — seed=handle, 7.x 버전 일관 */}
+          {/* 회원 사진의 공개 여부가 정해지기 전까지 모두에게 기본 그림을 표시한다. */}
           <div className="relative w-24 h-24 rounded-full p-[2px] bg-linear-to-r from-brand-neon to-purple-500 flex-shrink-0">
             <div className="relative w-full h-full rounded-full overflow-hidden bg-black border-2 border-black">
-              <Image
-                src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${handle}`}
-                alt={profile.name}
-                fill
-                className="object-cover"
-              />
+              <DefaultAvatar label={profile.name} className="w-full h-full" />
             </div>
           </div>
 

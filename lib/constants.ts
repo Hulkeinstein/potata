@@ -18,7 +18,6 @@ export const PAGINATION = {
 // 이미지 설정
 export const IMAGE = {
   PLACEHOLDER: '/images/placeholder.jpg',
-  AVATAR_PLACEHOLDER: 'https://api.dicebear.com/7.x/avataaars/svg',
   QUALITY: 80,
 } as const;
 

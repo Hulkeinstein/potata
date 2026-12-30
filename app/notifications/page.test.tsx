@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import NotificationsPage from "./page";
 
-vi.mock("next/image", () => ({ default: ({ alt = "", ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => <span role="img" aria-label={alt} data-src={String(props.src ?? "")} /> }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 const notification = { id: "n1", type: "COMMENT", readAt: null, createdAt: "2026-08-21T00:00:00Z", actor: { id: "u2", name: "Jin", handle: "jin", avatar: null }, post: { id: "p1", imageUrl: null, caption: "오늘의 룩" } };
@@ -19,6 +18,9 @@ describe("NotificationsPage", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { updatedCount: 1 } }), { status: 200 }));
     render(<NotificationsPage />);
     expect(await screen.findByText(/commented on your look/)).toBeTruthy();
+    const entry = screen.getByRole("link", { name: /commented on your look/ });
+    expect(entry.firstElementChild?.matches('svg[aria-hidden="true"]')).toBe(true);
+    expect(entry.querySelector("img")).toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: "PATCH" });
     expect(screen.queryByText("Unread")).toBeNull();
@@ -51,14 +53,16 @@ describe("NotificationsPage", () => {
   });
 
   it("팔로우 알림을 공개 프로필 링크로 표시한다", async () => {
+    const withPhoto = { ...followNotification, actor: { ...followNotification.actor, avatar: "/mina.png" } };
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { items: [followNotification], nextCursor: null, unreadCount: 1 } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { items: [withPhoto], nextCursor: null, unreadCount: 1 } }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { updatedCount: 1 } }), { status: 200 }));
 
     render(<NotificationsPage />);
 
     const link = await screen.findByRole("link", { name: /Mina followed you/ });
     expect(link.getAttribute("href")).toBe("/profile/mina%20style");
+    expect(new URL(link.querySelector("img")!.src).searchParams.get("url")).toBe("/mina.png");
     expect(screen.queryByText(/commented on your look|liked your look/)).toBeNull();
   });
 

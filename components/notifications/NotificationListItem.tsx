@@ -1,5 +1,6 @@
 "use client";
 import { useAccountMessage, useAccountDateLocale } from "@/components/mypage/AccountText";
+import { DefaultAvatar } from "@/components/common/DefaultAvatar";
 import Image from "next/image";
 import Link from "next/link";
 import { Heart, MessageCircle, UserPlus } from "lucide-react";
@@ -13,7 +14,11 @@ export function NotificationListItem({ item }: NotificationListItemProps) {
   const t = useAccountMessage();
   const dateLocale = useAccountDateLocale();
   const unread = item.readAt === null;
-  const avatar = item.actor.avatar ?? `https://api.dicebear.com/7.x/avataaars/svg?seed=${item.actor.handle ?? item.actor.id}`;
+  const avatar = item.actor.avatar ? (
+    <Image src={item.actor.avatar} alt="" width={40} height={40} className="h-10 w-10 rounded-full bg-zinc-800" />
+  ) : (
+    <DefaultAvatar className="h-10 w-10 shrink-0 rounded-full" />
+  );
   const cardClass = `flex gap-4 rounded-xl border p-4 transition-colors hover:border-brand-neon/30 ${unread ? "border-brand-neon/20 bg-brand-neon/5" : "border-white/5 bg-zinc-900/30"}`;
 
   let icon: React.ReactNode;
@@ -41,7 +46,7 @@ export function NotificationListItem({ item }: NotificationListItemProps) {
     }
   }
 
-  const content = <><Image src={avatar} alt="" width={40} height={40} className="h-10 w-10 rounded-full bg-zinc-800" /><div className="min-w-0 flex-1"><div className="flex items-center gap-2 text-sm text-zinc-200">{icon}<p>{message}</p></div>{item.post?.caption && <p className="mt-1 truncate text-xs text-zinc-500">{item.post.caption}</p>}<time className="mt-2 block text-[11px] text-zinc-600">{new Date(item.createdAt).toLocaleString(dateLocale, { timeZone: "UTC" })} UTC</time>{unread && <span className="mt-1 inline-block text-[10px] font-semibold text-brand-neon">{t("읽지 않음")}</span>}</div>{item.post?.imageUrl && <Image src={item.post.imageUrl} alt={t("게시물 미리보기")} width={56} height={56} className="h-14 w-14 rounded-lg object-cover" />}</>;
+  const content = <>{avatar}<div className="min-w-0 flex-1"><div className="flex items-center gap-2 text-sm text-zinc-200">{icon}<p>{message}</p></div>{item.post?.caption && <p className="mt-1 truncate text-xs text-zinc-500">{item.post.caption}</p>}<time className="mt-2 block text-[11px] text-zinc-600">{new Date(item.createdAt).toLocaleString(dateLocale, { timeZone: "UTC" })} UTC</time>{unread && <span className="mt-1 inline-block text-[10px] font-semibold text-brand-neon">{t("읽지 않음")}</span>}</div>{item.post?.imageUrl && <Image src={item.post.imageUrl} alt={t("게시물 미리보기")} width={56} height={56} className="h-14 w-14 rounded-lg object-cover" />}</>;
 
   return <li>{href ? <Link href={href} className={cardClass}>{content}</Link> : <div className={cardClass}>{content}</div>}</li>;
 }

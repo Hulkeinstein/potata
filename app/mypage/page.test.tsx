@@ -2,20 +2,33 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MyPage from "./page";
 
-const { replaceMock, pushMock, session } = vi.hoisted(() => ({ replaceMock: vi.fn(), pushMock: vi.fn(), session: { status: "authenticated" } }));
+const { replaceMock, pushMock, session } = vi.hoisted(() => ({ replaceMock: vi.fn(), pushMock: vi.fn(), session: { status: "authenticated", get image(): string | null { return "https://storage.example/mira.png"; } } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceMock, push: pushMock, refresh: vi.fn() }) }));
 vi.mock("@/lib/reload-page", () => ({ reloadPage: vi.fn() }));
 const { calls, signOutMock } = vi.hoisted(() => { const calls: string[] = []; return { calls, signOutMock: vi.fn(async () => { calls.push("signOut"); }) }; });
-vi.mock("next-auth/react", () => ({ useSession: () => session.status === "authenticated" ? { status: "authenticated", data: { user: { id: "u1", name: "Mira", email: "mira@example.com", image: "https://storage.example/mira.png" } } } : { status: session.status, data: null }, signOut: signOutMock }));
+vi.mock("next-auth/react", () => ({ useSession: () => session.status === "authenticated" ? { status: "authenticated", data: { user: { id: "u1", name: "Mira", email: "mira@example.com", image: session.image } } } : { status: session.status, data: null }, signOut: signOutMock }));
 vi.mock("@/store/cart-store", () => ({ clearCartForSignOut: () => { calls.push("clearCart"); } }));
-vi.mock("next/image", () => ({ default: ({ alt, src }: { readonly alt: string; readonly src: string }) => <span role="img" aria-label={alt} data-src={src} /> }));
+vi.mock("next/image", async (importOriginal) => {
+  const { default: Image } = await importOriginal<typeof import("next/image")>();
+  return { default: (props: import("next/image").ImageProps) => <Image {...props} alt={props.alt} data-src={props.src} /> };
+});
 vi.mock("next/link", () => ({ default: ({ children, href }: { readonly children: React.ReactNode; readonly href: string }) => <a href={href}>{children}</a> }));
 vi.mock("framer-motion", () => ({ motion: { div: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div {...props}>{children}</div>, button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button> } }));
 
 describe("MyPage navigation", () => {
-  it("저장된 프로필 사진을 임시 캐릭터보다 우선 표시한다", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("저장된 프로필 사진을 원래 주소로 표시한다", () => {
     render(<MyPage />);
     expect(screen.getByRole("img", { name: "Mira" }).getAttribute("data-src")).toBe("https://storage.example/mira.png");
+    expect(screen.getByRole("img", { name: "Mira" }).getAttribute("src")).toBe("https://storage.example/mira.png");
+  });
+
+  it("사진이 없으면 회원 이름이 붙은 기본 그림을 표시한다", () => {
+    vi.spyOn(session, "image", "get").mockReturnValue(null);
+    const { container } = render(<MyPage />);
+    expect(screen.getByRole("img", { name: "Mira" }).localName).toBe("svg");
+    expect(container.querySelector("img")).toBeNull();
   });
 
   it("설명형 My Posts 링크를 정확히 한 번 표시한다", () => {
