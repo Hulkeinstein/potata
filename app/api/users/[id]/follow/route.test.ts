@@ -231,6 +231,7 @@ describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원",
   beforeEach(() => {
     vi.clearAllMocks();
     authMock.mockResolvedValue({ user: { id: "member" } });
+    followFindUniqueMock.mockResolvedValue({ id: "follow1" });
     profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: true });
     userFindUniqueMock.mockResolvedValue({ id: "target1" });
   });
@@ -258,7 +259,20 @@ describe("POST /api/users/[id]/follow — 프로필을 마치지 않은 회원",
     expect(transactionMock).toHaveBeenCalledTimes(1);
   });
 
-  it("새로 팔로우할 수 없고 행과 알림을 만들지 않는다", async () => {
+  it("취소할 팔로우가 없으면 잠금 전에 거절한다", async () => {
+    followFindUniqueMock.mockResolvedValueOnce(null);
+    const response = await POST(makeReq(), makeParams("target1"));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: true });
+    expect(followFindUniqueMock).toHaveBeenCalledWith({
+      where: { followerId_followingId: { followerId: "member", followingId: "target1" } }, select: { id: true },
+    });
+    expect(userFindUniqueMock).not.toHaveBeenCalled();
+    expect(transactionMock).not.toHaveBeenCalled();
+    expect(followDeleteManyMock).not.toHaveBeenCalled();
+  });
+
+  it("잠금 중 팔로우가 사라져도 새로 팔로우할 수 없고 행과 알림을 만들지 않는다", async () => {
     followDeleteManyMock.mockResolvedValue({ count: 0 });
     const res = await POST(makeReq(), makeParams("target1"));
     expect(res.status).toBe(403);

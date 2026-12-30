@@ -34,6 +34,7 @@ const variantId = randomUUID();
 const email = `replay-${userId}@example.test`;
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   if (!enabled) return;
   const ids = { in: [userId, rejoinedId, blockedId] };
@@ -62,6 +63,7 @@ async function snapshot(id: string) {
 
 describe.skipIf(!enabled)("백업 복원 뒤 탈퇴 재적용", () => {
   beforeEach(async () => {
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.test");
     await prisma.legalDocumentVersion.create({ data: {
       id: documentVersionId, type: "TERMS", version: randomUUID(), locale: "en-AE", contentHash: randomUUID(),
     } });

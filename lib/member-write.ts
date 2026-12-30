@@ -28,26 +28,32 @@ export function isWriteConflict(error: unknown): boolean {
   return code === '40001' || code === '40P01';
 }
 
-/** 잠금 순서가 뒤바뀌지 않도록 transaction 첫 문장으로 모든 관계 회원을 함께 잠근다. */
 export async function lockMembers(
   tx: Prisma.TransactionClient,
   { self, others = [], forWithdrawal }: Members,
 ): Promise<void> {
-  const members = new Set(others);
-  if (self !== undefined) members.add(self);
-  if (!members.size) return;
+  const targets = [...new Set(others)].filter(id => id !== self).sort();
+  const ids = self === undefined ? targets : [...targets, self].sort();
+  if (!ids.length) return;
 
-  const ids = [...members].sort();
-  const lock = forWithdrawal ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR NO KEY UPDATE`;
-  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-    SELECT "id" FROM "User" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" ${lock}
-  `);
+  const active = new Set<string>();
+  async function lock(group: string[], mode: Prisma.Sql) {
+    const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT "id" FROM "User" WHERE "id" IN (${Prisma.join(group)}) ORDER BY "id" ${mode}
+    `);
+    for (const row of rows) active.add(row.id);
+  }
+  if (self !== undefined) {
+    await lock([self], forWithdrawal ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR NO KEY UPDATE`);
+  }
+  // KEY SHARE는 탈퇴의 FOR UPDATE만 막는다. 상대까지 NO KEY UPDATE로 잠그면
+  // 타인의 요청이 본인 저장을 막고 전체 쿠폰 발급 중에는 모든 회원의 저장이 멈춘다.
+  if (targets.length) await lock(targets, Prisma.sql`FOR KEY SHARE`);
   // 잠금을 기다리는 동안 확정된 탈퇴는 다음 문장에서만 보인다.
   const withdrawals = await tx.userConsent.findMany({
     where: { userId: { in: ids }, source: ACCOUNT_WITHDRAWAL_SOURCE },
     select: { userId: true },
   });
-  const active = new Set(rows.map(row => row.id));
   for (const { userId } of withdrawals) active.delete(userId);
   if (self !== undefined && !active.has(self)) {
     throw new MemberWriteError('Please sign in again.', 401, 'MEMBER_GONE');

@@ -112,6 +112,7 @@ describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", ()
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.auth.mockResolvedValue({ user: { id: "member" } });
+    mocks.likeFindUnique.mockResolvedValue({ id: "l1" });
     mocks.postFindUnique.mockResolvedValue({ id: "p1", userId: "owner" });
     profileGate.status.mockResolvedValue({ kind: "incomplete", canComplete: false });
   });
@@ -137,7 +138,18 @@ describe("POST /api/ootd/[id]/like — 프로필을 마치지 않은 회원", ()
     expect(mocks.transaction).toHaveBeenCalledTimes(1);
   });
 
-  it("새로 누를 수 없고 행과 알림을 만들지 않는다", async () => {
+  it("취소할 좋아요가 없으면 잠금 전에 거절한다", async () => {
+    mocks.likeFindUnique.mockResolvedValueOnce(null);
+    const response = await POST(request, context);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED", canComplete: false });
+    expect(mocks.likeFindUnique).toHaveBeenCalledWith({ where: { userId_postId: { userId: "member", postId: "p1" } }, select: { id: true } });
+    expect(mocks.postFindUnique).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.likeDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("잠금 중 좋아요가 사라져도 새로 누를 수 없고 행과 알림을 만들지 않는다", async () => {
     mocks.likeDeleteMany.mockResolvedValue({ count: 0 });
     const response = await POST(request, context);
     expect(response.status).toBe(403);

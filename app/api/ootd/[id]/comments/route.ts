@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -153,6 +154,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   } catch (error) {
     const response = memberWriteErrorResponse(error);
     if (response) return response;
+    // 작성자의 게시물 삭제가 댓글 저장보다 먼저 확정될 수 있다.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+    }
     logServerError("[ootd comments POST] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

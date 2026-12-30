@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -83,6 +84,17 @@ describe("/api/ootd/[id]/comments", () => {
     mocks.auth.mockResolvedValue({ user: { id: "actor" } });
     expect((await POST(postRequest(body), context)).status).toBe(400);
     expect(mocks.postFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("다시 확인한 게시물이 댓글 저장 직전 삭제되면 알림 없이 404를 반환한다", async () => {
+    mocks.auth.mockResolvedValue({ user: { id: "actor" } });
+    mocks.postFindUnique.mockResolvedValue({ id: "p1", userId: "owner" });
+    mocks.commentCreate.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("deleted", {
+      code: "P2003", clientVersion: "test",
+    }));
+    const response = await POST(postRequest(JSON.stringify({ content: "Nice" })), context);
+    expect(response.status).toBe(404);
+    expect(mocks.notificationCreate).not.toHaveBeenCalled();
   });
 
   it("creates a comment and notification transactionally", async () => {

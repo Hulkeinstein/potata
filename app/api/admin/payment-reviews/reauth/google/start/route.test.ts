@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), admin: vi.fn(), start: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: mocks.auth }));
+vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 vi.mock('@/lib/admin', () => ({ isAdmin: mocks.admin }));
 vi.mock('@/lib/benefits/admin-step-up', () => ({ startGoogleStepUp: mocks.start, consumeGoogleStepUp: vi.fn() }));
 import { POST } from './route';
+import { MemberWriteError } from '@/lib/member-write';
 import { PAYMENT_REVIEW_SCOPE, PAYMENT_REVIEW_STEP_UP_COOKIE } from '@/lib/payment-review-auth';
 beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue({ user: { id: 'admin', email: 'admin@example.test' } }); mocks.admin.mockReturnValue(true); mocks.start.mockResolvedValue('private-token'); });
 afterEach(() => vi.unstubAllEnvs());
 describe('payment review Google verification start', () => {
+  it('returns the member conflict without issuing a cookie', async () => {
+    mocks.start.mockRejectedValueOnce(new MemberWriteError('Retry.', 409, 'WRITE_RETRY'));
+    const response = await POST();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ success: false, code: 'WRITE_RETRY', error: 'Retry.' });
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
   it('issues only a scoped secure httpOnly cookie in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const response = await POST(); const cookie = response.headers.get('set-cookie')!;

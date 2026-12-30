@@ -14,33 +14,46 @@ const members = { self: 'B', others: ['A', 'B'] };
 beforeEach(() => {
   vi.resetAllMocks();
   transaction.mockImplementation(operation => operation(tx));
-  lock.mockResolvedValue([{ id: 'A' }, { id: 'B' }]);
+  lock.mockImplementation((query: Prisma.Sql) => query.values.map(id => ({ id })));
   consents.mockResolvedValue([]);
   save.mockResolvedValue('saved');
 });
 
 describe('회원 잠금과 탈퇴 판정', () => {
-  it('B·A·B를 A·B로 한 번 잠그고 같은 연결에서 탈퇴 확인 뒤 저장한다', async () => {
-    await expect(writeAsMember(members, save)).resolves.toBe('saved');
+  it('본인을 먼저 잠그고 중복 없는 상대를 한 번에 잠근 뒤 같은 연결에서 탈퇴를 확인한다', async () => {
+    await expect(writeAsMember({ self: 'B', others: ['C', 'A', 'B', 'A'] }, save)).resolves.toBe('saved');
     expect(transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { isolationLevel: 'ReadCommitted' });
-    expect(lock).toHaveBeenCalledTimes(1);
-    const query: Prisma.Sql = lock.mock.calls[0][0];
-    expect(query.values).toEqual(['A', 'B']);
-    expect(query.text.trim()).toBe('SELECT "id" FROM "User" WHERE "id" IN ($1,$2) ORDER BY "id" FOR NO KEY UPDATE');
+    expect(lock).toHaveBeenCalledTimes(2);
+    const [[self], [others]] = lock.mock.calls;
+    expect(self.values).toEqual(['B']);
+    expect(self.text.trim()).toBe('SELECT "id" FROM "User" WHERE "id" IN ($1) ORDER BY "id" FOR NO KEY UPDATE');
+    expect(others.values).toEqual(['A', 'C']);
+    expect(others.text.trim()).toBe('SELECT "id" FROM "User" WHERE "id" IN ($1,$2) ORDER BY "id" FOR KEY SHARE');
     expect(consents).toHaveBeenCalledExactlyOnceWith({
-      where: { userId: { in: ['A', 'B'] }, source: 'ACCOUNT_WITHDRAWAL' },
+      where: { userId: { in: ['A', 'B', 'C'] }, source: 'ACCOUNT_WITHDRAWAL' },
       select: { userId: true },
     });
     expect(save).toHaveBeenCalledExactlyOnceWith(tx);
-    expect(lock).toHaveBeenCalledBefore(consents);
+    expect(lock.mock.invocationCallOrder[1]).toBeLessThan(consents.mock.invocationCallOrder[0]);
     expect(consents).toHaveBeenCalledBefore(save);
   });
 
   it('탈퇴 처리에서는 FOR UPDATE로 잠근다', async () => {
-    await lockMembers(tx, { self: 'B', forWithdrawal: true });
+    await lockMembers(tx, { self: 'B', others: ['B'], forWithdrawal: true });
+    expect(lock).toHaveBeenCalledTimes(1);
     expect(lock.mock.calls[0][0].text.trim()).toMatch(/ORDER BY "id" FOR UPDATE$/);
     expect(lock.mock.calls[0][0].values).toEqual(['B']);
     expect(lock).toHaveBeenCalledBefore(consents);
+  });
+
+  it('상대만 잠글 때도 KEY SHARE를 쓰고 본인과 상대가 모두 탈퇴하면 본인 오류가 우선이다', async () => {
+    await lockMembers(tx, { others: ['B', 'A', 'B'] });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(lock.mock.calls[0][0].text.trim()).toMatch(/ORDER BY "id" FOR KEY SHARE$/);
+    expect(lock.mock.calls[0][0].values).toEqual(['A', 'B']);
+    consents.mockResolvedValue([{ userId: 'A' }, { userId: 'B' }]);
+    await expect(writeAsMember(members, save)).rejects.toMatchObject({ status: 401, code: 'MEMBER_GONE' });
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('잠글 회원이 없으면 질의하지 않는다', async () => {
@@ -55,7 +68,7 @@ describe('회원 잠금과 탈퇴 판정', () => {
   ] as const)('%s이 탈퇴했거나 없으면 저장하지 않는다', async (_, id, status, code) => {
     consents.mockResolvedValueOnce([{ userId: id }]);
     await expect(writeAsMember(members, save)).rejects.toMatchObject({ status, code });
-    lock.mockResolvedValueOnce([{ id: id === 'B' ? 'A' : 'B' }]);
+    lock.mockImplementation((query: Prisma.Sql) => query.values.filter(value => value !== id).map(id => ({ id })));
     await expect(writeAsMember(members, save)).rejects.toMatchObject({ status, code });
     expect(transaction).toHaveBeenCalledTimes(2);
     expect(save).not.toHaveBeenCalled();
@@ -79,7 +92,8 @@ describe.each([
   it('세 번 실패하면 잠금부터 다시 시작해 네 번째 결과를 반환한다', async () => {
     save.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
     await expect(writeAsMember(members, save)).resolves.toBe('saved');
-    for (const step of [transaction, lock, consents, save]) expect(step).toHaveBeenCalledTimes(4);
+    expect(lock).toHaveBeenCalledTimes(8);
+    for (const step of [transaction, consents, save]) expect(step).toHaveBeenCalledTimes(4);
   });
 
   it('네 번 충돌하면 409로 끝낸다', async () => {

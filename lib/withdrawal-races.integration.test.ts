@@ -90,7 +90,7 @@ async function waitForLock(tx: Tx, target: "User" | "Order") {
 
 // 첫 요청의 실제 DB 문장과 격리 수준은 유지하고, 잠금을 잡은 직후에만 두 번째 요청을 출발시킨다.
 async function overlap<A, B>(
-  first: Task<A>, second: Task<B>, point: "회원" | "주문" | "만료" | "Google" = "회원",
+  first: Task<A>, second: Task<B>, point: "회원" | "상대" | "동시 저장" | "주문" | "만료" | "Google" = "회원",
   inspect?: (tx: Tx) => Promise<void>,
 ): Promise<[A, B]> {
   const transact = prisma.$transaction.bind(prisma);
@@ -102,7 +102,13 @@ async function overlap<A, B>(
       value => ({ status: "fulfilled", value }),
       reason => ({ status: "rejected", reason }),
     );
-    await waitForLock(tx, point === "회원" || point === "Google" ? "User" : "Order");
+    if (point === "동시 저장") {
+      // 첫 요청이 잠금을 놓기 전에 두 번째 요청이 끝나고 첫 연결도 살아 있어야 한다.
+      await pending;
+      await tx.$queryRaw`SELECT 1`;
+    } else {
+      await waitForLock(tx, point === "주문" || point === "만료" ? "Order" : "User");
+    }
     observed = true;
   };
   const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce((operation, options) =>
@@ -114,7 +120,10 @@ async function overlap<A, B>(
           return async (...args: Parameters<Tx["$queryRaw"]>) => {
             const rows = await tx.$queryRaw(...args);
             statement++;
-            if ((point === "회원" && statement === 1) || (point === "주문" && statement === 2)) await pause(tx);
+            const query = args[0];
+            const shared = "text" in query && query.text.includes("FOR KEY SHARE");
+            if ((point === "회원" && statement === 1) || (point === "주문" && statement === 2)
+              || ((point === "상대" || point === "동시 저장") && shared)) await pause(tx);
             return rows;
           };
         },
@@ -316,7 +325,7 @@ describe.skipIf(!full)("탈퇴와 저장의 잠금 순서", () => {
   describe.each(routes)("%s 저장", name => {
     it("저장을 기다린 탈퇴는 방금 저장된 자료까지 지운다", async () => {
       const route = await prepare(name);
-      const [saved, withdrawn] = await overlap(() => inRequest(route.run), f.withdraw, "회원", async tx => {
+      const [saved, withdrawn] = await overlap(() => inRequest(route.run), f.withdraw, route.target ? "상대" : "회원", async tx => {
         expect(await route.count(tx)).toBe(1);
       });
       expect(saved.ok).toBe(true);
@@ -353,11 +362,56 @@ describe.skipIf(!full)("탈퇴와 저장의 잠금 순서", () => {
     await assertWithdrawn();
   });
 
+  it("팔로우 상대의 장바구니가 팔로우 확정 전에 저장된다", async () => {
+    const incoming = await prepare("받은 팔로우");
+    const basket = await prepare("장바구니");
+    const [followed, saved] = await overlap(incoming.run, () => {
+      signIn();
+      return basket.run();
+    }, "동시 저장", async tx => {
+      expect(await basket.count(tx)).toBe(1);
+    });
+    expect(followed.ok).toBe(true);
+    expect(saved.ok).toBe(true);
+    expect(await incoming.count(prisma)).toBe(1);
+  }, 15000);
+
+  it("전체 쿠폰 발급이 끝나기 전에 대상 회원의 장바구니 저장이 끝난다", async () => {
+    const { campaignId, otherId } = f;
+    const reason = "전체 발급 시험";
+    await prisma.couponCampaign.create({ data: {
+      id: campaignId, name: "시험", ratePercent: 10, minOrderAed: 100, maxDiscountAed: 50,
+      scope: "ALL_PRODUCTS", reason, creatorId: otherId,
+    } });
+    const audience = "ALL_VERIFIED_USERS";
+    const { count, token } = await previewAudience(campaignId, audience);
+    const basket = await prepare("장바구니");
+    const [batch, saved] = await overlap(() => issueCoupon(otherId, {
+      campaignId, reason, audience, confirmedCount: count, confirmedToken: token, idempotencyKey: randomUUID(),
+    }), basket.run, "동시 저장");
+    expect(saved.ok).toBe(true);
+    expect(await basket.count(prisma)).toBe(1);
+    expect(batch.status).toBe("COMPLETED");
+    expect(await prisma.userCouponGrant.count({ where: { campaignId, userId: f.id } })).toBe(1);
+  }, 15000);
+
+  it("팔로우 상대의 탈퇴는 기다린 뒤 새 팔로우와 알림까지 지운다", async () => {
+    const incoming = await prepare("받은 팔로우");
+    const [saved, withdrawn] = await overlap(incoming.run, f.withdraw, "상대", async tx => {
+      expect(await incoming.count(tx)).toBe(1);
+      expect(await tx.notification.count({ where: { recipientId: f.id, actorId: f.otherId, type: "FOLLOW" } })).toBe(1);
+    });
+    expect(saved.ok).toBe(true);
+    expect(withdrawn.ok).toBe(true);
+    await assertWithdrawn();
+    expect(await incoming.count(prisma)).toBe(0);
+  }, 15000);
+
   it("두 회원이 서로 팔로우해도 양쪽 관계와 알림이 한 번씩 만들어진다", async () => {
     const [a, b] = await overlap(() => follow(body(), context(f.otherId)), () => {
       signIn(true);
       return follow(body(), context(f.id));
-    });
+    }, "동시 저장");
     expect([a.status, b.status]).toEqual([200, 200]);
     for (const [followerId, followingId] of [[f.id, f.otherId], [f.otherId, f.id]]) {
       expect(await prisma.follow.count({ where: { followerId, followingId } })).toBe(1);

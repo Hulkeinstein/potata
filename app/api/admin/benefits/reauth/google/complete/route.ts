@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { isAdmin } from "@/lib/admin";
+import { MemberWriteError } from "@/lib/member-write";
 import { verifyGoogleStepUp } from "@/lib/benefits/admin-step-up";
 import { isFreshGoogleAuth, STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
 
@@ -27,7 +28,12 @@ export async function GET(request: Request) {
   if (!token) return failed;
 
   if (!isFreshGoogleAuth(session.googleAuthTime, Date.now())) return failed;
-  if (!(await verifyGoogleStepUp(session.user.id, decodeURIComponent(token)))) return failed;
+  try {
+    if (!(await verifyGoogleStepUp(session.user.id, decodeURIComponent(token)))) return failed;
+  } catch (error) {
+    if (error instanceof MemberWriteError) return failed;
+    throw error;
+  }
 
   // proof 값은 계속 쿠키에만 있고, 주소창에는 성공 여부만 싣는다.
   return new Response(null, {

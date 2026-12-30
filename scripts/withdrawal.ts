@@ -44,6 +44,7 @@ async function run(args: string[]) {
     throw new Error("DB 대상 확인 실패");
   }
   console.log(`${apply ? "실행" : "미리보기"} DB 호스트 ${target.host} / 이름 ${target.pathname.slice(1)}`);
+  if (command === "photos") console.log(tasks.withdrawalPhotoTarget());
   if (command === "export") {
     const events = await tasks.exportWithdrawalEvents();
     if (apply) await writeFile(files[0], JSON.stringify(events), { flag: "wx", mode: 0o600 });
@@ -54,14 +55,18 @@ async function run(args: string[]) {
   for (const file of files) contents.push(JSON.parse(await readFile(file, "utf8")));
   const events = tasks.mergeWithdrawalEvents(contents);
   if (command === "photos") {
-    const { total, pending } = await tasks.retryWithdrawalPhotos(apply, events);
+    const result = await tasks.retryWithdrawalPhotos(apply, events);
+    const { total, pending } = result;
     console.log(`사진 정리 대상 ${total}명`);
+    if (!apply) {
+      console.log(`DB에서 확인된 탈퇴 ${result.withdrawn}명 / 파일로만 확인되고 DB에 없는 회원 ${result.missing}명 / 파일에 있으나 탈퇴 전인 회원 ${result.active}명`);
+    }
     if (apply) console.log(`남은 회원 ${pending}명`);
     if (pending) process.exitCode = 1;
     return;
   }
-  const { applied, missing, skipped, pending } = await tasks.replayWithdrawals(events, apply);
-  console.log(`대상 ${events.length - missing - skipped}명 / 복원본에 없는 회원 ${missing}명 / 이미 탈퇴 ${skipped}명`);
+  const { applied, missing, skipped, pending, admins } = await tasks.replayWithdrawals(events, apply);
+  console.log(`대상 ${events.length - missing - skipped - admins}명 / 복원본에 없는 회원 ${missing}명 / 이미 탈퇴 ${skipped}명 / 관리자라서 건너뜀 ${admins}명`);
   console.log("사진 정리에도 같은 사건 파일을 모두 사용하세요. node scripts/withdrawal.ts photos <사건파일>...");
   if (apply) console.log(`재적용 ${applied}명 / 남은 회원 ${pending}명`);
   if (pending) process.exitCode = 1;

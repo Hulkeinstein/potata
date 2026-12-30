@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanWithdrawnPhotos } from "./withdrawal-photos";
-import { retryWithdrawalPhotos } from "./withdrawal-replay";
+import { retryWithdrawalPhotos, withdrawalPhotoTarget } from "./withdrawal-replay";
 
-const mocks = vi.hoisted(() => ({ event: vi.fn(), events: vi.fn(), user: vi.fn(), log: vi.fn() }));
+const mocks = vi.hoisted(() => ({ event: vi.fn(), events: vi.fn(), user: vi.fn(), count: vi.fn(), log: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  userConsent: { findFirst: mocks.event, findMany: mocks.events }, user: { findUnique: mocks.user },
+  userConsent: { findFirst: mocks.event, findMany: mocks.events }, user: { findUnique: mocks.user, count: mocks.count },
 } }));
 vi.mock("@/lib/server-log", () => ({ logServerError: mocks.log }));
 
@@ -59,7 +59,8 @@ describe("복원 후 탈퇴 사진 재처리", () => {
     mocks.events.mockResolvedValue([dbEvent]);
     mocks.user.mockResolvedValue(null);
     const events = [event, { ...event, userId: "other" }];
-    expect(await retryWithdrawalPhotos(false, events)).toEqual({ total: 2, pending: 0 });
+    mocks.count.mockResolvedValue(0);
+    expect(await retryWithdrawalPhotos(false, events)).toEqual({ total: 2, pending: 0, withdrawn: 1, missing: 1, active: 0 });
     expect(requests).not.toHaveBeenCalled();
     expect(await retryWithdrawalPhotos(true, events)).toEqual({ total: 2, pending: 0 });
     expect(mocks.user).toHaveBeenCalledExactlyOnceWith({ where: { id: "abc" }, select: { id: true } });
@@ -82,12 +83,26 @@ describe("복원 후 탈퇴 사진 재처리", () => {
     expect(requests).not.toHaveBeenCalled();
   });
 
-  it("사진 설정이 빠지면 누락한 이름만 알리고 조회 전 중단한다", async () => {
+  it("저장소 주소에서 호스트만 표시하고 세 버킷과 함께 출력한다", () => {
+    vi.stubEnv("SUPABASE_URL", "https://user:secret@storage.test:8443/path?key=hidden");
+    expect(withdrawalPhotoTarget()).toBe("사진 저장소 호스트 storage.test:8443 / 버킷 ootd-images, review-images, profiles");
+  });
+
+  it("미리보기에서 DB 탈퇴자와 파일에만 있는 두 부류를 구분한다", async () => {
+    mocks.events.mockResolvedValue([{ userId: "abc", occurredAt: new Date(event.occurredAt) }]);
+    mocks.count.mockResolvedValue(1);
+    const events = ["abc", "missing", "active", "missing2"].map(userId => ({ ...event, userId }));
+    expect(await retryWithdrawalPhotos(false, events)).toEqual({ total: 4, pending: 0, withdrawn: 1, missing: 2, active: 1 });
+    expect(mocks.count).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: ["missing", "active", "missing2"] } } });
+    expect(requests).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("사진 설정이 빠지면 누락한 이름만 알리고 조회 전 중단한다 (실행 %s)", async apply => {
     vi.stubEnv("SUPABASE_PROFILE_BUCKET", "  ");
     vi.stubEnv("SUPABASE_URL", undefined);
-    await expect(retryWithdrawalPhotos(true)).rejects.toThrow(/SUPABASE_URL, SUPABASE_PROFILE_BUCKET$/);
+    await expect(retryWithdrawalPhotos(apply)).rejects.toThrow(/SUPABASE_URL, SUPABASE_PROFILE_BUCKET$/);
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
-    await expect(retryWithdrawalPhotos(true)).rejects.toThrow(/SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_PROFILE_BUCKET$/);
+    await expect(retryWithdrawalPhotos(apply)).rejects.toThrow(/SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_PROFILE_BUCKET$/);
     expect(mocks.events).not.toHaveBeenCalled();
     expect(requests).not.toHaveBeenCalled();
   });

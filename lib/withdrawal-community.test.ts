@@ -18,10 +18,11 @@ import { OOTD_STORED_LIMIT } from "@/lib/ootd-policy";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), post: vi.fn(), question: vi.fn(), answer: vi.fn(),
+  comment: vi.fn(), like: vi.fn(), follow: vi.fn(), admin: vi.fn(),
   upload: vi.fn(), removePost: vi.fn(), removeReview: vi.fn(), profile: vi.fn(), auth: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
-vi.mock("@/lib/admin", () => ({ isAdmin: () => true }));
+vi.mock("@/lib/admin", () => ({ isAdmin: mocks.admin }));
 vi.mock("@/lib/activity-limit", () => ({ limitActivity: async () => null }));
 vi.mock("@/lib/rate-limit", () => ({
   DAY_MS: 86400000, consumeRateLimit: async () => true, consumeSharedRateLimit: async () => ({ allowed: true }),
@@ -43,6 +44,9 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: mocks.transaction,
     oOTDPost: { findUnique: mocks.post, count: async () => 0 },
+    oOTDComment: { findFirst: mocks.comment },
+    oOTDLike: { findUnique: mocks.like },
+    follow: { findUnique: mocks.follow },
     user: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id }) },
     product: { findUnique: async () => ({ id: "product" }) },
     question: { findUnique: mocks.question },
@@ -71,6 +75,10 @@ const reply = { id: "answer", questionId: question.id, userId: "self", question 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.auth.mockResolvedValue({ user: { id: "self" } });
+  mocks.admin.mockReturnValue(true);
+  mocks.comment.mockResolvedValue({ id: "comment", userId: "self" });
+  mocks.like.mockResolvedValue({ id: "like" });
+  mocks.follow.mockResolvedValue({ id: "follow" });
   mocks.profile.mockResolvedValue({ kind: "complete" });
   mocks.upload.mockResolvedValue({ publicUrl: "new" });
   mocks.removePost.mockResolvedValue(undefined);
@@ -200,7 +208,11 @@ for (const [name, run, save, status, original, notification] of cases) {
     it("잠금 뒤 한 번만 저장하고 필요한 알림도 함께 확정한다", async () => {
       expect((await run()).status).toBe(status);
       expect(mocks.transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { isolationLevel: "ReadCommitted" });
-      expect(tx.$queryRaw.mock.calls[0][0].values).toEqual(original === undefined ? ["self"] : ["other", "self"]);
+      expect(tx.$queryRaw.mock.calls[0][0].values).toEqual(["self"]);
+      if (original !== undefined) {
+        expect(tx.$queryRaw.mock.calls[1][0].values).toEqual(["other"]);
+        expect(tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(tx.userConsent.findMany.mock.invocationCallOrder[0]);
+      }
       expect(tx.$queryRaw).toHaveBeenCalledBefore(tx.userConsent.findMany);
       expect(tx.userConsent.findMany).toHaveBeenCalledBefore(save);
       expect(save).toHaveBeenCalledTimes(1);
@@ -248,12 +260,56 @@ it("평점 저장 충돌을 모두 소진해도 업로드와 새 사진 정리�
   expect(mocks.removeReview).toHaveBeenCalledExactlyOnceWith(["new"]);
 });
 
+for (const [name, run, lookup, save, code] of [
+  ["댓글 삭제", () => deleteComment(request("DELETE"), context("post")), mocks.comment, tx.oOTDComment.delete, "P2025"],
+  ["질문 삭제", () => deleteQuestion(request("DELETE"), context()), mocks.question, tx.question.delete, "P2025"],
+  ["답변 등록", () => answer(request("POST"), context()), mocks.question, tx.answer.create, "P2003"],
+  ["답변 수정", () => editAnswer(request("PATCH"), context()), mocks.answer, tx.answer.update, "P2025"],
+  ["답변 삭제", () => deleteAnswer(request("DELETE"), context()), mocks.answer, tx.answer.delete, "P2025"],
+] as const) {
+  it.each([403, 404])(name + " 요청을 %i로 거절할 때는 잠그지 않는다", async (status) => {
+    if (status === 404) lookup.mockResolvedValueOnce(null);
+    else if (lookup === mocks.comment) mocks.comment.mockResolvedValueOnce({ id: "comment", userId: "other" });
+    else mocks.admin.mockReturnValue(false);
+    expect((await run()).status).toBe(status);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expectNoWrites();
+  });
+
+  it(name + " 직전에 대상이 삭제되면 404로 끝낸다", async () => {
+    save.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("gone", { code, clientVersion: "test" }));
+    expect((await run()).status).toBe(404);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(commit).not.toHaveBeenCalled();
+  });
+}
+
+it("질문 수정 직전에 관리자가 삭제하면 404로 끝낸다", async () => {
+  tx.question.findUnique.mockResolvedValue({ ...question, userId: "self" });
+  tx.question.update.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("gone", { code: "P2025", clientVersion: "test" }));
+  expect((await editQuestion(request("PATCH"), context())).status).toBe(404);
+  expect(tx.question.update).toHaveBeenCalledTimes(1);
+  expect(commit).not.toHaveBeenCalled();
+});
+
+it.each(["P2003", "P2025"])("좋아요 처리 직전에 글이 사라지면 404로 끝낸다 (%s)", async code => {
+  if (code === "P2025") tx.oOTDLike.findUnique.mockResolvedValueOnce({ id: "like" });
+  const save = code === "P2003" ? tx.oOTDLike.create : tx.oOTDLike.delete;
+  save.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("gone", { code, clientVersion: "test" }));
+  expect((await like(request("POST"), context("post"))).status).toBe(404);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(tx.notification.create).not.toHaveBeenCalled();
+  expect(commit).not.toHaveBeenCalled();
+});
+
 for (const [name, run] of [["좋아요", like], ["팔로우", follow]] as const) {
   it.each(["self", "other"])("프로필 미완료 상태에서 " + name + " 취소 시에도 %s 탈퇴를 확인한다", async (userId) => {
     mocks.profile.mockResolvedValue({ kind: "incomplete" });
     tx.userConsent.findMany.mockResolvedValue([{ userId }]);
     const response = await run(request("POST"), context(run === like ? "post" : "other"));
-    expect(response.status).toBe(userId === "self" ? 401 : 404);
+    expect(response.status).toBe(userId === "self" ? 401 : 403);
+    expect(tx.userConsent.findMany).toHaveBeenCalledTimes(1);
     expectNoWrites();
   });
 }
@@ -266,10 +322,10 @@ it("자기 글에 좋아요를 누르면 한 명만 잠그고 알림을 보내�
   expect(tx.notification.create).not.toHaveBeenCalled();
 });
 
-it("반대 방향 팔로우도 같은 순서로 잠근다", async () => {
+it("반대 방향 팔로우도 본인을 먼저 잠그고 상대를 잠근다", async () => {
   mocks.auth.mockResolvedValue({ user: { id: "other" } });
   expect((await follow(request("POST"), context("self"))).status).toBe(200);
-  expect(tx.$queryRaw.mock.calls[0][0].values).toEqual(["other", "self"]);
+  expect(tx.$queryRaw.mock.calls.map(([query]) => query.values)).toEqual([["other"], ["self"]]);
 });
 
 it("좋아요 중복 충돌 뒤 글쓴이가 탈퇴하면 새 요청에서 다시 저장하지 않는다", async () => {

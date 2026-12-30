@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
+import { MemberWriteError, memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import { getProfileStatus, profileStatusResponse } from "@/lib/onboarding-gate";
 import { limitActivity } from "@/lib/activity-limit";
@@ -15,6 +15,8 @@ function isUniqueConflict(error: unknown): boolean {
 }
 
 export async function POST(_request: NextRequest, { params }: RouteContext) {
+  let profileBlock: NextResponse | null = null;
+  const missing = () => profileBlock ?? NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -25,16 +27,18 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
 
     // 프로필 설정을 마친 회원만 새로 누를 수 있다. 이미 누른 좋아요는 언제든 취소할 수 있다.
     const profile = await getProfileStatus(userId);
-    const profileBlock = profileStatusResponse(profile);
+    profileBlock = profileStatusResponse(profile);
     if (profileBlock && profile.kind === "missing") return profileBlock;
-    if (!profileBlock) {
+    const likeQuery = { where: { userId_postId: { userId, postId } }, select: { id: true } } as const;
+    if (profileBlock) {
+      if (!await prisma.oOTDLike.findUnique(likeQuery)) return profileBlock;
+    } else {
       const activityLimit = (await limitActivity("like", userId)) ?? (await limitActivity("likeOnPost", userId, postId));
       if (activityLimit) return activityLimit;
     }
 
     const lookup = { where: { id: postId }, select: { userId: true } };
     const post = await prisma.oOTDPost.findUnique(lookup);
-    const missing = () => profileBlock ?? NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
     if (!post) return missing();
     const recipientId = post.userId;
 
@@ -53,10 +57,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
           return removed.count === 0 ? profileBlock : state(false);
         }
 
-        const existing = await tx.oOTDLike.findUnique({
-          where: { userId_postId: { userId, postId } },
-          select: { id: true },
-        });
+        const existing = await tx.oOTDLike.findUnique(likeQuery);
         if (existing) {
           if (mode !== "toggle") return state(true);
           await tx.oOTDLike.delete({ where: { id: existing.id } });
@@ -86,6 +87,8 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     }
     return await applyLike("read");
   } catch (error) {
+    if (profileBlock && error instanceof MemberWriteError && error.code === "TARGET_GONE") return profileBlock;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2003" || error.code === "P2025")) return missing();
     const response = memberWriteErrorResponse(error);
     if (response) return response;
     logServerError("[ootd like] error:", error);

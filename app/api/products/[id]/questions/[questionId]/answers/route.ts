@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
@@ -8,6 +9,7 @@ import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { logServerError } from "@/lib/server-log";
 
 const CONTENT_MAX_LENGTH = 2000;
+const missing = () => NextResponse.json({ success: false, error: "질문을 찾을 수 없습니다." }, { status: 404 });
 
 // POST /api/products/[id]/questions/[questionId]/answers — admin only
 // 게이트: auth 401 → isAdmin 403 → 질문 존재 404 → content 검증 400 → create → 201
@@ -69,28 +71,24 @@ export async function POST(
       select: { userId: true, productId: true },
     } as const;
     const question = await prisma.question.findUnique(query);
+    if (!question || question.productId !== productId) return missing();
     const answer = await writeAsMember({
       self: session.user.id,
-      others: question ? [question.userId] : [],
+      others: [question.userId],
     }, async (tx) => {
       const current = await tx.question.findUnique(query);
-      if (!question || question.productId !== productId || !current ||
-          current.productId !== productId || current.userId !== question.userId) return null;
+      if (!current || current.productId !== productId || current.userId !== question.userId) return null;
       return tx.answer.create({
         data: { questionId, userId: session.user.id, content: content.trim() },
       });
     });
-    if (!answer) {
-      return NextResponse.json(
-        { success: false, error: "질문을 찾을 수 없습니다." },
-        { status: 404 },
-      );
-    }
+    if (!answer) return missing();
 
     revalidatePath(`/product/${productId}`);
 
     return NextResponse.json({ success: true, data: answer }, { status: 201 });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") return missing();
     const response = memberWriteErrorResponse(error);
     if (response) return response;
     logServerError("[answers POST] error:", error);
