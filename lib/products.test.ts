@@ -27,7 +27,12 @@ vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
 }));
 
-import { createProduct, getAllProducts, getProductById, searchProducts } from "@/lib/products";
+vi.mock("@vercel/functions", () => ({ waitUntil: vi.fn() }));
+
+import { waitUntil } from "@vercel/functions";
+import {
+  createProduct, getAllProducts, getCachedProductRows, getHotProductIds, getProductById, searchProducts,
+} from "@/lib/products";
 import type { CreateProductInput } from "@/types";
 
 /** UUID v4 형식 정규식 */
@@ -421,6 +426,77 @@ describe("searchProducts", () => {
 
     expect(productQueryRaw).toHaveBeenCalledTimes(1);
     expect(results[0].tags).toEqual(["자켓", "가을"]);
+  });
+});
+
+describe.each([
+  { name: "getHotProductIds", read: getHotProductIds },
+  { name: "getCachedProductRows", read: getCachedProductRows },
+])("$name — 캐시 갱신", ({ read }) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function startPendingQuery() {
+    const { promise, resolve, reject } = Promise.withResolvers<{ id: string }[]>();
+    const then = vi.fn(promise.then.bind(promise));
+    productFindMany.mockReturnValueOnce({ then });
+
+    const result = read();
+    expect(productFindMany).toHaveBeenCalledTimes(1);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    const [registered] = vi.mocked(waitUntil).mock.calls[0];
+    expect(registered).toBeInstanceOf(Promise);
+    const settled = vi.fn();
+    void registered.then(settled, settled);
+    await new Promise<void>((done) => setImmediate(done));
+    expect(then).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+
+    return { result, registered, thenQuery: then, resolve, reject };
+  }
+
+  it("조회가 끝날 때까지 등록을 유지하고 인기 ID 순서와 상품 원본을 보존한다", async () => {
+    const { result, registered, thenQuery, resolve } = await startPendingQuery();
+    const rows = [makePrismaRow({ id: "b" }), makePrismaRow({ id: "a" })];
+    resolve(rows);
+
+    if (read === getHotProductIds) {
+      await expect(result).resolves.toEqual(["b", "a"]);
+    } else {
+      await expect(result).resolves.toBe(rows);
+    }
+    await registered;
+    expect(thenQuery).toHaveBeenCalledTimes(1);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it("조회 결과가 없으면 빈 배열을 반환하고 등록도 끝난다", async () => {
+    const { result, registered, thenQuery, resolve } = await startPendingQuery();
+    resolve([]);
+    await expect(result).resolves.toEqual([]);
+    await registered;
+    expect(thenQuery).toHaveBeenCalledTimes(1);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it("원래 오류를 호출자에게 전달하고 등록은 미처리 오류 없이 정상 종료한다", async () => {
+    const { result, registered, thenQuery, reject } = await startPendingQuery();
+    const error = new Error("상품 조회 실패");
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const rejected = expect(result).rejects.toBe(error);
+      reject(error);
+      await rejected;
+      await expect(registered).resolves.toBeUndefined();
+      await new Promise<void>((done) => setImmediate(done));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(thenQuery).toHaveBeenCalledTimes(1);
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 });
 
