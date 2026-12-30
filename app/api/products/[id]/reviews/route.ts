@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { Prisma } from "@prisma/client";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { recomputeProductRating, hasPurchasedProduct } from "@/lib/reviews";
@@ -107,8 +108,6 @@ export async function GET(
 
 // POST: 리뷰 작성·수정(upsert) — 로그인 구매자 전용 (admin 우회 가능)
 // 보안 게이트: auth → 파싱 → rating/comment 검증 → 상품 존재 → (admin OR 구매자) 게이트
-// 이미지: keepImageUrls(유지 기존 URL) + images(새 파일) → 보안 필터(prevUrls∩keep) → 업로드(트랜잭션 밖) → $transaction(finalImageUrls) → 제거분 삭제
-// $transaction: review.upsert + recomputeProductRating (원자적 집계)
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -235,17 +234,6 @@ export async function POST(
       photos.push(normalized.value);
     }
 
-    // 8. 기존 imageUrls 조회 — kept 보안 필터 + 차집합 계산용
-    const prev = await prisma.review.findUnique({
-      where: { userId_productId: { userId: session.user.id, productId } },
-      select: { imageUrls: true },
-    });
-    const prevUrls = prev?.imageUrls ?? [];
-
-    // 8-b. kept(보안 필터) — 클라가 보낸 keepImageUrls 중 본인 기존 것만 허용
-    // 임의 URL 주입 차단: prevUrls ∩ keepImageUrls 만 신뢰
-    const kept = [...new Set(keepImageUrls.filter((u) => prevUrls.includes(u)))];
-
     // 9. 이미지 업로드 — $transaction 밖 / 부분 실패 시 업로드 완료분 보상 삭제
     const uploaded: string[] = [];
     try {
@@ -263,17 +251,17 @@ export async function POST(
     const normalizedComment =
       comment && comment.trim() !== "" ? comment.trim() : null;
 
-    // 10-b. 최종 imageUrls 결정 — 유지분(kept) + 신규 업로드분(uploaded)
-    // 신규 리뷰: prevUrls=[] → kept=[] → finalImageUrls=uploaded
-    // 수정(keep 전체): kept=prevUrls → finalImageUrls=prevUrls(기존 유지)
-    // 수정(일부 제거): kept=부분집합 → removed=prevUrls∖kept → Storage 삭제
-    const finalImageUrls = [...kept, ...uploaded];
-
-    // 11. $transaction: review upsert(imageUrls 포함) + Product 집계 재계산(원자적)
-    // DB 실패 시 신규 업로드분(uploaded)만 보상 삭제 — 기존 kept는 건드리지 않음
-    let review;
+    let saved;
     try {
-      review = await prisma.$transaction(async (tx) => {
+      saved = await writeAsMember({ self: session.user.id }, async (tx) => {
+        // 업로드 중 교체된 사진을 다시 연결하거나 지우지 않도록 잠금 뒤에 대조한다.
+        const prev = await tx.review.findUnique({
+          where: { userId_productId: { userId: session.user.id, productId } },
+          select: { imageUrls: true },
+        });
+        const prevUrls = prev?.imageUrls ?? [];
+        const kept = [...new Set(keepImageUrls.filter((url) => prevUrls.includes(url)))];
+        const finalImageUrls = [...kept, ...uploaded];
         const r = await tx.review.upsert({
           where: {
             userId_productId: { userId: session.user.id, productId },
@@ -292,7 +280,7 @@ export async function POST(
           },
         });
         await recomputeProductRating(tx, productId);
-        return r;
+        return { review: r, removed: prevUrls.filter((url) => !kept.includes(url)) };
       });
     } catch (e) {
       // DB 실패 보상: 신규 업로드분만 삭제(kept는 기존 것 — Storage에서 지우면 안 됨)
@@ -300,10 +288,7 @@ export async function POST(
       throw e;
     }
 
-    // 12. 제거분 삭제 — DB 커밋 후(트랜잭션 밖) 실행
-    // removed = 기존∖kept = 사용자가 명시적으로 제거한 이전 이미지
-    // DB 커밋 전 삭제 금지: 롤백 시 기존 이미지 유실 방지
-    const removed = prevUrls.filter((u) => !kept.includes(u));
+    const { review, removed } = saved;
     await removeReviewImagesByUrl(removed).catch((cleanupError) => logServerWarn("[reviews POST] post-commit cleanup failed", cleanupError));
 
     // 13. 캐시 무효화 — 상품 상세 페이지 + 카탈로그 태그
@@ -312,6 +297,8 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: review }, { status: 201 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[reviews POST] error:", error);
     // P2002: upsert 동시 요청 경쟁 시 unique 충돌 → 409
     if (
@@ -351,12 +338,13 @@ export async function DELETE(
     // 2. URL [id] param
     const { id: productId } = await params;
 
-    // 3. 본인 리뷰 소유 확인 — userId_productId 복합키로 본인 행만 조회 가능
-    // 타인 리뷰는 이 where로 조회 불가(= 자동 소유 검증) → 없으면 404
-    // imageUrls도 함께 조회 — 삭제 후 Storage 정리에 필요
-    const existing = await prisma.review.findUnique({
-      where: { userId_productId: { userId: session.user.id, productId } },
-      select: { id: true, imageUrls: true },
+    const existing = await writeAsMember({ self: session.user.id }, async (tx) => {
+      const where = { userId_productId: { userId: session.user.id, productId } };
+      const review = await tx.review.findUnique({ where, select: { id: true, imageUrls: true } });
+      if (!review) return null;
+      await tx.review.delete({ where });
+      await recomputeProductRating(tx, productId);
+      return review;
     });
     if (!existing) {
       return NextResponse.json(
@@ -364,14 +352,6 @@ export async function DELETE(
         { status: 404 },
       );
     }
-
-    // 4. $transaction: review.delete + Product 집계 재계산(원자적)
-    await prisma.$transaction(async (tx) => {
-      await tx.review.delete({
-        where: { userId_productId: { userId: session.user.id, productId } },
-      });
-      await recomputeProductRating(tx, productId);
-    });
 
     // 5. Storage 이미지 전량 정리 — $transaction 성공 후(밖) 실행, 실패 무시(정리 실패가 응답 실패로 전파되지 않도록)
     await removeReviewImagesByUrl(existing.imageUrls).catch((cleanupError) => logServerWarn("[reviews DELETE] post-commit cleanup failed", cleanupError));
@@ -382,6 +362,8 @@ export async function DELETE(
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[reviews DELETE] error:", error);
     // P2002: 동시 요청 경쟁 시 unique 충돌 → 409
     if (

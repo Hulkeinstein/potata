@@ -1,14 +1,18 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findUser } = vi.hoisted(() => ({ findUser: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: findUser } } }));
+const { findUser, findWithdrawal } = vi.hoisted(() => ({ findUser: vi.fn(), findWithdrawal: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  user: { findUnique: findUser },
+  userConsent: { findFirst: findWithdrawal },
+} }));
 import { getProfileStatus, requireCompletedProfile } from "./onboarding-gate";
 
 const incomplete = { onboardingCompletedAt: null, email: "member@example.com", emailVerified: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  findWithdrawal.mockResolvedValue(null);
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("LEGAL_DOCS_PRODUCTION_READY", "false");
   vi.stubEnv("PRELAUNCH_ONBOARDING_EMAIL", "");
@@ -26,10 +30,22 @@ describe("프로필 완료 확인", () => {
     findUser.mockResolvedValue({ ...incomplete, onboardingCompletedAt: new Date() });
     expect(await getProfileStatus("u1")).toEqual({ kind: "complete" });
     expect(await requireCompletedProfile("u1")).toBeNull();
+    expect(findWithdrawal).not.toHaveBeenCalled();
     expect(findUser).toHaveBeenCalledWith({
       where: { id: "u1" },
       select: { onboardingCompletedAt: true, email: true, emailVerified: true },
     });
+  });
+
+  it("탈퇴로 프로필이 비워진 계정은 401이다", async () => {
+    findUser.mockResolvedValue(incomplete);
+    findWithdrawal.mockResolvedValue({ id: "withdrawal" });
+    expect(await getProfileStatus("u1")).toEqual({ kind: "missing" });
+    expect(findWithdrawal).toHaveBeenCalledExactlyOnceWith({
+      where: { userId: "u1", source: "ACCOUNT_WITHDRAWAL" },
+      select: { id: true },
+    });
+    expect((await requireCompletedProfile("u1"))?.status).toBe(401);
   });
 
   it("가입이 열려 있으면 미완료 회원에게 지금 마칠 수 있다고 알린다", async () => {
@@ -56,6 +72,7 @@ describe("프로필 완료 확인", () => {
   it("없는 계정은 401이다", async () => {
     findUser.mockResolvedValue(null);
     const response = await requireCompletedProfile("gone");
+    expect(findWithdrawal).not.toHaveBeenCalled();
     expect(response?.status).toBe(401);
     expect(await response?.json()).toEqual({ success: false, error: "Unauthorized" });
   });

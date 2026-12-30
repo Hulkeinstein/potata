@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { ACCOUNT_WITHDRAWAL_SOURCE } from "@/lib/member-write";
 import { ONBOARDING_REQUIRED_CODE } from "@/lib/onboarding-required";
 import { canCompleteOnboarding } from "@/lib/prelaunch-access";
 import { prisma } from "@/lib/prisma";
@@ -20,6 +21,12 @@ export async function getProfileStatus(userId: string): Promise<ProfileStatus> {
   });
   if (!user) return { kind: "missing" };
   if (user.onboardingCompletedAt) return { kind: "complete" };
+  // 탈퇴한 회원도 프로필이 비워진 채로 남는다.
+  const withdrawal = await prisma.userConsent.findFirst({
+    where: { userId, source: ACCOUNT_WITHDRAWAL_SOURCE },
+    select: { id: true },
+  });
+  if (withdrawal) return { kind: "missing" };
   return { kind: "incomplete", canComplete: canCompleteOnboarding(user) };
 }
 

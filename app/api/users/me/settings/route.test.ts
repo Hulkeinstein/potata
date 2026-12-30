@@ -8,10 +8,24 @@ const { authMock, findUniqueMock, upsertMock } = vi.hoisted(() => ({
 
 vi.mock("@/auth", () => ({ auth: authMock }));
 const profileGate = vi.hoisted(() => ({ require: vi.fn(async (): Promise<Response | null> => null) }));
-vi.mock("@/lib/onboarding-gate", () => ({ requireCompletedProfile: profileGate.require }));
-vi.mock("@/lib/prisma", () => ({ prisma: { userSettings: { findUnique: findUniqueMock, upsert: upsertMock } } }));
+vi.mock("@/lib/onboarding-gate", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/onboarding-gate")>(),
+  requireCompletedProfile: profileGate.require,
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    userSettings: { findUnique: findUniqueMock },
+    $transaction: vi.fn((action: (tx: unknown) => Promise<unknown>) => action({
+      $queryRaw: async () => [{ id: "u1" }, { id: "member" }],
+      userConsent: { findMany: async () => [] },
+      user: { findUnique: async () => ({ onboardingCompletedAt: new Date() }) },
+      userSettings: { upsert: upsertMock },
+    })),
+  },
+}));
 
 import { GET, PATCH } from "./route";
+import { prisma } from "@/lib/prisma";
 
 describe("/api/users/me/settings", () => {
   beforeEach(() => {
@@ -65,6 +79,7 @@ describe("PATCH /api/users/me/settings — 프로필 완료 확인", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ code: "ONBOARDING_REQUIRED" });
     expect(profileGate.require).toHaveBeenCalledWith("member");
+    expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(req.bodyUsed).toBe(false);
     expect(upsertMock).not.toHaveBeenCalled();
   });

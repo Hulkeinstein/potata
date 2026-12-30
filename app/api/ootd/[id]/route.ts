@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import { removeOOTDImagesByUrl } from "@/lib/supabase-storage";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
@@ -49,31 +49,36 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     const { id } = await params;
-    const post = await prisma.oOTDPost.findUnique({
-      where: { id },
-      select: { id: true, userId: true },
-    });
-    if (!post) {
-      return NextResponse.json(
-        { success: false, error: "게시물을 찾을 수 없습니다." },
-        { status: 404 }
-      );
-    }
-    if (post.userId !== session.user.id) {
-      return NextResponse.json(
-        { success: false, error: "본인 게시물만 수정할 수 있습니다." },
-        { status: 403 }
-      );
-    }
+    const userId = session.user.id;
+    return await writeAsMember({ self: userId }, async (tx) => {
+      const post = await tx.oOTDPost.findUnique({
+        where: { id },
+        select: { id: true, userId: true },
+      });
+      if (!post) {
+        return NextResponse.json(
+          { success: false, error: "게시물을 찾을 수 없습니다." },
+          { status: 404 }
+        );
+      }
+      if (post.userId !== userId) {
+        return NextResponse.json(
+          { success: false, error: "본인 게시물만 수정할 수 있습니다." },
+          { status: 403 }
+        );
+      }
 
-    const updated = await prisma.oOTDPost.update({
-      where: { id },
-      data: { caption: normalizedCaption },
-      select: { id: true, caption: true },
-    });
+      const updated = await tx.oOTDPost.update({
+        where: { id },
+        data: { caption: normalizedCaption },
+        select: { id: true, caption: true },
+      });
 
-    return NextResponse.json({ success: true, data: updated }, { status: 200 });
+      return NextResponse.json({ success: true, data: updated }, { status: 200 });
+    });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[ootd PATCH] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },
@@ -92,28 +97,33 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const userId = session.user.id;
     const { id } = await params;
 
-    const post = await prisma.oOTDPost.findUnique({
-      where: { id },
-      select: { id: true, userId: true, imageUrls: true },
-    });
-    if (!post) {
-      return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
-    }
-    if (post.userId !== userId) {
-      return NextResponse.json(
-        { success: false, error: "본인 게시물만 삭제할 수 있습니다." },
-        { status: 403 }
-      );
-    }
+    const result = await writeAsMember({ self: userId }, async (tx) => {
+      const post = await tx.oOTDPost.findUnique({
+        where: { id },
+        select: { id: true, userId: true, imageUrls: true },
+      });
+      if (!post) {
+        return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+      }
+      if (post.userId !== userId) {
+        return NextResponse.json(
+          { success: false, error: "본인 게시물만 삭제할 수 있습니다." },
+          { status: 403 }
+        );
+      }
 
-    // DB 먼저 삭제(Cascade로 likes/태그 자동 정리) → 그다음 Storage 파일 삭제
-    await prisma.oOTDPost.delete({ where: { id } });
-    await removeOOTDImagesByUrl(post.imageUrls).catch((e) =>
+      await tx.oOTDPost.delete({ where: { id } });
+      return post;
+    });
+    if (result instanceof NextResponse) return result;
+    await removeOOTDImagesByUrl(result.imageUrls).catch((e) =>
       logServerWarn("[ootd DELETE] Storage 정리 실패(고아 파일 가능):", e)
     );
 
     return NextResponse.json({ success: true, data: { id } }, { status: 200 });
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
     logServerError("[ootd DELETE] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

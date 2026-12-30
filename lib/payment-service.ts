@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { PaymentAttempt, PaymentEvent, PaymentEventResult, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { isWriteConflict, lockMembers, MemberWriteError } from '@/lib/member-write';
 import { releaseInTransaction } from '@/lib/order-service';
 import { aedToMinorUnits, normalizeVerifiedPaymentEvent, paymentIdentifier, paymentProvider, type VerifiedPaymentEvent } from './payment-contract';
 
@@ -12,7 +13,7 @@ const dbCode = (error: unknown) => error && typeof error === 'object' && 'code' 
 async function serializable<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await prisma.$transaction(operation, { isolationLevel: 'Serializable' }); }
-    catch (error) { if (dbCode(error) !== 'P2034' || attempt === 3) throw error; }
+    catch (error) { if (!isWriteConflict(error) || attempt === 3) throw error; }
   }
   throw new PaymentServiceError('Retry the same payment request.', 409, 'PAYMENT_RETRY');
 }
@@ -23,6 +24,11 @@ function requireProvider(attempt: PaymentAttempt, provider: string): PaymentAtte
 function live(order: { status: string; reservationStatus: string; reservationExpiresAt: Date | null }, now: Date): boolean {
   return order.status === 'PENDING' && order.reservationStatus === 'ACTIVE' && !!order.reservationExpiresAt && order.reservationExpiresAt > now;
 }
+function rethrowPaymentStartError(error: unknown): never {
+  if (error instanceof MemberWriteError) throw new PaymentServiceError(error.message, error.status, error.code);
+  if (isWriteConflict(error)) throw new PaymentServiceError('Retry the same payment request.', 409, 'PAYMENT_RETRY');
+  throw error;
+}
 /** Internal server entry point. A future adapter must use attempt.id as its provider idempotency key.
  * One immutable attempt per order; never create another charge after an ambiguous response. */
 export async function beginPaymentAttempt(userId: string, orderId: string, rawProvider: string) {
@@ -31,6 +37,7 @@ export async function beginPaymentAttempt(userId: string, orderId: string, rawPr
   if (process.env.COMMERCE_ORDERS_ENABLED !== 'true') throw new PaymentServiceError('Payments are unavailable.', 503, 'PAYMENT_UNAVAILABLE');
   try {
     return await serializable(async tx => {
+      await lockMembers(tx, { self: userId });
       const order = await tx.order.findFirst({ where: { id: orderId, userId }, include: { paymentAttempt: true } });
       if (!order) throw new PaymentServiceError('Order not found.', 404, 'ORDER_NOT_FOUND');
       if (order.paymentAttempt) return requireProvider(order.paymentAttempt, provider);
@@ -38,12 +45,13 @@ export async function beginPaymentAttempt(userId: string, orderId: string, rawPr
       return tx.paymentAttempt.create({ data: { orderId: order.id, provider, amountMinor: aedToMinorUnits(order.total), currency: 'AED' } });
     });
   } catch (error) {
-    if (dbCode(error) === 'P2002' || dbCode(error) === 'P2034') {
-      const attempt = await prisma.paymentAttempt.findFirst({ where: { orderId, order: { userId } } });
+    if (dbCode(error) !== 'P2002') rethrowPaymentStartError(error);
+    return serializable(async tx => {
+      await lockMembers(tx, { self: userId });
+      const attempt = await tx.paymentAttempt.findFirst({ where: { orderId, order: { userId } } });
       if (attempt) return requireProvider(attempt, provider);
       throw new PaymentServiceError('Retry the same payment request.', 409, 'PAYMENT_RETRY');
-    }
-    throw error;
+    }).catch(rethrowPaymentStartError);
   }
 }
 /** Bind only a provider-verified session/intent identifier returned to the server. */

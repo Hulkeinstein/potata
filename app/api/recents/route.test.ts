@@ -9,12 +9,15 @@ const { authMock, rtFindMany, rtUpsert, rtDeleteMany, productFindUnique } = vi.h
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
+vi.mock("@/lib/prisma", () => {
+  const tx = {
+    $queryRaw: async () => [{ id: "u1" }],
+    userConsent: { findMany: async () => [] },
     recentTryOn: { findMany: rtFindMany, upsert: rtUpsert, deleteMany: rtDeleteMany },
     product: { findUnique: productFindUnique },
-  },
-}));
+  };
+  return { prisma: { ...tx, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+});
 
 import { type NextRequest } from "next/server";
 import { GET, POST } from "./route";

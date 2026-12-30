@@ -5,11 +5,12 @@ import { assertOrderAllowed, createReservedOrder, cancelReservedOrder, expireOrd
 import { normalizeOrderInput } from './order-contract';
 const input = normalizeOrderInput({ items: [{ productId: 'p1', quantity: 2 }], idempotencyKey: 'request-key-123456', shippingAddress: { recipientName: 'QA User', phone: '+971501234567', countryCode: 'AE', emirate: 'Dubai', addressLine1: 'Test building 123' } });
 const product = { id: 'p1', name: 'Jacket', brand: 'QA', price: 250, imageUrl: '/image.jpg', isActive: true, variants: [{ id: 'v1', size: '', color: '', stock: 2, isManuallySoldOut: false }] };
-const tx = { $queryRaw: mocks.lock, paymentAttempt: { updateMany: mocks.paymentRevision }, order: { findMany: mocks.openOrders, findUnique: mocks.orderUnique, findFirst: mocks.orderFirst, create: mocks.orderCreate, updateMany: mocks.orderClaim, findUniqueOrThrow: mocks.orderFinal }, product: { findMany: mocks.products }, productVariant: { updateMany: mocks.decrement, update: mocks.increment } };
+const tx = { $queryRaw: mocks.lock, userConsent: { findMany: vi.fn() }, paymentAttempt: { updateMany: mocks.paymentRevision }, order: { findMany: mocks.openOrders, findUnique: mocks.orderUnique, findFirst: mocks.orderFirst, create: mocks.orderCreate, updateMany: mocks.orderClaim, findUniqueOrThrow: mocks.orderFinal }, product: { findMany: mocks.products }, productVariant: { updateMany: mocks.decrement, update: mocks.increment } };
 beforeEach(() => {
   vi.resetAllMocks(); vi.stubEnv('ORDER_RESERVATION_TTL_MINUTES', '15');
   mocks.transaction.mockImplementation(operation => operation(tx));
-  mocks.openOrders.mockResolvedValue([]); mocks.lock.mockResolvedValue([{ '?column?': 1 }]);
+  mocks.openOrders.mockResolvedValue([]); mocks.lock.mockImplementation(({ values }) => [{ id: values[0] }]);
+  tx.userConsent.findMany.mockResolvedValue([]);
   mocks.orderUnique.mockResolvedValue(null); mocks.products.mockResolvedValue([product]); mocks.decrement.mockResolvedValue({ count: 1 }); mocks.orderCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'o1', ...data }));
   mocks.orderClaim.mockResolvedValue({ count: 1 }); mocks.orderFinal.mockResolvedValue({ id: 'o1', status: 'CANCELLED', reservationStatus: 'RELEASED' });
 });
@@ -39,10 +40,12 @@ describe('reservation creation and replay', () => {
     expect(mocks.decrement).not.toHaveBeenCalled();
   });
   it('recovers concurrent unique collisions by owned key and hash', async () => {
-    mocks.transaction.mockRejectedValue({ code: 'P2002' });
-    mocks.outsideUnique.mockResolvedValue({ id: 'winner', requestHash: orderRequestHash(input) });
+    mocks.transaction.mockRejectedValueOnce({ code: 'P2002' });
+    mocks.orderUnique.mockResolvedValue({ id: 'winner', requestHash: orderRequestHash(input) });
     expect(await createReservedOrder('u1', input)).toMatchObject({ id: 'winner' });
-    expect(mocks.outsideUnique).toHaveBeenCalledWith({ where: { userId_idempotencyKey: { userId: 'u1', idempotencyKey: input.idempotencyKey } } });
+    expect(mocks.orderUnique).toHaveBeenCalledWith({ where: { userId_idempotencyKey: { userId: 'u1', idempotencyKey: input.idempotencyKey } } });
+    expect(tx.userConsent.findMany).toHaveBeenCalledBefore(mocks.orderUnique);
+    expect(mocks.outsideUnique).not.toHaveBeenCalled();
   });
   it('retries serialization failure with the original payload', async () => {
     mocks.transaction.mockRejectedValueOnce({ code: 'P2034' }).mockImplementation(operation => operation(tx));
@@ -65,10 +68,10 @@ const items = (...lines: [productId: string, quantity: number][]) => ({ ...input
 describe('결제 대기 주문 정책', () => {
   it('회원 잠금 → 재전송 확인 → 대기 확인 → 재고 차감 순서로 처리한다', async () => {
     await createReservedOrder('u1', input);
-    const order = [mocks.lock, mocks.orderUnique, mocks.openOrders, mocks.products, mocks.decrement, mocks.orderCreate].map(mock => mock.mock.invocationCallOrder[0]);
+    const order = [mocks.lock, tx.userConsent.findMany, mocks.orderUnique, mocks.openOrders, mocks.products, mocks.decrement, mocks.orderCreate].map(mock => mock.mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    const [sql, lockedId] = mocks.lock.mock.calls[0];
-    expect(sql.join('?')).toBe('SELECT 1 FROM "User" WHERE "id" = ? FOR NO KEY UPDATE'); expect(lockedId).toBe('u1');
+    const [query] = mocks.lock.mock.calls[0];
+    expect(query.sql.trim()).toBe('SELECT "id" FROM "User" WHERE "id" IN (?) ORDER BY "id" FOR NO KEY UPDATE'); expect(query.values).toEqual(['u1']);
     expect(mocks.openOrders).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1', status: 'PENDING', reservationStatus: 'ACTIVE' }, orderBy: { createdAt: 'asc' } }));
   });
   it.each([['옵션 6개', items(['p1', 6])], ['합계 11개', items(['p1', 5], ['p2', 5], ['p3', 1])]])('%s는 저장하지 않는다', async (_name, request) => {
@@ -138,6 +141,8 @@ describe('reservation release', () => {
   it('claims owned pending reservation before incrementing stock', async () => {
     mocks.orderFirst.mockResolvedValue(active);
     await cancelReservedOrder('u1', 'o1');
+    expect(mocks.lock).toHaveBeenCalledBefore(tx.userConsent.findMany);
+    expect(tx.userConsent.findMany).toHaveBeenCalledBefore(mocks.orderFirst);
     expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
     expect(mocks.orderFirst).toHaveBeenCalledWith({ where: { id: 'o1', userId: 'u1' }, include: { reservations: true } });
     expect(mocks.orderClaim).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'o1', status: 'PENDING', reservationStatus: 'ACTIVE' }, data: expect.objectContaining({ status: 'CANCELLED', reservationStatus: 'RELEASED', reservationReleaseReason: 'CANCELLED' }) }));

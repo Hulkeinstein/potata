@@ -7,10 +7,12 @@ const { authMock, isAdminMock, verifyMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/auth", () => ({ auth: authMock }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/admin", () => ({ isAdmin: isAdminMock }));
 vi.mock("@/lib/benefits/admin-step-up", () => ({ verifyGoogleStepUp: verifyMock }));
 
 import { GET } from "./route";
+import { MemberWriteError } from "@/lib/member-write";
 import { STEP_UP_COOKIE } from "@/lib/benefits/google-reauth";
 
 const NOW = 1_700_000_000_000;
@@ -37,6 +39,19 @@ beforeEach(() => {
 });
 
 describe("GET 관리자 Google 재인증 복귀", () => {
+  it("회원 저장이 거절되면 재인증 실패 화면으로 돌아간다", async () => {
+    verifyMock.mockRejectedValueOnce(new MemberWriteError("Retry.", 409, "WRITE_RETRY"));
+    const response = await GET(request(`${STEP_UP_COOKIE}=token-1`));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("/admin/benefits?stepUp=failed");
+  });
+
+  it("다른 오류는 그대로 던진다", async () => {
+    const error = new Error("failed");
+    verifyMock.mockRejectedValueOnce(error);
+    await expect(GET(request(`${STEP_UP_COOKIE}=token-1`))).rejects.toBe(error);
+  });
+
   it("방금 Google 인증을 마친 관리자만 proof가 유효해진다", async () => {
     const response = await GET(request(`${STEP_UP_COOKIE}=token-1`));
 

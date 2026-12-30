@@ -5,6 +5,22 @@ import { parseUserSettingsPatch, type UserSettingsPatch } from "./user-settings"
 export const LEGAL_VERSION = "draft-2026-09-01" as const;
 export const LEGAL_LOCALE = "en-AE" as const;
 
+const DOCUMENT_HASHES = {
+  TERMS: "potata-terms-draft-2026-09-01",
+  PRIVACY: "potata-privacy-draft-2026-09-01",
+  MARKETING: "potata-marketing-draft-2026-09-01",
+};
+
+export function legalDocumentUpsert(type: keyof typeof DOCUMENT_HASHES) {
+  const key = { type, version: LEGAL_VERSION, locale: LEGAL_LOCALE };
+  const status = isLegalSignupReady() && process.env.NODE_ENV === "production" ? "PUBLISHED" : "DRAFT";
+  return {
+    where: { type_version_locale: key },
+    update: {},
+    create: { ...key, contentHash: DOCUMENT_HASHES[type], status },
+  } as const;
+}
+
 export type OnboardingInput = {
   readonly name: string;
   readonly handle: string;

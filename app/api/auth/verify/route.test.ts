@@ -14,7 +14,9 @@ const { codeFindFirst, codeUpdateMany, codeDeleteMany, userUpdateMany, userFindU
 vi.mock("@/lib/prisma", () => {
   const client = {
     verificationCode: { findFirst: codeFindFirst, updateMany: codeUpdateMany, deleteMany: codeDeleteMany },
-    user: { updateMany: userUpdateMany, findUniqueOrThrow: userFindUnique },
+    $queryRaw: async () => [{ id: "u1" }],
+    userConsent: { findMany: async () => [] },
+    user: { findUnique: userFindUnique, updateMany: userUpdateMany, findUniqueOrThrow: userFindUnique },
   };
   return { prisma: { ...client, $transaction: async (run: (tx: typeof client) => unknown) => run(client) } };
 });
@@ -66,7 +68,7 @@ describe("verify route", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true, user: { id: "u1", email: EMAIL } });
     expect(userUpdateMany).toHaveBeenCalledExactlyOnceWith({
-      where: { email: EMAIL, emailVerified: false },
+      where: { id: "u1", email: EMAIL, emailVerified: false },
       data: { name: "New member", passwordHash: "$2a$10$entry", emailVerified: true },
     });
     expect(codeDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { email: EMAIL } });
@@ -84,6 +86,18 @@ describe("verify route", () => {
       where: { id: "entry-1", attempts: { lt: 5 }, expiresAt: { gt: expect.any(Date) } },
       data: { attempts: { increment: 1 } },
     });
+    expect(userFindUnique).not.toHaveBeenCalled();
+    expect(userUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("횟수 차감 전에 대기 기록이 지워지면 인증 요청 없음으로 돌려준다", async () => {
+    codeUpdateMany.mockImplementationOnce(async () => {
+      codeFindFirst.mockResolvedValueOnce(null);
+      return { count: 0 };
+    });
+    const response = await POST(verifyRequest());
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요." });
     expect(userUpdateMany).not.toHaveBeenCalled();
   });
 
@@ -133,6 +147,21 @@ describe("verify route", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).not.toHaveProperty("expired");
+  });
+
+  it.each(["회원 없음", "이메일 변경", "대기 기록 삭제"])("확정 전에 %s이면 기존 404 안내를 보낸다", async (reason) => {
+    if (reason === "회원 없음") userFindUnique.mockResolvedValueOnce(null);
+    if (reason === "이메일 변경") userFindUnique.mockResolvedValueOnce({ id: "u1" }).mockResolvedValueOnce({ email: "other@example.com" });
+    if (reason === "대기 기록 삭제") codeUpdateMany.mockImplementationOnce(async () => {
+      codeFindFirst.mockResolvedValueOnce(null);
+      return { count: 1 };
+    });
+
+    const response = await POST(verifyRequest());
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: "인증 요청을 찾을 수 없습니다. 다시 회원가입을 시도해주세요." });
+    expect(userUpdateMany).not.toHaveBeenCalled();
+    expect(codeDeleteMany).not.toHaveBeenCalled();
   });
 
   it("이미 인증된 계정이면 409이고 아무것도 지우지 않는다", async () => {

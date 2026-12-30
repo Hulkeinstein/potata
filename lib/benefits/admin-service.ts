@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ACCOUNT_WITHDRAWAL_SOURCE, isWriteConflict, lockMembers, MemberWriteError, writeAsMember } from "@/lib/member-write";
 import { normalizeEmail } from "@/lib/normalize";
 import { parseCampaignInput, parseManualPointInput, parsePointPolicyInput, type CampaignInput, type ManualPointInput, type PointPolicyInput } from "./contracts";
 
@@ -26,11 +27,15 @@ async function knownBrands(): Promise<string[]> {
 
 const requestHash = (value: Readonly<Record<string, unknown>>): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-async function audienceSnapshot(campaignId: string, audience: Audience, email?: string) {
-  const withoutCampaignGrant = { none: { campaignId } };
-  const users = audience === "ALL_VERIFIED_USERS"
-    ? await prisma.user.findMany({ where: { emailVerified: true, couponGrants: withoutCampaignGrant }, select: { id: true }, orderBy: { id: "asc" } })
-    : await prisma.user.findMany({ where: { email: normalizeEmail(email ?? ""), emailVerified: true, couponGrants: withoutCampaignGrant }, select: { id: true }, orderBy: { id: "asc" } });
+async function audienceSnapshot(db: Pick<Prisma.TransactionClient, "user">, campaignId: string, audience: Audience, email?: string) {
+  const users = await db.user.findMany({
+    where: {
+      ...(audience === "INDIVIDUAL" && { email: normalizeEmail(email ?? "") }),
+      emailVerified: true, couponGrants: { none: { campaignId } },
+      consents: { none: { source: ACCOUNT_WITHDRAWAL_SOURCE } },
+    },
+    select: { id: true }, orderBy: { id: "asc" },
+  });
   const token = requestHash({ campaignId, audience, email: audience === "INDIVIDUAL" ? normalizeEmail(email ?? "") : null, userIds: users.map((user) => user.id) });
   return { users, count: users.length, token };
 }
@@ -89,7 +94,7 @@ export async function deactivateCampaign(actorId: string, campaignId: string, mu
 }
 
 export async function previewAudience(campaignId: string, audience: Audience, email?: string) {
-  const snapshot = await audienceSnapshot(campaignId, audience, email); return { count: snapshot.count, token: snapshot.token };
+  const snapshot = await audienceSnapshot(prisma, campaignId, audience, email); return { count: snapshot.count, token: snapshot.token };
 }
 
 function sameBatch(batch: { readonly requestHash: string; readonly actorId: string; readonly campaignId: string }, actorId: string, campaignId: string, hash: string): boolean {
@@ -101,12 +106,16 @@ export async function issueCoupon(actorId: string, input: IssueCouponInput) {
   const hash = requestHash({ actorId, campaignId: input.campaignId, audience: input.audience, email: input.audience === "INDIVIDUAL" ? normalizeEmail(input.email ?? "") : null, confirmedCount: input.confirmedCount, confirmedToken: input.confirmedToken, reason });
   const replay = await prisma.couponIssuanceBatch.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (replay) { if (!sameBatch(replay, actorId, input.campaignId, hash)) throw new BenefitInputError("멱등 키 충돌입니다."); return replay; }
-  const snapshot = await audienceSnapshot(input.campaignId, input.audience, input.email);
-  if (snapshot.count === 0 || snapshot.count !== input.confirmedCount || snapshot.token !== input.confirmedToken) throw new BenefitInputError("대상 스냅샷이 변경되었습니다. 다시 미리보기 하세요.");
+  const changed = "대상 스냅샷이 변경되었습니다. 다시 미리보기 하세요.";
+  const snapshot = await audienceSnapshot(prisma, input.campaignId, input.audience, input.email);
+  if (snapshot.count === 0 || snapshot.count !== input.confirmedCount || snapshot.token !== input.confirmedToken) throw new BenefitInputError(changed);
   async function write(attempt: number): Promise<Awaited<ReturnType<typeof prisma.couponIssuanceBatch.create>>> {
     try { return await prisma.$transaction(async (tx) => {
+      await lockMembers(tx, { others: snapshot.users.map((user) => user.id) });
       const existing = await tx.couponIssuanceBatch.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
       if (existing) { if (!sameBatch(existing, actorId, input.campaignId, hash)) throw new BenefitInputError("멱등 키 충돌입니다."); return existing; }
+      const current = await audienceSnapshot(tx, input.campaignId, input.audience, input.email);
+      if (current.token !== snapshot.token) throw new BenefitInputError(changed);
       const campaign = await tx.couponCampaign.findUnique({ where: { id: input.campaignId }, select: { active: true, expiresAt: true } });
       if (!campaign?.active || (campaign.expiresAt && campaign.expiresAt <= new Date())) throw new BenefitInputError("활성 캠페인이 아닙니다.");
       const batch = await tx.couponIssuanceBatch.create({ data: { campaignId: input.campaignId, audience: input.audience, recipientCountSnapshot: snapshot.count, audienceDigest: snapshot.token, requestHash: hash, targetEmail: input.audience === "INDIVIDUAL" ? normalizeEmail(input.email ?? "") : null, actorId, reason, idempotencyKey: input.idempotencyKey } });
@@ -114,7 +123,17 @@ export async function issueCoupon(actorId: string, input: IssueCouponInput) {
       if (inserted.count !== snapshot.count) throw new BenefitInputError("발급 대상이 변경되었습니다. 다시 미리보기 하세요.");
       return tx.couponIssuanceBatch.update({ where: { id: batch.id }, data: { status: "COMPLETED", completedAt: new Date() } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }); }
-    catch (error) { const existing = await prisma.couponIssuanceBatch.findUnique({ where: { idempotencyKey: input.idempotencyKey } }); if (existing) { if (!sameBatch(existing, actorId, input.campaignId, hash)) throw new BenefitInputError("멱등 키 충돌입니다."); return existing; } if (attempt < 2 && isPrismaCode(error, "P2002", "P2034")) return write(attempt + 1); throw error; }
+    catch (error) {
+      const existing = await prisma.couponIssuanceBatch.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+      if (existing) { if (!sameBatch(existing, actorId, input.campaignId, hash)) throw new BenefitInputError("멱등 키 충돌입니다."); return existing; }
+      if (error instanceof MemberWriteError && error.code === "TARGET_GONE") throw new BenefitInputError(changed);
+      if (isWriteConflict(error)) {
+        if (attempt < 3) return write(attempt + 1);
+        throw new MemberWriteError("Please retry your request.", 409, "WRITE_RETRY");
+      }
+      if (attempt < 2 && isPrismaCode(error, "P2002")) return write(attempt + 1);
+      throw error;
+    }
   }
   return write(0);
 }
@@ -147,9 +166,19 @@ export async function createPointPolicy(actorId: string, input: PointPolicyInput
 export async function grantPoints(actorId: string, input: ManualPointInput) {
   const parsed = parseManualPointInput(input); if (!parsed.ok) throw new BenefitInputError(parsed.error);
   const user = await prisma.user.findUnique({ where: { email: parsed.value.email }, select: { id: true } }); if (!user) throw new BenefitInputError("사용자를 찾을 수 없습니다.");
-  const existing = await prisma.pointLedgerEntry.findUnique({ where: { sourceKey: parsed.value.idempotencyKey } }); if (existing) { if (existing.actorId !== actorId || existing.userId !== user.id || existing.type !== "ADMIN_GRANT" || existing.amount !== parsed.value.amount || existing.reason !== parsed.value.reason) throw new BenefitInputError("멱등 키 충돌입니다."); return existing; }
-  try { return await prisma.pointLedgerEntry.create({ data: { userId: user.id, type: "ADMIN_GRANT", amount: parsed.value.amount, reason: parsed.value.reason, actorId, sourceKey: parsed.value.idempotencyKey } }); }
-  catch (error) { if (isPrismaCode(error, "P2002")) return grantPoints(actorId, parsed.value); throw error; }
+  const { email, amount, reason, idempotencyKey: sourceKey } = parsed.value;
+  const write = () => writeAsMember({ others: [user.id] }, async (tx) => {
+    const current = await tx.user.findUnique({ where: { email }, select: { id: true } });
+    if (current?.id !== user.id) throw new BenefitInputError("사용자를 찾을 수 없습니다.");
+    const existing = await tx.pointLedgerEntry.findUnique({ where: { sourceKey } });
+    if (existing) {
+      if (existing.actorId !== actorId || existing.userId !== user.id || existing.type !== "ADMIN_GRANT" || existing.amount !== amount || existing.reason !== reason) throw new BenefitInputError("멱등 키 충돌입니다.");
+      return existing;
+    }
+    return tx.pointLedgerEntry.create({ data: { userId: user.id, type: "ADMIN_GRANT", amount, reason, actorId, sourceKey } });
+  });
+  try { return await write(); }
+  catch (error) { if (isPrismaCode(error, "P2002")) return write(); throw error; }
 }
 
 export async function reversePoints(actorId: string, input: ReversePointInput) {

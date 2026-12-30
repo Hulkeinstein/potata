@@ -11,6 +11,9 @@ export async function recomputeProductRating(
   tx: Prisma.TransactionClient,
   productId: string,
 ): Promise<void> {
+  // 다른 회원의 집계가 확정된 뒤 새 문장으로 읽어야 평점과 개수가 덮어써지지 않는다.
+  // 동시 리뷰 등록 시 외래 키 검사로 잡은 KEY SHARE와 충돌해 교착되지 않도록 한다.
+  await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${productId} FOR NO KEY UPDATE`;
   const agg = await tx.review.aggregate({
     where: { productId },
     _avg: { rating: true },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getSession, useSession } from "next-auth/react";
@@ -26,6 +26,19 @@ export function StoreSync() {
     const [notice, setNotice] = useState<{ readonly cart: boolean } | null>(null);
     const { locale } = useLanguage();
     const pathname = usePathname();
+    const wishlistOwner = useRef<string | undefined>(undefined);
+
+    useLayoutEffect(() => {
+        if (status === "loading") return;
+        // 장바구니 복구 전이거나 직접 로그아웃한 직후에는 소유자가 이미 비어 있을 수 있다.
+        if (!userId || (wishlistOwner.current && wishlistOwner.current !== userId)) {
+            useWishlistStore.getState().clear();
+        }
+        wishlistOwner.current = userId;
+        if (!userId) {
+            try { useWishlistStore.persist.clearStorage(); } catch { /* 브라우저 저장소 접근이 차단될 수 있다. */ }
+        }
+    }, [status, userId]);
 
     useEffect(() => {
         const retrySync = () => setRetry((value) => value + 1);
@@ -129,9 +142,7 @@ export function StoreSync() {
                     if (transfer !== "none") holdCart({ ownerId: cart.ownerId, items, transfer });
                     cart.setOwnership(null, []);
                 }
-                useWishlistStore.getState().loadFromServer([]);
                 useStudioStore.getState().loadRecentsFromServer([]);
-                try { localStorage.removeItem("wishlist-storage"); } catch { /* Storage unavailable. */ }
                 return;
             }
             const held = readHeldCart();
@@ -151,14 +162,15 @@ export function StoreSync() {
                 cart.setOwnership(userId, cart.items, cart.items.length ? "merge" : "none");
             } else if (cart.ownerId !== userId) {
                 cart.setOwnership(userId, []);
-                useWishlistStore.getState().loadFromServer([]);
+                useWishlistStore.getState().clear();
                 useStudioStore.getState().loadRecentsFromServer([]);
             }
             void (async () => {
                 try {
+                    const applyWishlist = useWishlistStore.getState().beginLoad();
                     const res = await fetch("/api/wishlist", options);
                     const json = await res.json() as ApiResponse<WishlistGetData>;
-                    if (active() && res.ok && json.success && json.data) useWishlistStore.getState().loadFromServer(json.data.productIds);
+                    if (active() && res.ok && json.success && json.data) applyWishlist(json.data.productIds);
                 } catch { /* Reload/reconnect retries. */ }
             })();
             void (async () => {

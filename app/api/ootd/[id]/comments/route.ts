@@ -1,6 +1,8 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import type { OOTDCommentItem } from "@/types";
 import { readJsonBody, requestBodyErrorResponse } from "@/lib/request-body";
 import { requireCompletedProfile } from "@/lib/onboarding-gate";
@@ -114,7 +116,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       (await limitActivity("commentOnPost", session.user.id, postId)) ?? (await limitActivity("commentDaily", session.user.id));
     if (activityLimit) return activityLimit;
 
-    const comment = await prisma.$transaction(async (tx) => {
+    const comment = await writeAsMember({ self: session.user.id, others: [post.userId] }, async (tx) => {
+      const current = await tx.oOTDPost.findUnique({ where: { id: postId }, select: { userId: true } });
+      if (!current || current.userId !== post.userId) return null;
+
       const created = await tx.oOTDComment.create({
         data: { postId, userId: session.user.id, content },
         select: {
@@ -138,12 +143,21 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       }
       return created;
     });
+    if (!comment) {
+      return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+    }
 
     return NextResponse.json(
       { success: true, data: mapComment(comment, session.user.id) },
       { status: 201 },
     );
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
+    // 작성자의 게시물 삭제가 댓글 저장보다 먼저 확정될 수 있다.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return NextResponse.json({ success: false, error: "게시물을 찾을 수 없습니다." }, { status: 404 });
+    }
     logServerError("[ootd comments POST] error:", error);
     return NextResponse.json({ success: false, error: INTERNAL_ERROR_MESSAGE }, { status: 500 });
   }

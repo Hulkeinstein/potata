@@ -82,23 +82,49 @@ export async function removeImagesByUrl(
   const paths = publicUrls
     .map((u) => publicUrlToPath(bucket, u))
     .filter((p) => p.length > 0);
+  return removeImagesByPath(bucket, paths);
+}
+
+export async function removeImagesByPath(bucket: string, paths: string[], signal?: AbortSignal): Promise<void> {
   if (paths.length === 0) return;
   const { url, key } = getEnv();
   const res = await fetch(`${url}/storage/v1/object/${bucket}`, {
     method: "DELETE",
     headers: { ...getStorageAuthHeaders(key), "Content-Type": "application/json" },
     body: JSON.stringify({ prefixes: paths }),
+    signal,
   });
-  if (!res.ok) {
-    throw new Error(`Storage 삭제 실패: ${res.status} ${await res.text()}`);
-  }
+  if (!res.ok) throw new Error(`Storage 삭제 실패: ${res.status}`);
+}
+
+export async function listImagePaths(
+  bucket: string, prefix: string, limit: number, offset: number, signal: AbortSignal,
+): Promise<string[]> {
+  const { url, key } = getEnv();
+  const res = await fetch(`${url}/storage/v1/object/list/${bucket}`, {
+    method: "POST",
+    headers: { ...getStorageAuthHeaders(key), "Content-Type": "application/json" },
+    body: JSON.stringify({ prefix, limit, offset, sortBy: { column: "name", order: "asc" } }),
+    signal,
+  });
+  if (!res.ok) throw new Error(`Storage 목록 실패: ${res.status}`);
+  const rows: unknown = await res.json();
+  if (!Array.isArray(rows)) throw new Error("Storage 목록 형식 오류");
+  return rows.map(row => {
+    // 폴더와 경로 조각을 파일 이름으로 해석하지 않는다.
+    const name = row?.name;
+    if (!row?.id || typeof name !== "string" || !name.trim() || name.includes("..") || /[\\/]/.test(name)) {
+      throw new Error("Storage 파일 이름 오류");
+    }
+    return prefix + name;
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // OOTD 래퍼 — 시그니처·동작 불변 (ootd 라우트 무수정)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const OOTD_BUCKET = "ootd-images";
+export const OOTD_BUCKET = "ootd-images";
 
 /** OOTD 이미지 1장을 Storage에 업로드하고 path + public URL 반환 */
 export function uploadOOTDImage(
@@ -136,7 +162,7 @@ export function removeProductImagesByUrl(publicUrls: string[]): Promise<void> {
 // Review 래퍼 — review-images 버킷 바인딩
 // ─────────────────────────────────────────────────────────────────────────────
 
-const REVIEW_BUCKET = "review-images";
+export const REVIEW_BUCKET = "review-images";
 
 /** 리뷰 이미지 1장을 Storage에 업로드하고 path + public URL 반환 */
 export function uploadReviewImage(
@@ -152,8 +178,8 @@ export function removeReviewImagesByUrl(publicUrls: string[]): Promise<void> {
   return removeImagesByUrl(REVIEW_BUCKET, publicUrls);
 }
 
-function getProfileBucket(): string {
-  const bucket = process.env.SUPABASE_PROFILE_BUCKET;
+export function getProfileBucket(): string {
+  const bucket = process.env.SUPABASE_PROFILE_BUCKET?.trim();
   if (!bucket) {
     throw new Error("프로필 이미지 Storage가 설정되지 않았습니다.");
   }

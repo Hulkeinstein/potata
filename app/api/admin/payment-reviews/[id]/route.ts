@@ -6,10 +6,16 @@ import { authorizePaymentReviewWrite } from '@/lib/payment-review-auth';
 import { AdminReauthRateLimitError } from '@/lib/benefits/admin-reauth';
 import { readJsonBody, requestBodyErrorResponse } from '@/lib/request-body';
 import { INTERNAL_ERROR_MESSAGE } from '@/lib/api-errors';
+import { memberWriteErrorResponse } from '@/lib/member-write';
 import { logServerError } from '@/lib/server-log';
 
 type Context = { params: Promise<{ id: string }> };
 function failure(error: unknown) {
+  const refusal = memberWriteErrorResponse(error);
+  if (refusal) {
+    refusal.headers.set('Cache-Control', paymentReviewPrivateHeaders['Cache-Control']);
+    return refusal;
+  }
   if (error instanceof AdminReauthRateLimitError) return NextResponse.json({ success: false, error: '관리자 재인증 시도가 제한되었습니다.' }, { status: 429, headers: { ...paymentReviewPrivateHeaders, 'Retry-After': '300' } });
   if (error instanceof PaymentReviewInputError) return NextResponse.json({ success: false, code: 'INVALID_REVIEW', error: '대조 기록의 상태·사유·버전을 확인해 주세요.' }, { status: 400, headers: paymentReviewPrivateHeaders });
   if (error instanceof PaymentReviewServiceError) return NextResponse.json({ success: false, code: error.code, error: error.message }, { status: error.status, headers: paymentReviewPrivateHeaders });

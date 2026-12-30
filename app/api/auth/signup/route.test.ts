@@ -2,22 +2,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { NextRequest } from "next/server";
 
-const { userFindUnique, userUpsert, codeDeleteMany, codeCreate, transaction, sendEmail } = vi.hoisted(() => ({
+const { userFindUnique, userCreateMany, codeDeleteMany, codeCreate, transaction, sendEmail } = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
-  userUpsert: vi.fn(),
+  userCreateMany: vi.fn(),
   codeDeleteMany: vi.fn(),
   codeCreate: vi.fn(),
   transaction: vi.fn(),
   sendEmail: vi.fn(),
 }));
 
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    user: { findUnique: userFindUnique, upsert: userUpsert },
+vi.mock("@/lib/prisma", () => {
+  const tx = {
+    $queryRaw: async () => [{ id: "u1" }],
+    userConsent: { findMany: async () => [] },
+    user: { findUnique: userFindUnique, createMany: userCreateMany },
     verificationCode: { deleteMany: codeDeleteMany, create: codeCreate },
-    $transaction: transaction,
-  },
-}));
+  };
+  transaction.mockImplementation((run) => run(tx));
+  return { prisma: { ...tx, $transaction: transaction } };
+});
 vi.mock("@/lib/email", () => ({ sendVerificationEmail: sendEmail }));
 vi.mock("@/lib/onboarding", () => ({ isLegalSignupReady: () => true }));
 vi.mock("bcryptjs", () => ({ default: { hash: vi.fn(async () => "$2a$10$hashed") } }));
@@ -40,7 +43,8 @@ beforeEach(() => {
   resetRateLimitsForTests();
   userFindUnique.mockResolvedValue(null);
   vi.stubEnv("AUTH_SECRET", "test-secret");
-  transaction.mockResolvedValue([{}, { count: 0 }, { id: "entry-1" }]);
+  userCreateMany.mockResolvedValue({ count: 1 });
+  codeCreate.mockResolvedValue({ id: "entry-1" });
   sendEmail.mockResolvedValue({ success: true });
 });
 afterEach(() => {
@@ -53,9 +57,9 @@ describe("signup route", () => {
     const response = await POST(signupRequest());
 
     expect(response.status).toBe(200);
-    const upsertArg = userUpsert.mock.calls[0][0];
-    expect(upsertArg.update).not.toHaveProperty("passwordHash");
-    expect(upsertArg.create).not.toHaveProperty("passwordHash");
+    expect(userCreateMany).toHaveBeenCalledExactlyOnceWith({
+      data: [{ email: "victim@example.com", name: "New member", emailVerified: false }], skipDuplicates: true,
+    });
     expect(codeCreate.mock.calls[0][0].data.passwordHash).toBe("$2a$10$hashed");
   });
 
@@ -106,17 +110,14 @@ describe("signup route", () => {
     expect((await POST(signupRequest())).headers.get("set-cookie")).toMatch(/Secure/i);
   });
 
-  it("기존 계정은 바꾸지 않고, 유효한 다른 대기 기록도 남긴다", async () => {
+  it("기존 계정은 바꾸지 않고 모든 이메일에서 보관 기한이 지난 대기 기록만 지운다", async () => {
     const before = Date.now();
-
-    await POST(signupRequest());
-
-    // 빈 객체면 조회와 생성이 나뉘어 동시 가입이 충돌하므로, 같은 값을 다시 쓴다.
-    expect(userUpsert.mock.calls[0][0].update).toEqual({ email: "victim@example.com" });
-    expect(userUpsert.mock.calls[0][0].create.name).toBe("New member");
+    userFindUnique.mockResolvedValue({ id: "u1", email: "victim@example.com", emailVerified: false });
+    expect((await POST(signupRequest())).status).toBe(200);
+    expect(userCreateMany).not.toHaveBeenCalled();
     expect(codeCreate.mock.calls[0][0].data.name).toBe("New member");
     const { where } = codeDeleteMany.mock.calls[0][0];
-    expect(Object.keys(where)).toEqual(["expiresAt"]);
+    expect(where).toEqual({ expiresAt: { lt: expect.any(Date) } });
     expect(where.expiresAt.lt.getTime()).toBeGreaterThanOrEqual(before - 60 * 60 * 1000);
     expect(where.expiresAt.lt.getTime()).toBeLessThanOrEqual(Date.now() - 60 * 60 * 1000);
   });
@@ -180,7 +181,7 @@ describe("signup route", () => {
 
     expect(response.status).toBe(409);
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(userUpsert).not.toHaveBeenCalled();
+    expect(userCreateMany).not.toHaveBeenCalled();
     expect(codeCreate).not.toHaveBeenCalled();
   });
 });

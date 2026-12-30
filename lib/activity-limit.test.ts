@@ -18,6 +18,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }
 vi.mock("@/lib/supabase-storage", () => ({ removeOOTDImagesByUrl: vi.fn() }));
 vi.mock("@/lib/prisma", () => {
   const client = {
+    $queryRaw: async ({ values }: { values: string[] }) => values.map(id => ({ id })),
+    userConsent: { findMany: async () => [] },
     oOTDPost: { findUnique: mocks.postFind, update: mocks.postUpdate },
     oOTDComment: { create: mocks.commentCreate },
     question: { findUnique: mocks.questionFind, create: mocks.questionCreate, update: mocks.questionUpdate, delete: mocks.questionDelete },
@@ -209,12 +211,14 @@ describe("좋아요·팔로우 한도", () => {
   });
 
   it.each([
-    ["좋아요", like, mocks.likeDeleteMany],
-    ["팔로우", follow, mocks.followDelete],
-  ] as const)("프로필을 마치지 않은 계정의 %s 취소는 막지 않는다", async (_name, toggle, remove) => {
+    ["좋아요", like, mocks.likeFind, mocks.likeDeleteMany],
+    ["팔로우", follow, mocks.followFind, mocks.followDelete],
+  ] as const)("프로필을 마치지 않은 계정의 %s 취소는 막지 않는다", async (_name, toggle, find, remove) => {
     await times(6, () => toggle(), 200);
     mocks.profile.mockResolvedValue({ kind: "incomplete" });
+    find.mockResolvedValueOnce({ id: "existing" });
     remove.mockResolvedValue({ count: 1 });
     expect((await toggle()).status).toBe(200);
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 });

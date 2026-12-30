@@ -1,10 +1,12 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { isFreshGoogleAuth } from "@/lib/benefits/google-reauth";
 import { createLockedPassword, hasPassword, PASSWORD_HASH_COST } from "@/lib/password";
 import { findPasswordProblem } from "@/lib/password-policy";
 import { canCompleteOnboarding } from "@/lib/prelaunch-access";
 import { prisma } from "@/lib/prisma";
+import { MemberWriteError, writeAsMember } from "@/lib/member-write";
 import { consumeSharedRateLimit, DAY_MS } from "@/lib/rate-limit";
 
 const CONFIRM_WINDOW_MS = 10 * 60 * 1000;
@@ -45,8 +47,8 @@ export interface AccountSecurityStatus {
   readonly googleAvailable: boolean;
 }
 
-const findMember = (id: string) =>
-  prisma.user.findUnique({ where: { id }, select: { email: true, emailVerified: true, passwordHash: true, onboardingCompletedAt: true } });
+export const findMember = (id: string, db: Pick<Prisma.TransactionClient, "user"> = prisma) =>
+  db.user.findUnique({ where: { id }, select: { email: true, emailVerified: true, passwordHash: true, onboardingCompletedAt: true } });
 type Member = NonNullable<Awaited<ReturnType<typeof findMember>>>;
 
 const isGoogleAvailable = (member: Member) => member.onboardingCompletedAt !== null || canCompleteOnboarding(member);
@@ -65,19 +67,28 @@ export async function getAccountSecurity(userId: string, googleAuthTime: number 
   };
 }
 
-/** 본인 확인. 통과하면 null. */
-async function confirmMember(member: Member, { userId, signInId, googleAuthTime, confirmation }: AccountRequest): Promise<AccountSecurityError | null> {
-  if (confirmation.method === "google" || !hasPassword(member.passwordHash)) {
-    return confirmation.method === "google" && isFreshGoogleAuth(googleAuthTime, Date.now()) ? null : "GOOGLE_CONFIRM_REQUIRED";
-  }
+async function consumeConfirmationAttempt({ userId, signInId }: AccountRequest): Promise<boolean> {
   // 로그인마다 따로 센다 — 한 기기가 횟수를 다 써도 새로 로그인한 본인은 막히지 않는다.
   // 두 시간창은 UTC 자정에 시작 시각이 같아지므로 key를 나눠야 서로 섞이지 않는다.
   const id = `${userId}:${signInId}`;
-  if (
-    !(await consumeSharedRateLimit(`account-confirm:${id}`, CONFIRM_LIMIT, CONFIRM_WINDOW_MS)).allowed ||
-    !(await consumeSharedRateLimit(`account-confirm-daily:${id}`, CONFIRM_DAILY_LIMIT, DAY_MS)).allowed
-  ) return "CONFIRM_LIMIT";
-  return (await bcrypt.compare(confirmation.currentPassword, member.passwordHash)) ? null : "WRONG_PASSWORD";
+  return (await consumeSharedRateLimit(`account-confirm:${id}`, CONFIRM_LIMIT, CONFIRM_WINDOW_MS)).allowed &&
+    (await consumeSharedRateLimit(`account-confirm-daily:${id}`, CONFIRM_DAILY_LIMIT, DAY_MS)).allowed;
+}
+
+/** 본인 확인. 통과하면 null. */
+export async function confirmMember(
+  { passwordHash }: Member,
+  request: AccountRequest,
+  withdrawal?: { readonly googleMaxAgeMs: number },
+): Promise<AccountSecurityError | null> {
+  const { googleAuthTime, confirmation } = request;
+  const requiresGoogle = confirmation.method === "google" || !hasPassword(passwordHash);
+  if ((withdrawal || !requiresGoogle) && !(await consumeConfirmationAttempt(request))) return "CONFIRM_LIMIT";
+  if (requiresGoogle) {
+    return confirmation.method === "google" && isFreshGoogleAuth(googleAuthTime, Date.now(), withdrawal?.googleMaxAgeMs)
+      ? null : "GOOGLE_CONFIRM_REQUIRED";
+  }
+  return (await bcrypt.compare(confirmation.currentPassword, passwordHash)) ? null : "WRONG_PASSWORD";
 }
 
 /**
@@ -85,8 +96,14 @@ async function confirmMember(member: Member, { userId, signInId, googleAuthTime,
  * 저장된 값이 바뀌면 지금 기기를 포함해 이미 되어 있던 로그인이 모두 끝난다(lib/session-stamp.ts).
  */
 async function replacePassword(userId: string, member: Member, passwordHash: string): Promise<Result<null>> {
-  const { count } = await prisma.user.updateMany({ where: { id: userId, passwordHash: member.passwordHash }, data: { passwordHash } });
-  return count === 1 ? { ok: true, value: null } : failed("ACCOUNT_CHANGED");
+  try {
+    const { count } = await writeAsMember({ self: userId }, (tx) =>
+      tx.user.updateMany({ where: { id: userId, passwordHash: member.passwordHash }, data: { passwordHash } }));
+    return count === 1 ? { ok: true, value: null } : failed("ACCOUNT_CHANGED");
+  } catch (error) {
+    if (error instanceof MemberWriteError && error.code === "MEMBER_GONE") return failed("NOT_SIGNED_IN");
+    throw error;
+  }
 }
 
 export async function changePassword(request: AccountRequest & { readonly newPassword: string }): Promise<Result<null>> {

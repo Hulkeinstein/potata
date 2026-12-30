@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { memberWriteErrorResponse, writeAsMember } from "@/lib/member-write";
 import { prisma } from "@/lib/prisma";
 import { INTERNAL_ERROR_MESSAGE } from "@/lib/api-errors";
 import type { WishlistToggleRequest } from "@/types";
@@ -35,7 +36,14 @@ export async function GET() {
   }
 }
 
-// POST: 좋아요 토글(멱등) — 있으면 삭제(liked:false), 없으면 생성(liked:true)
+function missingProduct() {
+  return NextResponse.json(
+    { success: false, error: "존재하지 않는 상품입니다." },
+    { status: 400 }
+  );
+}
+
+// POST: 있으면 삭제(liked:false), 없으면 생성(liked:true)
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
@@ -58,40 +66,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 존재하는 상품만 허용 — FK 위반(P2003)을 사용자 친화 400으로 선차단
     const product = await prisma.product.findUnique({
       where: { id: productId },
       select: { id: true },
     });
-    if (!product) {
-      return NextResponse.json(
-        { success: false, error: "존재하지 않는 상품입니다." },
-        { status: 400 }
-      );
-    }
+    if (!product) return missingProduct();
 
-    const existing = await prisma.wishlistItem.findUnique({
-      where: { userId_productId: { userId, productId } },
-    });
+    return await writeAsMember({ self: userId }, async (tx) => {
+      const existing = await tx.wishlistItem.findUnique({
+        where: { userId_productId: { userId, productId } },
+      });
 
-    if (existing) {
-      await prisma.wishlistItem.delete({ where: { id: existing.id } });
+      if (existing) {
+        await tx.wishlistItem.delete({ where: { id: existing.id } });
+        return NextResponse.json(
+          { success: true, data: { productId, liked: false } },
+          { status: 200 }
+        );
+      }
+
+      // 멀티탭/연타 경쟁 시 unique 충돌은 skipDuplicates로 멱등 흡수(liked:true로 수렴)
+      await tx.wishlistItem.createMany({
+        data: [{ userId, productId }],
+        skipDuplicates: true,
+      });
       return NextResponse.json(
-        { success: true, data: { productId, liked: false } },
+        { success: true, data: { productId, liked: true } },
         { status: 200 }
       );
-    }
-
-    // 멀티탭/연타 경쟁 시 unique 충돌은 skipDuplicates로 멱등 흡수(liked:true로 수렴)
-    await prisma.wishlistItem.createMany({
-      data: [{ userId, productId }],
-      skipDuplicates: true,
     });
-    return NextResponse.json(
-      { success: true, data: { productId, liked: true } },
-      { status: 200 }
-    );
   } catch (error) {
+    const response = memberWriteErrorResponse(error);
+    if (response) return response;
+    // 조회한 뒤 상품이 삭제된 경우도 같은 응답을 준다.
+    if (error && typeof error === "object" && "code" in error && error.code === "P2003") return missingProduct();
     logServerError("[wishlist POST] error:", error);
     return NextResponse.json(
       { success: false, error: INTERNAL_ERROR_MESSAGE },

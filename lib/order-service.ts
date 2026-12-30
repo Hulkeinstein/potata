@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { isWriteConflict, lockMembers, MemberWriteError } from '@/lib/member-write';
 import { calculateOrderTotals } from '@/lib/shipping';
 import { findPurchasableVariant, getVariantLabel } from '@/lib/product-variants';
 import type { OrderItemSnapshot } from '@/types';
@@ -14,7 +15,8 @@ async function transact<T>(isolationLevel: 'Serializable' | 'ReadCommitted', ope
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await prisma.$transaction(operation, { isolationLevel }); }
     catch (error) {
-      if (errorCode(error) !== 'P2034' || attempt === 3) throw error;
+      if (error instanceof MemberWriteError) throw new OrderServiceError(error.message, error.status, error.code);
+      if (!isWriteConflict(error)) throw error;
     }
   }
   throw new OrderServiceError('Please retry your request.', 409, 'ORDER_RETRY');
@@ -60,9 +62,7 @@ export async function createReservedOrder(userId: string, input: NormalizedOrder
   const hash = orderRequestHash(input);
   try {
     return await transact('ReadCommitted', async (tx) => {
-      // 같은 회원의 주문만 차례로 처리한다. 다른 잠금을 쥔 채 기다리지 않도록 반드시 첫 문장이어야 한다.
-      // NO KEY UPDATE: 이 회원을 참조하는 다른 글 저장(외래 key 확인)은 기다리게 하지 않는다.
-      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+      await lockMembers(tx, { self: userId });
       const existing = await tx.order.findUnique({ where: byKey(userId, input.idempotencyKey) });
       if (existing) return replay(existing, hash);
       await assertOrderAllowed(userId, input, tx);
@@ -92,13 +92,14 @@ export async function createReservedOrder(userId: string, input: NormalizedOrder
         reservationExpiresAt: new Date(Date.now() + ttl * 60_000), reservations: { create: reservations } } });
     });
   } catch (error) {
-    // A concurrent request may have committed the same key while this transaction rolled back.
-    if (errorCode(error) === 'P2002' || errorCode(error) === 'P2034') {
-      const existing = await prisma.order.findUnique({ where: byKey(userId, input.idempotencyKey) });
+    if (errorCode(error) !== 'P2002') throw error;
+    // 충돌로 잠금이 풀린 사이에 탈퇴했을 수 있다.
+    return transact('ReadCommitted', async tx => {
+      await lockMembers(tx, { self: userId });
+      const existing = await tx.order.findUnique({ where: byKey(userId, input.idempotencyKey) });
       if (existing) return replay(existing, hash);
       throw new OrderServiceError('Please retry the same request.', 409, 'ORDER_RETRY');
-    }
-    throw error;
+    });
   }
 }
 
@@ -124,7 +125,10 @@ export async function releaseInTransaction(tx: Prisma.TransactionClient, orderId
   return { order: updated, released: true };
 }
 export async function cancelReservedOrder(userId: string, orderId: string) {
-  return (await transact('Serializable', tx => releaseInTransaction(tx, orderId, userId, 'CANCELLED', new Date()))).order;
+  return (await transact('Serializable', async tx => {
+    await lockMembers(tx, { self: userId });
+    return releaseInTransaction(tx, orderId, userId, 'CANCELLED', new Date());
+  })).order;
 }
 export async function expireOrderReservations(now = new Date()) {
   const orders = await prisma.order.findMany({ where: { status: 'PENDING', reservationStatus: 'ACTIVE', reservationExpiresAt: { lte: now } }, orderBy: [{ reservationExpiresAt: 'asc' }, { id: 'asc' }], take: 50, select: { id: true } });

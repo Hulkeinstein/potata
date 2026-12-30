@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -21,7 +22,13 @@ const context = { params: Promise.resolve({ id: "p1" }) };
 const getRequest = (cursor?: string) => new Request(`http://localhost/api/ootd/p1/comments${cursor ? `?cursor=${cursor}` : ""}`) as NextRequest;
 const postRequest = (body: string) => new Request("http://localhost/api/ootd/p1/comments", { method: "POST", headers: { "content-type": "application/json" }, body }) as NextRequest;
 const row = { id: "c1", postId: "p1", content: "Nice", createdAt: new Date("2026-01-01T00:00:00Z"), user: { id: "u1", name: "A", handle: "a", avatar: null } };
-const tx = { oOTDComment: { create: mocks.commentCreate }, notification: { create: mocks.notificationCreate } };
+const tx = {
+  $queryRaw: async ({ values }: { values: string[] }) => values.map((id) => ({ id })),
+  userConsent: { findMany: async () => [] },
+  oOTDPost: { findUnique: mocks.postFindUnique },
+  oOTDComment: { create: mocks.commentCreate },
+  notification: { create: mocks.notificationCreate },
+};
 
 describe("/api/ootd/[id]/comments", () => {
   beforeEach(() => {
@@ -77,6 +84,17 @@ describe("/api/ootd/[id]/comments", () => {
     mocks.auth.mockResolvedValue({ user: { id: "actor" } });
     expect((await POST(postRequest(body), context)).status).toBe(400);
     expect(mocks.postFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("다시 확인한 게시물이 댓글 저장 직전 삭제되면 알림 없이 404를 반환한다", async () => {
+    mocks.auth.mockResolvedValue({ user: { id: "actor" } });
+    mocks.postFindUnique.mockResolvedValue({ id: "p1", userId: "owner" });
+    mocks.commentCreate.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("deleted", {
+      code: "P2003", clientVersion: "test",
+    }));
+    const response = await POST(postRequest(JSON.stringify({ content: "Nice" })), context);
+    expect(response.status).toBe(404);
+    expect(mocks.notificationCreate).not.toHaveBeenCalled();
   });
 
   it("creates a comment and notification transactionally", async () => {

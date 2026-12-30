@@ -1,12 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), updateMany: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { adminStepUpProof: { create: mocks.create, updateMany: mocks.updateMany } } }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), updateMany: vi.fn(), writeAsMember: vi.fn() }));
+vi.mock("@/lib/member-write", () => ({ writeAsMember: mocks.writeAsMember }));
+
+beforeEach(() => {
+  mocks.writeAsMember.mockImplementation((_members, operation) =>
+    operation({ adminStepUpProof: { create: mocks.create, updateMany: mocks.updateMany } }));
+});
 
 import { consumeGoogleStepUp, startGoogleStepUp, verifyGoogleStepUp } from "./admin-step-up";
 
 describe("admin Google step-up", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ["발급", () => startGoogleStepUp("admin-1")],
+    ["검증", () => verifyGoogleStepUp("admin-1", "token")],
+    ["소비", () => consumeGoogleStepUp("admin-1", "token")],
+  ] as const)("탈퇴한 관리자의 증표 %s을 차단한다", async (_, run) => {
+    const gone = new Error("MEMBER_GONE");
+    mocks.writeAsMember.mockRejectedValueOnce(gone);
+    await expect(run()).rejects.toBe(gone);
+    expect(mocks.writeAsMember).toHaveBeenCalledWith({ self: "admin-1" }, expect.any(Function));
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
 
   it("짧은 수명의 actor-bound proof를 만든다 when Google 재인증을 시작한다", async () => {
     mocks.create.mockResolvedValue({});

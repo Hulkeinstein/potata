@@ -7,6 +7,7 @@ vi.mock('@/lib/payment-review-auth', () => ({ authorizePaymentReviewWrite: mocks
 vi.mock('@/lib/payment-review-service', async original => ({ ...await original<typeof import('@/lib/payment-review-service')>(), getPaymentReviewDetail: mocks.detail, recordPaymentReview: mocks.record }));
 import { PaymentReviewServiceError } from '@/lib/payment-review-service';
 import { AdminReauthRateLimitError } from '@/lib/benefits/admin-reauth';
+import { MemberWriteError } from '@/lib/member-write';
 import { GET, POST } from './route';
 const context = { params: Promise.resolve({ id: 'attempt-1' }) };
 const command = { disposition: 'REVIEWED', note: 'Provider account checked; manual action still required.', reference: 'case-123', expectedRevision: 2, idempotencyKey: 'review-retry-key-123' };
@@ -14,6 +15,14 @@ function request(body: unknown = command) { return new NextRequest('http://local
 beforeEach(() => { vi.stubEnv("COMMERCE_SCHEMA_READY", "true"); vi.resetAllMocks(); vi.stubEnv('ADMIN_EMAILS', 'admin@example.test'); mocks.auth.mockResolvedValue({ user: { id: 'admin-1', email: 'admin@example.test' } }); mocks.authorize.mockResolvedValue(true); mocks.user.mockResolvedValue({ passwordHash: null }); });
 afterEach(() => vi.unstubAllEnvs());
 describe('payment review detail and record API', () => {
+  it('rejects a withdrawn administrator during step-up before recording a review', async () => {
+    mocks.authorize.mockRejectedValueOnce(new MemberWriteError('Sign in.', 401, 'MEMBER_GONE'));
+    const response = await POST(request(), context);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ success: false, code: 'MEMBER_GONE', error: 'Sign in.' });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
   it.each([null, { user: { id: 'customer', email: 'customer@example.test' } }])('rejects unauthorized POST before parsing body %o', async session => {
     mocks.auth.mockResolvedValue(session); const req = request();
     expect((await POST(req, context)).status).toBe(session ? 403 : 401); expect(req.bodyUsed).toBe(false); expect(mocks.record).not.toHaveBeenCalled();

@@ -17,7 +17,11 @@ beforeEach(() => {
   vi.stubEnv("PRELAUNCH_ONBOARDING_EMAIL", "owner@example.com");
   session.mockResolvedValue({ user: { id: "session-owner", email: "owner@example.com" } });
   findUser.mockResolvedValue({ email: "other@example.com", emailVerified: true, handle: null, onboardingCompletedAt: null });
-  transaction.mockImplementation(async (action) => action({ user: { findUnique: findUser, update: updateUser } }));
+  transaction.mockImplementation(async (action) => action({
+    $queryRaw: async () => [{ id: "session-owner" }],
+    userConsent: { findMany: async () => [] },
+    user: { findUnique: findUser, update: updateUser },
+  }));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -46,9 +50,10 @@ describe("prelaunch onboarding owner gate", () => {
     const document = vi.fn(async ({ create }) => ({ ...create, id: create.type }));
     const consent = vi.fn();
     transaction.mockImplementation(async (action) => action({
+      $queryRaw: async () => [{ id: "session-owner" }],
       user: { findUnique: findUser, update: updateUser },
       legalDocumentVersion: { upsert: document },
-      userSettings: { upsert: vi.fn() }, userConsent: { createMany: consent },
+      userSettings: { upsert: vi.fn() }, userConsent: { findMany: async () => [], createMany: consent },
     }));
     expect((await PATCH(request())).status).toBe(200);
     expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "session-owner" }, data: expect.objectContaining({ name: valid.name, handle: valid.handle, onboardingCompletedAt: expect.any(Date) }) }));

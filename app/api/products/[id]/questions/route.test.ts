@@ -31,6 +31,11 @@ vi.mock("@/lib/admin", () => ({ isAdmin: isAdminMock }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction: async (operation: (tx: unknown) => Promise<unknown>) => operation({
+      $queryRaw: async (query: { values: string[] }) => query.values.map((id) => ({ id })),
+      userConsent: { findMany: async () => [] },
+      question: { create: questionCreateMock },
+    }),
     question: {
       findFirst: questionFindFirstMock,
       findMany: questionFindManyMock,
