@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Loader2, MessageCircle, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { DefaultAvatar } from "@/components/common/DefaultAvatar";
 import type { ApiResponse, OOTDCommentItem, OOTDCommentPage } from "@/types";
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { socialError, socialMessages } from '@/lib/i18n/social-messages';
@@ -133,8 +134,16 @@ export function OOTDComments({ postId, initialCount, currentUserId, authStatus, 
           {loading && items.length === 0 && <p className="text-xs text-zinc-500">{t.commentsLoading}</p>}
           {!loading && loaded && items.length === 0 && <p className="text-xs text-zinc-500">{t.firstComment}</p>}
           {items.map((comment) => {
-            const avatar = comment.author.avatar ?? `https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.author.handle ?? comment.author.id}`;
-            const identity = <><Image src={avatar} alt="" width={20} height={20} className="rounded-full" /><span className="font-semibold text-zinc-200">{comment.author.name}</span></>;
+            const identity = (
+              <>
+                {comment.author.avatar ? (
+                  <Image src={comment.author.avatar} alt="" width={20} height={20} className="rounded-full" />
+                ) : (
+                  <DefaultAvatar className="h-5 w-5 shrink-0 rounded-full" />
+                )}
+                <span className="font-semibold text-zinc-200">{comment.author.name}</span>
+              </>
+            );
             return (
               <div key={comment.id} className="text-xs">
                 <div className="flex items-center justify-between gap-2">
