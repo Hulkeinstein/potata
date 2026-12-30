@@ -159,6 +159,7 @@ export interface CartSyncLine {
 }
 export interface CartSyncRequest {
   items: CartSyncLine[];
+  ownerId?: string; // 화면이 아는 회원. 지금 로그인한 회원과 다르면 서버가 거절한다
 }
 // GET 응답: store가 그대로 쓰는 CartItem[](product 재조립)
 export type CartGetData = { items: CartItem[] };
@@ -431,6 +432,7 @@ export interface CreateOrderRequest {
   }[];
   idempotencyKey: string;
   shippingAddress: ShippingAddress;
+  ownerId?: string; // 화면이 아는 회원. 지금 로그인한 회원과 다르면 서버가 거절한다
 }
 
 // 리뷰 관련 타입
@@ -460,6 +462,7 @@ export interface ReviewListResponse {
   reviewCount: number;           // 전체 기준(받은 건수가 아님)
   nextCursor?: string | null;    // 다음 20건이 있을 때만
   myReview?: Review | null;      // 첫 페이지에만
+  canReview?: boolean;           // 첫 페이지에서 미작성 회원의 자격을 확인한 경우만
 }
 
 // AI Try-On 관련 타입

@@ -33,23 +33,56 @@ function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new OrderInputError('Invalid order request.');
   return value as Record<string, unknown>;
 }
+function textProblem(value: string, min: number, max: number) {
+  if (value.length < min) return value ? 'tooShort' : 'required';
+  if (value.length > max) return 'tooLong';
+  if (/[\u0000-\u001f\u007f]/.test(value)) return 'invalid';
+}
 function text(value: unknown, min: number, max: number): string {
   if (typeof value !== 'string') throw new OrderInputError('Invalid order field.');
   const result = value.trim();
-  if (result.length < min || result.length > max || /[\u0000-\u001f\u007f]/.test(result)) throw new OrderInputError('Invalid order field.');
+  if (textProblem(result, min, max)) throw new OrderInputError('Invalid order field.');
   return result;
 }
+export type ShippingAddressErrors = Partial<Record<keyof ShippingAddress, 'required' | 'tooShort' | 'tooLong' | 'invalid'>>;
+export function validateShippingAddress(address: Partial<Record<keyof ShippingAddress, unknown>>):
+  { ok: true; value: ShippingAddress } | { ok: false; error: ShippingAddressErrors } {
+  const error: ShippingAddressErrors = {};
+  function field(key: keyof ShippingAddress, min: number, max: number) {
+    const raw = address[key];
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    const problem = raw !== undefined && typeof raw !== 'string' ? 'invalid' : textProblem(value, min, max);
+    if (problem) error[key] = problem;
+    return value;
+  }
+  const recipientName = field('recipientName', 2, 100);
+  const rawPhone = typeof address.phone === 'string' ? address.phone.trim() : '';
+  const phone = rawPhone
+    .replace(/[\s().\p{Bidi_Control}-]/gu, '')
+    // 두 아랍 숫자 범위 모두 유니코드의 마지막 16진수가 숫자 값이다.
+    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 0xf))
+    .replace(/^(?:00971|971|\+971)0?/, '+971')
+    .replace(/^0/, '+971');
+  if (!rawPhone) error.phone = 'required';
+  else if (rawPhone.length > 30) error.phone = 'tooLong';
+  else if (!/^\+971(?:5\d{8}|[2-4679]\d{7})$/.test(phone)) error.phone = 'invalid';
+  const addressLine1 = field('addressLine1', 5, 250);
+  const addressLine2 = address.addressLine2 === undefined ? '' : field('addressLine2', 0, 250);
+  const emirate = field('emirate', 1, 50);
+  if (!UAE_EMIRATES.includes(emirate as typeof UAE_EMIRATES[number])) error.emirate ??= 'invalid';
+  if (address.countryCode !== 'AE') error.countryCode = 'invalid';
+  if (Object.keys(error).length) return { ok: false, error };
+  return { ok: true, value: { recipientName, phone, countryCode: 'AE', emirate,
+    addressLine1, ...(addressLine2 ? { addressLine2 } : {}) } };
+}
 export function normalizeShippingAddress(value: unknown): ShippingAddress {
-  const address = record(value);
-  const countryCode = address.countryCode;
-  const emirate = text(address.emirate, 1, 50);
-  const phone = text(address.phone, 8, 30).replace(/[\s()-]/g, '');
-  if (countryCode !== 'AE' || !UAE_EMIRATES.includes(emirate as typeof UAE_EMIRATES[number]) || !/^\+971\d{8,9}$/.test(phone)) {
+  const result = validateShippingAddress(record(value));
+  if (result.ok) return result.value;
+  const { countryCode, emirate, phone } = result.error;
+  if (countryCode || emirate === 'invalid' || phone === 'invalid') {
     throw new OrderInputError('A valid UAE address and +971 phone number are required.');
   }
-  const addressLine2 = address.addressLine2 === undefined ? '' : text(address.addressLine2, 0, 250);
-  return { recipientName: text(address.recipientName, 2, 100), phone, countryCode, emirate,
-    addressLine1: text(address.addressLine1, 5, 250), ...(addressLine2 ? { addressLine2 } : {}) };
+  throw new OrderInputError('Invalid order field.');
 }
 export function normalizeOrderInput(value: unknown): NormalizedOrderInput {
   const body = record(value);

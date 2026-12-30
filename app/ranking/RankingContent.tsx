@@ -8,7 +8,7 @@ import { formatPrice } from "@/lib/utils";
 import type { Product } from "@/types";
 
 interface RankingContentProps {
-    products: Product[]; // 서버에서 price 내림차순으로 정렬해 전달
+    products: Product[];
 }
 
 export function RankingContent({ products }: RankingContentProps) {
@@ -20,9 +20,8 @@ export function RankingContent({ products }: RankingContentProps) {
 
                 {/* 1. Header & Filters */}
                 <header className="mb-8 sticky top-16 z-40 bg-black/80 backdrop-blur-md py-4 -mx-4 px-4 border-b border-white/5">
-                    <h2 className="text-3xl font-black text-white mb-6 uppercase tracking-tight flex items-center gap-3">
+                    <h2 className="text-3xl font-black text-white mb-6 tracking-tight">
                         {t.ranking}
-                        <span className="text-xs bg-purple-600 text-white px-2 py-0.5 rounded-full tracking-normal align-middle animate-pulse">{t.updated}</span>
                     </h2>
 
                     <p className="text-sm text-gray-400">{t.rankingNote}</p>
@@ -53,7 +52,6 @@ export function RankingContent({ products }: RankingContentProps) {
                                 <p className="text-sm text-gray-200 truncate mb-1.5 font-medium group-hover:text-white transition-colors">{product.name}</p>
                                 <div className="flex items-baseline gap-2">
                                     <span className="text-lg font-bold text-white">{formatPrice(product.price)}</span>
-                                    {i < 3 && <span className="text-xs text-red-500 font-bold animate-pulse">{t.hot}</span>}
                                 </div>
                             </div>
                         </Link>

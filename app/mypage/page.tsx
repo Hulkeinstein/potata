@@ -11,6 +11,7 @@ import { clearCartForSignOut } from "@/store/cart-store";
 import { DefaultAvatar } from "@/components/common/DefaultAvatar";
 import { SessionUnavailable } from "@/components/common/SessionUnavailable";
 import { confirmSignedOut } from "@/lib/confirm-signed-out";
+import { buildLoginUrl } from "@/lib/login-url";
 import {
     ChevronRight,
     Heart, FileText, Bell, LogOut, Images, Settings, BadgePercent
@@ -48,7 +49,7 @@ export default function MyPage() {
         void confirmSignedOut().then((signedOut) => {
             // 답을 기다리는 사이 다른 화면으로 떠났으면 그대로 둔다.
             if (!mounted.current) return;
-            if (signedOut) router.replace("/login");
+            if (signedOut) router.replace(buildLoginUrl(window.location.pathname, window.location.search));
             else setCheckFailed(true);
         });
     }, [router, status]);
@@ -99,7 +100,7 @@ export default function MyPage() {
                 >
                     {MY_MENU.map((item) => (
                         <Link
-                            key={t(item.label)}
+                            key={item.label}
                             href={item.href}
                             className="w-full flex items-center justify-between p-4 bg-zinc-900/30 border border-white/5 rounded-lg hover:bg-white/5 transition-all group"
                         >

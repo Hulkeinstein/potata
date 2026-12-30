@@ -22,7 +22,8 @@ vi.mock("next-auth/react", () => ({
 // --- next/navigation mock (내부 a 태그 등 대비) ---
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => ({ push: vi.fn() })),
-  usePathname: vi.fn(() => "/"),
+  usePathname: vi.fn(() => "/product/p1"),
+  useSearchParams: vi.fn(() => new URLSearchParams("color=navy&size=M")),
 }));
 
 import { useSession } from "next-auth/react";
@@ -181,6 +182,7 @@ describe("QASection", () => {
     // 로그인 링크
     const loginLink = screen.queryByRole("link", { name: "로그인" });
     expect(loginLink).not.toBeNull();
+    expect(loginLink?.getAttribute("href")).toBe("/login?callbackUrl=%2Fproduct%2Fp1%3Fcolor%3Dnavy%26size%3DM");
   });
 
   // 케이스 ④: 로그인 → "문의하기" 노출, 클릭 후 textarea 입력 + 제출 → POST fetch 호출

@@ -1,8 +1,8 @@
 import type { Locale } from './locale';
 const en = {
   footerIntro: "Linking Seoul's vibrancy to Dubai's modern style.", footerExperience: 'Premium K-Fashion & AI experience.',
-  shop: 'Shop', newArrivals: 'New Arrivals', bestSellers: 'Best Sellers', modestWear: 'Modest Wear', rights: 'All rights reserved.',
-  category: 'CATEGORY', ootd: 'OOTD', forYou: 'FOR YOU', ranking: 'RANKING', brands: 'BRANDS',
+  shop: 'Shop', newArrivals: 'New Arrivals', bestSellers: 'Popular items', modestWear: 'Modest Wear', rights: 'All rights reserved.',
+  category: 'CATEGORY', ootd: 'OOTD', forYou: 'FOR YOU', ranking: 'Popular items', brands: 'BRANDS',
   mainNavigation: 'Main navigation', mobileNavigation: 'Mobile navigation', home: 'POTATA Home', search: 'Search',
   wishlist: 'Wishlist', accountName: 'Account name', account: 'Account', profile: 'User profile', cart: 'Shopping cart with items',
   closeMenu: 'Close menu', openMenu: 'Open menu', logout: 'Logout', login: 'Login',
@@ -21,7 +21,7 @@ export const sharedMessages = {
   ko: {
     footerIntro: '서울의 활기를 두바이의 현대적인 스타일과 연결합니다.', footerExperience: '프리미엄 K-패션과 AI 경험.',
     shop: '쇼핑', newArrivals: '신상품', bestSellers: '인기 상품', modestWear: '모디스트 패션', rights: '모든 권리 보유.',
-    category: '카테고리', ootd: 'OOTD', forYou: '추천', ranking: '랭킹', brands: '브랜드',
+    category: '카테고리', ootd: 'OOTD', forYou: '추천', ranking: '인기 상품', brands: '브랜드',
     mainNavigation: '주 메뉴', mobileNavigation: '모바일 메뉴', home: 'POTATA 홈', search: '검색', wishlist: '찜 목록',
     accountName: '계정 이름', account: '계정', profile: '사용자 프로필', cart: '장바구니', closeMenu: '메뉴 닫기', openMenu: '메뉴 열기', logout: '로그아웃', login: '로그인',
     heroTitle: '새로운', heroDescription: '새로운 세대를 위해 엄선한 특별한 한국 패션.', heroExperience: 'AI와 함께 미래의 스타일을 경험하세요.',

@@ -16,6 +16,19 @@ const request = (body: unknown = payload) => new Request('http://localhost/api/o
 beforeEach(() => { vi.stubEnv("COMMERCE_SCHEMA_READY", "true"); vi.clearAllMocks(); vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'true'); mocks.auth.mockResolvedValue({ user: { id: 'u1' } }); resetRateLimitsForTests(); mocks.exists.mockResolvedValue(false); mocks.allowed.mockResolvedValue(undefined); mocks.create.mockResolvedValue({ id: 'o1', status: 'PENDING', reservationStatus: 'ACTIVE', reservationExpiresAt: new Date(Date.now() + 60_000) }); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 describe('orders gate and input', () => {
+  it.each([
+    ['false', 'false', 503],
+    ['false', 'true', 503],
+    ['true', 'false', 503],
+    ['true', 'true', 200],
+  ] as const)('스키마 준비 %s, 주문 활성화 %s일 때 주문 응답은 %i다', async (ready, enabled, status) => {
+    vi.stubEnv('COMMERCE_SCHEMA_READY', ready);
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', enabled);
+    const res = await POST(request());
+    expect(res.status).toBe(status);
+    if (status === 503) expect(await res.json()).toMatchObject({ code: 'COMMERCE_UNAVAILABLE' });
+    expect(mocks.create).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
   it.each([undefined, '', 'false', 'TRUE', '1', ' true '])('rejects disabled setting %s before consuming body or creating order', async value => {
     vi.stubEnv('COMMERCE_ORDERS_ENABLED', value);
     const req = request();
@@ -43,6 +56,11 @@ describe('orders gate and input', () => {
     const res = await POST(request({ ...payload, userId: 'attacker', total: 1 }));
     expect(res.status).toBe(200);
     expect(mocks.create).toHaveBeenCalledWith('u1', { ...payload, items: [{ productId: 'p1', quantity: 1, size: '', color: '' }] });
+  });
+  it('화면의 회원과 로그인한 회원이 다르면 401이다', async () => {
+    expect((await POST(request({ ...payload, ownerId: 'u0' }))).status).toBe(401);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect((await POST(request({ ...payload, ownerId: 'u1' }))).status).toBe(200);
   });
   it('returns payload conflicts with a stable code', async () => {
     mocks.create.mockRejectedValue(new OrderServiceError('Conflict', 409, 'IDEMPOTENCY_CONFLICT'));

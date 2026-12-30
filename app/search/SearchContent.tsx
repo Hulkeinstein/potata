@@ -1,5 +1,6 @@
 'use client';
 import { ProductCard } from '@/components/ui/ProductCard';
+import { SearchLinks } from '@/components/search/SearchOverlay';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { discoveryMessages } from '@/lib/i18n/discovery-messages';
 import type { Product } from '@/types';
@@ -13,6 +14,9 @@ export function SearchContent({ query, products }: { readonly query: string; rea
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-10">
         {products.map(product => <ProductCard key={product.id} product={product} />)}
       </div>
-    </> : <div className="py-20 text-center"><p className="text-gray-400 font-medium">{t.noResults} &quot;{query}&quot;</p></div>}
+    </> : <div className="py-20 text-center">
+      <p className="text-gray-400 font-medium mb-6">{t.noResults} &quot;{query}&quot;</p>
+      <SearchLinks />
+    </div>}
   </main>;
 }

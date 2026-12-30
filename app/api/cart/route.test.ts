@@ -115,6 +115,13 @@ describe("/api/cart", () => {
     expect(txMock).not.toHaveBeenCalled();
   });
 
+  it("PUT은 화면의 회원과 로그인한 회원이 다르면 401이다", async () => {
+    authMock.mockResolvedValue({ user: { id: "u2" } });
+    expect((await PUT(makeReq("PUT", { items: [], ownerId: "u1" }))).status).toBe(401);
+    expect(txMock).not.toHaveBeenCalled();
+    expect((await PUT(makeReq("PUT", { items: [], ownerId: "u2" }))).status).toBe(200);
+  });
+
   it("id 없는 세션은 401 — userId 없이 전체 삭제가 실행되면 안 된다", async () => {
     // Prisma는 where 값이 undefined면 그 조건을 빼고 실행한다 → deleteMany가 전체 CartItem을 지운다.
     authMock.mockResolvedValue({ user: { email: "a@b.com" } });

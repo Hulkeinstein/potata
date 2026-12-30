@@ -69,7 +69,8 @@ export function VerifyEmailForm({ codes, error, loading, resendLoading, resendCo
                       aria-label={t.codeDigit.replace("{count}", String(index + 1))}
                       type="text"
                       inputMode="numeric"
-                      maxLength={1}
+                      autoComplete={index === 0 ? "one-time-code" : undefined}
+                      maxLength={index === 0 ? VERIFICATION_CODE_LENGTH : 1}
                       value={digit}
                       onChange={(e) => handleCodeChange(index, e.target.value)}
                       onKeyDown={(e) => handleKeyDown(index, e)}

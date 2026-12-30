@@ -9,6 +9,15 @@ function SwitchLanguage() {
   return <button onClick={() => setLocale("en")}>English</button>;
 }
 describe("EmailSignupForm language", () => {
+  it("비밀번호 입력 전에 두 언어로 규칙을 이름표 밖에 표시한다", () => {
+    render(<LanguageProvider initialLocale="ko"><EmailSignupForm onClose={vi.fn()} /><SwitchLanguage /></LanguageProvider>);
+    expect(screen.getByLabelText("비밀번호")).toBeTruthy();
+    expect(screen.getByText(/8자 이상.*72바이트 이하.*공백만/).closest("label")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.getByText(/at least 8 characters.*at most 72 bytes.*Spaces alone are not allowed/).closest("label")).toBeNull();
+  });
+
   it("keeps inputs and localizes a password mismatch when language changes", () => {
     // Given
     render(<LanguageProvider initialLocale="ko"><EmailSignupForm onClose={vi.fn()} /><SwitchLanguage /></LanguageProvider>);

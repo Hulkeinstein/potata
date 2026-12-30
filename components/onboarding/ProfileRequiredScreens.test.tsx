@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import CheckoutPage from "@/app/checkout/page";
+import CheckoutClient from "@/app/checkout/CheckoutClient";
 import { TryOnContent } from "@/app/try-on/TryOnContent";
 import { ProductPostCard } from "@/components/mypage/ProductPostCard";
 import { OOTDComments } from "@/components/ootd/OOTDComments";
@@ -74,7 +74,7 @@ describe("프로필 설정이 필요하다는 응답을 받은 화면", () => {
   it("주문: 안내하고 장바구니와 버튼을 그대로 둔다", async () => {
     cart.items = [{ product, quantity: 1 } as CartItem];
     const sent = stubFetch({ url: "/api/orders", method: "POST" });
-    show(<CheckoutPage />);
+    show(<CheckoutClient ordersOpen={true} />);
     fireEvent.change(screen.getByRole("textbox", { name: "수령인" }), { target: { value: "Test Buyer" } });
     fireEvent.change(screen.getByRole("textbox", { name: "전화번호" }), { target: { value: "+971501234567" } });
     fireEvent.change(screen.getByRole("textbox", { name: "건물·도로·지역" }), { target: { value: "Test Building 12" } });

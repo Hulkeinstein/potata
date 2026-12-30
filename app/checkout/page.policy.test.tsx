@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import type { Locale } from '@/lib/i18n/locale';
-import CheckoutPage from './page';
+import CheckoutPage, { dynamic } from './page';
+import CheckoutClient from './CheckoutClient';
 
 const cart = vi.hoisted(() => ({ items: [] as import('@/types').CartItem[], clearCart: vi.fn() }));
 const push = vi.hoisted(() => vi.fn());
@@ -17,7 +18,7 @@ vi.mock('@/store/cart-store', () => {
 const item = (id: string, quantity: number) => ({ product: { id, name: `Jacket ${id}`, brand: 'Potata', price: 100, imageUrl: '/jacket.png', category: 'Outer' }, quantity }) as import('@/types').CartItem;
 const send = vi.fn();
 const reply = (status: number, body: unknown) => ({ status, ok: status < 400, json: async () => body });
-const show = (locale: Locale) => render(<LanguageProvider initialLocale={locale}><CheckoutPage /></LanguageProvider>);
+const show = (locale: Locale) => render(<LanguageProvider initialLocale={locale}><CheckoutClient ordersOpen={true} /></LanguageProvider>);
 const submit = (locale: Locale) => screen.getByRole('button', { name: locale === 'en' ? 'Place order' : '주문하기' });
 const fillAddress = (locale: Locale) => {
   const names = locale === 'en' ? ['Recipient name', 'Phone number', 'Building, street and area'] : ['수령인', '전화번호', '건물·도로·지역'];
@@ -30,9 +31,80 @@ beforeEach(() => {
   cart.items = [item('1', 1)]; cart.clearCart.mockClear(); push.mockClear(); send.mockReset(); sessionStorage.clear();
   vi.stubGlobal('crypto', webcrypto); vi.stubGlobal('fetch', send);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+describe('주문서 진입', () => {
+  it('주문 가능 여부를 요청마다 판단한다', () => {
+    expect(dynamic).toBe('force-dynamic');
+    vi.stubEnv('COMMERCE_SCHEMA_READY', 'true');
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'true');
+    const view = render(<LanguageProvider initialLocale="ko"><CheckoutPage /></LanguageProvider>);
+    expect(submit('ko')).toBeTruthy();
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', 'false');
+    view.rerender(<LanguageProvider initialLocale="ko"><CheckoutPage /></LanguageProvider>);
+    expect(screen.getByText(/현재 주문을 준비 중입니다/)).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it.each([
+    ['false', 'false', false],
+    ['false', 'true', false],
+    ['true', 'false', false],
+    ['true', 'true', true],
+  ] as const)('스키마 준비 %s, 주문 활성화 %s일 때 회원 주문 가능 여부는 %s다', (ready, enabled, open) => {
+    vi.stubEnv('COMMERCE_SCHEMA_READY', ready);
+    vi.stubEnv('COMMERCE_ORDERS_ENABLED', enabled);
+    render(<LanguageProvider initialLocale="ko"><CheckoutPage /></LanguageProvider>);
+    expect(Boolean(screen.queryByRole('group', { name: '배송주소' }))).toBe(open);
+    expect(Boolean(screen.queryByRole('button', { name: '주문하기' }))).toBe(open);
+    expect(Boolean(screen.queryByText(/결제 대기 상태/))).toBe(open);
+    expect(Boolean(screen.queryByText(/현재 주문을 준비 중입니다/))).toBe(!open);
+    expect(screen.queryByText(/로그인/)).toBeNull();
+  });
+});
 
 describe('주문 정책 안내', () => {
+  it('틀린 칸마다 이유를 연결하고 첫 칸에 초점을 둔 뒤 수정한 칸만 해제한다', async () => {
+    send.mockResolvedValueOnce(reply(400, { success: false }));
+    show('ko');
+    const [name, phone, street, extra] = screen.getAllByRole('textbox');
+    const region = screen.getByRole('combobox');
+    const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    change(name, 'X'); change(phone, '123'); change(street, 'ABC'); change(extra, 'x'.repeat(251));
+    fireEvent.click(submit('ko'));
+    expect(document.activeElement).toBe(name);
+    const fields = [name, phone, street, extra, region];
+    const reasons = [/2자/, /UAE/, /5자/, /너무 깁니다/, /선택/];
+    fields.forEach((field, i) => {
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      const id = field.getAttribute('aria-describedby')!;
+      expect(document.getElementById(id)?.textContent).toMatch(reasons[i]);
+    });
+    change(name, '  Test Buyer  ');
+    expect(name.getAttribute('aria-invalid')).not.toBe('true');
+    expect(name.hasAttribute('aria-describedby')).toBe(false);
+    for (const field of fields.slice(1)) expect(field.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(submit('ko'));
+    expect(document.activeElement).toBe(phone);
+    expect(send).not.toHaveBeenCalled();
+    change(phone, '0501234567'); change(street, ' Test Building 12 '); change(extra, ' '); change(region, 'Dubai');
+    fireEvent.click(submit('ko'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/주문 상품과 배송주소/);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0][0]).toBe('/api/orders');
+    expect(send.mock.calls[0][1].method).toBe('POST');
+    expect(JSON.parse(send.mock.calls[0][1].body).shippingAddress).toEqual({
+      recipientName: 'Test Buyer', phone: '+971501234567', addressLine1: 'Test Building 12', countryCode: 'AE', emirate: 'Dubai',
+    });
+    for (const value of [location.href, JSON.stringify(sessionStorage), JSON.stringify(localStorage)]) {
+      expect(decodeURIComponent(value)).not.toMatch(/Test Buyer|Test Building|501234567/);
+    }
+    change(phone, '+971501234567');
+    fireEvent.click(submit('ko'));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(sentKey(1)).toBe(sentKey(0));
+  });
+
   it.each([
     ['ORDER_QUANTITY_LIMIT', 400, /up to 5 of each option and 10 items/, /한 옵션은 5개, 한 번에 모두 10개/],
     ['OPEN_ORDER_LIMIT', 409, /Cancel an unpaid order/, /결제하지 않은 주문을 취소하면/],

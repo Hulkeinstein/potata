@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { getSession, useSession } from "next-auth/react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
@@ -26,6 +27,7 @@ export function StoreSync() {
     const [notice, setNotice] = useState<{ readonly cart: boolean } | null>(null);
     const { locale } = useLanguage();
     const pathname = usePathname();
+    const searchParams = useSearchParams();
 
     useEffect(() => {
         const retrySync = () => setRetry((value) => value + 1);
@@ -64,7 +66,7 @@ export function StoreSync() {
                         ...options, method: "PUT", headers: { "content-type": "application/json" },
                         body: JSON.stringify({ items: snapshot.map((item) => ({
                             productId: item.product.id, size: item.size ?? "", color: item.color ?? "", quantity: item.quantity,
-                        })) }),
+                        })), ownerId: userId }),
                     });
                     if (res.status === 401) throw SIGN_IN_ENDED;
                     if (!res.ok) throw new Error("Cart save failed");
@@ -228,7 +230,7 @@ export function StoreSync() {
     return (
         <div role="status" className="fixed bottom-4 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-zinc-200 shadow-2xl">
             <p className="flex-1">{text.signInEnded}{notice.cart ? ` ${text.signInEndedCart}` : ""}</p>
-            <Link href={`/login?callbackUrl=${encodeURIComponent(pathname ?? "/")}`} className="font-bold text-brand-neon">{text.login}</Link>
+            <Link href={buildLoginUrl(pathname ?? "/", searchParams?.toString() ?? "")} className="font-bold text-brand-neon">{text.login}</Link>
             <button type="button" aria-label={text.dismiss} onClick={() => setNotice(null)} className="text-zinc-400 hover:text-white">×</button>
         </div>
     );

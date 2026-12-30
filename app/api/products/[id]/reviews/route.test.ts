@@ -181,6 +181,8 @@ describe("GET /api/products/[id]/reviews", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authMock.mockResolvedValue(null);
+    isAdminMock.mockReturnValue(false);
+    reviewFindUniqueMock.mockResolvedValue(null);
     productFindUniqueMock.mockResolvedValue({ rating: 4.2, reviewCount: 45 });
   });
 
@@ -206,12 +208,49 @@ describe("GET /api/products/[id]/reviews", () => {
     expect(reviewFindManyMock.mock.calls[0][0]).not.toHaveProperty("cursor");
   });
 
+  it.each([true, false])("미작성 회원의 결제 여부가 %s이면 첫 페이지에 그대로 담는다", async (paid) => {
+    authMock.mockResolvedValue({ user: { id: "me" } });
+    reviewFindManyMock.mockResolvedValue([]);
+    hasPurchasedProductMock.mockResolvedValue(paid);
+    const { data } = await (await GET(makeGetReq(), { params: makeParams() })).json();
+    expect(data.canReview).toBe(paid);
+    expect(authMock).toHaveBeenCalledTimes(1);
+    expect(hasPurchasedProductMock).toHaveBeenCalledExactlyOnceWith("me", "p1");
+  });
+
+  it("관리자는 주문을 조회하지 않고 작성할 수 있다", async () => {
+    authMock.mockResolvedValue({ user: { id: "me", email: "admin@example.com" } });
+    isAdminMock.mockReturnValue(true);
+    reviewFindManyMock.mockResolvedValue([]);
+    const { data } = await (await GET(makeGetReq(), { params: makeParams() })).json();
+    expect(isAdminMock).toHaveBeenCalledWith("admin@example.com");
+    expect(data.canReview).toBe(true);
+    expect(hasPurchasedProductMock).not.toHaveBeenCalled();
+  });
+
+  it("구매 조회가 실패해도 목록은 200으로 보내고 자격만 생략한다", async () => {
+    authMock.mockResolvedValue({ user: { id: "me" } });
+    reviewFindManyMock.mockResolvedValue([{ ...upsertResult, user: { name: "Kim" } }]);
+    hasPurchasedProductMock.mockRejectedValue(new Error("조회 실패"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await GET(makeGetReq(), { params: makeParams() });
+    const { data } = await res.json();
+    const calls = warn.mock.calls;
+    warn.mockRestore();
+    expect(res.status).toBe(200);
+    expect(data.reviews).toMatchObject([{ id: "r1" }]);
+    expect(data).not.toHaveProperty("canReview");
+    expect(calls).toEqual([["[reviews GET] eligibility lookup failed", { name: "Error" }]]);
+  });
+
   it("첫 페이지에는 목록 밖의 본인 리뷰를 함께 주고 평균과 개수는 전체 기준이다", async () => {
     authMock.mockResolvedValue({ user: { id: "me" } });
     reviewFindManyMock.mockResolvedValue([{ ...upsertResult, user: { name: "Kim" } }]);
     reviewFindUniqueMock.mockResolvedValue({ ...upsertResult, id: "mine", userId: "me", user: { name: "Me" } });
     const { data } = await (await GET(makeGetReq(), { params: makeParams() })).json();
     expect(data.myReview).toMatchObject({ id: "mine", userId: "me", userName: "Me" });
+    expect(data).not.toHaveProperty("canReview");
+    expect(hasPurchasedProductMock).not.toHaveBeenCalled();
     expect(data.reviews).toHaveLength(1);
     expect([data.averageRating, data.reviewCount]).toEqual([4.2, 45]);
     expect(reviewFindUniqueMock).toHaveBeenCalledWith(expect.objectContaining({ where: { userId_productId: { userId: "me", productId: "p1" } } }));
@@ -219,10 +258,15 @@ describe("GET /api/products/[id]/reviews", () => {
 
   it("비로그인은 myReview가 null이고 다음 페이지에는 myReview를 넣지 않는다", async () => {
     reviewFindManyMock.mockResolvedValue([]);
-    expect((await (await GET(makeGetReq(), { params: makeParams() })).json()).data.myReview).toBeNull();
+    const guest = await (await GET(makeGetReq(), { params: makeParams() })).json();
+    expect(guest.data.myReview).toBeNull();
+    expect(guest.data).not.toHaveProperty("canReview");
     authMock.mockResolvedValue({ user: { id: "me" } });
     reviewFindFirstMock.mockResolvedValue({ id: "before" });
-    expect((await (await GET(makeGetReq("p1", "before"), { params: makeParams() })).json()).data).not.toHaveProperty("myReview");
+    const next = await (await GET(makeGetReq("p1", "before"), { params: makeParams() })).json();
+    expect(next.data).not.toHaveProperty("myReview");
+    expect(next.data).not.toHaveProperty("canReview");
+    expect(hasPurchasedProductMock).not.toHaveBeenCalled();
     expect(reviewFindUniqueMock).not.toHaveBeenCalled();
   });
 

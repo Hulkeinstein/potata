@@ -8,7 +8,10 @@ import type { CartItem } from "@/types";
 const session = vi.hoisted(() => ({ status: "unauthenticated", data: null as null | { user: { id: string } } }));
 const getSessionMock = vi.hoisted(() => vi.fn());
 vi.mock("next-auth/react", () => ({ useSession: () => session, getSession: getSessionMock }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/shop" }));
+vi.mock("next/navigation", () => ({
+    usePathname: () => "/shop",
+    useSearchParams: () => new URLSearchParams("page=2&sort=new"),
+}));
 vi.mock("next/link", () => ({ default: ({ children, href }: { readonly children: React.ReactNode; readonly href: string }) => <a href={href}>{children}</a> }));
 const item = (id: string, quantity = 1, price = 10): CartItem => ({ product: { id, price, name: id } as CartItem["product"], size: "M", color: "Black", quantity });
 const response = (items: CartItem[]) => ({ ok: true, json: async () => ({ success: true, data: { items } }) });
@@ -304,7 +307,7 @@ describe("cart kept across a sign-in that ended without signing out", () => {
         await waitFor(() => expect(getSessionMock).toHaveBeenCalledOnce(), { timeout: 1500 });
         await waitFor(() => expect(screen.getAllByRole("status")).toHaveLength(1));
         expect(screen.getByRole("status").textContent).toContain(CART_NOTICE);
-        expect(screen.getByRole("link", { name: "Login" }).getAttribute("href")).toBe("/login?callbackUrl=%2Fshop");
+        expect(screen.getByRole("link", { name: "Login" }).getAttribute("href")).toBe("/login?callbackUrl=%2Fshop%3Fpage%3D2%26sort%3Dnew");
         expect(writes).toHaveLength(0);
 
         logout(); view.rerender(<StoreSync />);

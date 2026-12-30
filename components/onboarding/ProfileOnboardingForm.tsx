@@ -1,7 +1,8 @@
 "use client";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { onboardingMessages, onboardingErrorKey, type OnboardingMessageKey } from "@/lib/i18n/onboarding-messages";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { LegalModal } from "@/components/legal/LegalModal";
 import { ProfilePhotoField } from "@/components/onboarding/ProfilePhotoField";
@@ -15,10 +16,53 @@ type ConsentProps = { readonly checked: boolean; readonly onChange: (value: bool
 
 export function ProfileOnboardingForm({ returnTo }: { readonly returnTo: string }) {
   const router = useRouter();
+  const { update: updateSession } = useSession();
+  const mounted = useRef(true);
+  // saving은 다음 렌더부터 보이므로 연속 제출은 ref로 막는다.
+  const saveLock = useRef(false);
+  const refreshTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(refreshTimer.current);
+    };
+  }, []);
   const { locale } = useLanguage(); const t = onboardingMessages[locale];
   const [loaded, setLoaded] = useState(false); const [name, setName] = useState(""); const [avatar, setAvatar] = useState<string | null>(null); const [handle, setHandle] = useState(""); const [handleFeedback, setHandleFeedback] = useState<OnboardingMessageKey | null>(null); const [preferredSize, setPreferredSize] = useState(""); const [heightCm, setHeightCm] = useState(""); const [weightKg, setWeightKg] = useState(""); const [aiEnabled, setAiEnabled] = useState(true); const [terms, setTerms] = useState(false); const [privacy, setPrivacy] = useState(false); const [marketing, setMarketing] = useState(false); const [error, setError] = useState<OnboardingMessageKey | null>(null); const [saving, setSaving] = useState(false); const [legalKey, setLegalKey] = useState<LegalDocumentKey | null>(null); const [legalTrigger, setLegalTrigger] = useState<HTMLElement | null>(null);
   useEffect(() => { void fetch("/api/users/me/onboarding").then(async (response) => { if (response.status === 401) return router.replace(`/login?callbackUrl=${encodeURIComponent(`/onboarding/profile?returnTo=${returnTo}`)}`); const result = (await response.json()) as { success: boolean; data?: ProfileData; error?: string }; if (!result.success || !result.data) return setError(onboardingErrorKey(result.error, "loadError")); if (result.data.onboardingCompletedAt) return router.replace(parseSafeReturnTo(returnTo)); setName(result.data.name); setAvatar(result.data.avatar); setHandle(result.data.handle ?? ""); setPreferredSize(result.data.settings.preferredSize ?? ""); setHeightCm(result.data.settings.heightCm?.toString() ?? ""); setWeightKg(result.data.settings.weightKg?.toString() ?? ""); setAiEnabled(result.data.settings.aiCoordinatorEnabled); setLoaded(true); }).catch((caught: unknown) => { if (caught instanceof SyntaxError) setError("loadResponse"); else if (caught instanceof TypeError) setError("network"); else throw caught; }); }, [returnTo, router]);
-  async function submit(event: React.FormEvent) { event.preventDefault(); const checked = validateHandle(handle); if (!checked.ok) return setHandleFeedback(onboardingErrorKey(checked.error, "handleCheckError")); setSaving(true); setError(null); try { const response = await fetch("/api/users/me/onboarding", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, handle, preferredSize: preferredSize || null, heightCm: heightCm === "" ? null : Number(heightCm), weightKg: weightKg === "" ? null : Number(weightKg), aiCoordinatorEnabled: aiEnabled, termsVersion: LEGAL_VERSION, privacyVersion: LEGAL_VERSION, termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing }) }); const result = (await response.json()) as { success: boolean; error?: string }; if (!response.ok || !result.success) return setError(onboardingErrorKey(result.error, "saveError")); router.replace(parseSafeReturnTo(returnTo)); router.refresh(); } catch (caught) { if (caught instanceof SyntaxError) setError("saveResponse"); else if (caught instanceof TypeError) setError("network"); else throw caught; } finally { setSaving(false); } }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saveLock.current) return;
+    const checked = validateHandle(handle);
+    if (!checked.ok) return setHandleFeedback(onboardingErrorKey(checked.error, "handleCheckError"));
+    saveLock.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/users/me/onboarding", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, handle, preferredSize: preferredSize || null, heightCm: heightCm === "" ? null : Number(heightCm), weightKg: weightKg === "" ? null : Number(weightKg), aiCoordinatorEnabled: aiEnabled, termsVersion: LEGAL_VERSION, privacyVersion: LEGAL_VERSION, termsAccepted: terms, privacyAccepted: privacy, marketingAccepted: marketing }) });
+      const result = (await response.json()) as { success: boolean; error?: string };
+      if (!mounted.current) return;
+      if (!response.ok || !result.success) return setError(onboardingErrorKey(result.error, "saveError"));
+
+      // 이름은 이미 저장됐으므로 로그인 정보 갱신이 실패하거나 늦어져도 이동한다.
+      await Promise.race([
+        updateSession({ refreshProfile: true }),
+        new Promise<void>((resolve) => { refreshTimer.current = window.setTimeout(resolve, 5000); }),
+      ]).catch(() => undefined);
+      if (!mounted.current) return;
+      router.replace(parseSafeReturnTo(returnTo));
+      router.refresh();
+    } catch (caught) {
+      if (caught instanceof SyntaxError) setError("saveResponse");
+      else if (caught instanceof TypeError) setError("network");
+      else throw caught;
+    } finally {
+      window.clearTimeout(refreshTimer.current);
+      saveLock.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
   async function checkHandle() { const checked = validateHandle(handle); if (!checked.ok) return setHandleFeedback(onboardingErrorKey(checked.error, "handleCheckError")); try { const response = await fetch(`/api/auth/handle/check?handle=${encodeURIComponent(handle)}`); const result = (await response.json()) as { readonly available: boolean }; setHandleFeedback(result.available ? "handleAvailable" : "handleTaken"); } catch (caught) { if (!(caught instanceof TypeError)) throw caught; setHandleFeedback("handleCheckError"); } }
   function openLegal(key: LegalDocumentKey, trigger: HTMLElement) { setLegalTrigger(trigger); setLegalKey(key); }
   if (!loaded && !error) return <p className="text-center text-zinc-400">{t.loading}</p>;

@@ -3,6 +3,8 @@ import { useAccountMessage, useAccountDateLocale } from "@/components/mypage/Acc
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { Star, Trash2, Pencil, X, Plus } from "lucide-react";
 import Image from "next/image";
 import { LoadMore } from "@/components/product/LoadMore";
@@ -21,11 +23,24 @@ interface ReviewSectionProps {
 }
 
 export function ReviewSection({ productId }: ReviewSectionProps) {
+  const { data: session, status } = useSession();
+  const viewerId = status === "authenticated" ? session?.user?.id : undefined;
+  // 회원이나 상품이 바뀌면 이전 작성 자격과 작성 중인 내용을 함께 비운다.
+  return (
+    <ReviewContent
+      key={JSON.stringify([productId, viewerId])}
+      productId={productId}
+      viewerId={viewerId}
+      checkingSession={status === "loading"}
+    />
+  );
+}
+
+function ReviewContent({ productId, viewerId, checkingSession }: ReviewSectionProps & { viewerId?: string; checkingSession: boolean }) {
   const t = useAccountMessage();
   const { locale } = useLanguage();
   const dateLocale = useAccountDateLocale();
-  const { data: session, status } = useSession();
-  const isLoggedIn = status === "authenticated" && !!session?.user?.id;
+  const loginUrl = buildLoginUrl(usePathname() ?? "/", useSearchParams()?.toString() ?? "");
 
   // 목록 상태
   const [data, setData] = useState<ReviewListResponse | null>(null);
@@ -142,8 +157,8 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
 
   // 본인 리뷰 여부
   const myReview: Review | undefined =
-    isLoggedIn && session?.user?.id && data
-      ? data.reviews.find((r) => r.userId === session.user.id)
+    viewerId && data
+      ? data.reviews.find((r) => r.userId === viewerId)
       : undefined;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -271,12 +286,16 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
       </div>
 
       {/* 로그인 상태 — 트리거 버튼 또는 작성/수정 폼 */}
-      {isLoggedIn ? (
+      {viewerId ? (
         <>
           {/* 트리거: 폼이 닫혀 있을 때만 노출 */}
-          {!editing && (
+          {!editing && !loading && (
             <div>
-              {!myReview ? (
+              {myReview ? (
+                <p className="text-xs text-zinc-500">{t("내 리뷰가 등록되어 있습니다. 목록에서 수정·삭제할 수 있습니다.")}</p>
+              ) : data?.canReview === false ? (
+                <p className="text-sm text-zinc-400">{t("결제가 끝난 상품만 리뷰를 쓸 수 있습니다")}</p>
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
@@ -289,8 +308,6 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
                   }}
                   className="px-5 py-2 rounded-full bg-brand-neon text-black text-sm font-medium hover:opacity-90 transition-opacity"
                 >{t("리뷰 작성하기")}</button>
-              ) : (
-                <p className="text-xs text-zinc-500">{t("내 리뷰가 등록되어 있습니다. 목록에서 수정·삭제할 수 있습니다.")}</p>
               )}
             </div>
           )}
@@ -458,10 +475,10 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
           )}
         </>
       ) : (
-        status !== "loading" && (
+        !checkingSession && (
           <div className="bg-zinc-900/20 border border-white/5 rounded-xl px-5 py-4 text-sm text-zinc-400">
             {t("리뷰를 작성하려면")}{" "}
-            <a href="/login" className="text-brand-neon hover:underline">{t("로그인")}</a>{t("이 필요합니다.")}</div>
+            <a href={loginUrl} className="text-brand-neon hover:underline">{t("로그인")}</a>{t("이 필요합니다.")}</div>
         )
       )}
 
@@ -488,14 +505,13 @@ export function ReviewSection({ productId }: ReviewSectionProps) {
                   <span className="text-sm font-medium text-zinc-200">
                     {review.userName || t("익명")}
                   </span>
-                  {isLoggedIn &&
-                    session?.user?.id === review.userId && (
+                  {viewerId && viewerId === review.userId && (
                       <span className="text-xs text-brand-neon border border-brand-neon/30 rounded-full px-2 py-0.5 leading-none">{t("내 리뷰")}</span>
                     )}
                 </div>
                 <div className="flex items-center gap-2">
                   {/* 본인 리뷰 — 수정/삭제 버튼 */}
-                  {isLoggedIn && session?.user?.id === review.userId && (
+                  {viewerId && viewerId === review.userId && (
                     <>
                       <button
                         type="button"

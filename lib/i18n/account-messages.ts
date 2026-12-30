@@ -38,6 +38,7 @@ export const accountTranslations: Readonly<Record<string, string>> = {
   "사진은 최대 3장": "Up to 3 photos",
   "리뷰 작성 시 구매 여부를 확인합니다.": "Purchase eligibility is checked when posting a review.",
   "리뷰 작성하기": "Write a review",
+  "결제가 끝난 상품만 리뷰를 쓸 수 있습니다": "You can only review products you've paid for.",
   "내 리뷰가 등록되어 있습니다. 목록에서 수정·삭제할 수 있습니다.": "Your review is posted. Edit or delete it from the list.",
   "내 리뷰 수정": "Edit my review",
   "리뷰 작성": "Write review",

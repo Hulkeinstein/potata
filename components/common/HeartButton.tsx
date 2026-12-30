@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { useWishlistStore } from "@/store/wishlist-store";
@@ -32,7 +33,7 @@ export function HeartButton({ productId, className, iconSize = 20 }: HeartButton
             // Show simple toast or alert, then redirect
             // Ideally we use a Toast component, but for now simple alert/log is fine or a custom minimal absolute overlay
             if (confirm(text.loginRequired)) {
-                router.push("/login");
+                router.push(buildLoginUrl(window.location.pathname, window.location.search));
             }
             return;
         }
