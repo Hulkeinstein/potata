@@ -61,6 +61,8 @@ function own(ids: Set<string>) {
 
 beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", "withdrawal-integration-test-only");
+  // 시험이 실제 사진 저장소에 닿지 않게 비운다. 그래서 사진 정리는 언제나 남음으로 끝난다.
+  for (const name of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_PROFILE_BUCKET"]) vi.stubEnv(name, "");
   resetRateLimitsForTests();
   vi.spyOn(commerce, "commerceSchemaReady").mockReturnValue(fullSchema);
 });
@@ -272,7 +274,7 @@ describe.skipIf(!fullSchema)("회원 탈퇴와 거래 기록 분리", () => {
       expect(before.consents).toHaveLength(byPassword ? 3 : 0);
       expect(await getPublicProfile(handle, null)).toMatchObject({ id: userId });
       const start = Date.now();
-      expect(await withdrawAccount(request)).toEqual({ ok: true, value: { userId } });
+      expect(await withdrawAccount(request)).toEqual({ ok: true, value: { userId, cleanupPending: true } });
       const end = Date.now();
       const after = await snapshot(f);
       const removed = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
@@ -398,7 +400,7 @@ describe.skipIf(!enabled)("주문 기능 준비 표시가 꺼진 두 구조", ()
       expect(consents).toEqual([]);
       expect(after).toEqual(user);
     } else {
-      expect(result).toEqual({ ok: true, value: { userId } });
+      expect(result).toEqual({ ok: true, value: { userId, cleanupPending: true } });
       expect(consents).toEqual([expect.objectContaining({ documentVersionId: termsId, action: "WITHDRAW", source: "ACCOUNT_WITHDRAWAL" })]);
       expect(after.email).toMatch(/@account\.invalid$/);
     }

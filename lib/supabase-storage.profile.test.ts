@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getOwnedProfileStorageUrls } from "./profile-storage-url";
+import { getProfileBucket } from "./supabase-storage";
 import { getStorageAuthHeaders } from "./supabase-storage-auth";
 
 describe("Supabase Storage authentication", () => {
@@ -18,6 +19,15 @@ describe("Supabase Storage authentication", () => {
 });
 
 describe("profile image cleanup ownership", () => {
+  it("프로필 버킷 이름의 양쪽 공백을 제거한다", () => {
+    vi.stubEnv("SUPABASE_PROFILE_BUCKET", "  profiles  ");
+    try {
+      expect(getProfileBucket()).toBe("profiles");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("deletes only URLs from the configured origin, bucket, and session-owner prefix", async () => {
     expect(getOwnedProfileStorageUrls("https://potata.supabase.co", "profile-images", "owner", [
       "https://lh3.googleusercontent.com/avatar",

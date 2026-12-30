@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { logServerError } from "@/lib/server-log";
 import { confirmWithdrawal, recheckConfirmed, type WithdrawalRequest } from "@/lib/withdrawal-confirmation";
 import { settleOrdersForWithdrawal } from "@/lib/withdrawal-orders";
+import { cleanWithdrawnPhotos } from "@/lib/withdrawal-photos";
 import { applyWithdrawal } from "@/lib/withdrawal-policy";
 
 type WithdrawalError = NonNullable<Awaited<ReturnType<typeof recheckConfirmed>>> | "ORDER_IN_PROGRESS";
@@ -23,7 +24,7 @@ function invalidate(refresh: () => void) {
 }
 
 export async function withdrawAccount(request: WithdrawalRequest): Promise<
-  { ok: true; value: { userId: string } } | { ok: false; error: WithdrawalError }
+  { ok: true; value: { userId: string; cleanupPending: boolean } } | { ok: false; error: WithdrawalError }
 > {
   const confirmed = await confirmWithdrawal(request);
   if (!confirmed.ok) {
@@ -56,5 +57,6 @@ export async function withdrawAccount(request: WithdrawalRequest): Promise<
 
   invalidate(() => revalidateTag("products", { expire: 0 }));
   for (const id of productIds) invalidate(() => revalidatePath(`/product/${id}`));
-  return { ok: true, value: { userId } };
+  const cleanup = await cleanWithdrawnPhotos(userId);
+  return { ok: true, value: { userId, cleanupPending: !cleanup.ok } };
 }

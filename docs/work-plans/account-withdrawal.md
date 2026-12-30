@@ -269,15 +269,19 @@ goal_source: "사용자 결정 — docs/work-plans/roadmap.md 「이어지는 �
 
 ## Phase 2: 사진 재처리와 백업 복원 절차
 
-- [ ] T010 [P] 사진 정리와 수동 재시도를 연결한다 — `lib/withdrawal-photos.ts` `lib/supabase-storage.ts` `lib/account-withdrawal.ts` `lib/withdrawal-photos.test.ts` (depends on T007, T009) `category:ultrabrain`
-  **Goal**: 확정 직후 정리를 시도한다. 재시도는 탈퇴 사건으로 회원을 다시 찾고 글·리뷰·프로필 버킷의 정확한 `회원 id/` 아래만 페이지별로 열거해 기존 삭제 함수를 쓴다. 별도 표·상시 작업 없이 같은 함수를 수동 호출한다. 페이지 누락을 막기 위해 경로를 먼저 모은다.
-  **DoD 방향**: `npm test -- lib/withdrawal-photos.test.ts`에서 중간 실패·지연 업로드·동일 접두어의 타인·재실행을 대조한다. 목록·삭제 실패와 잔여 파일은 미정리다. 재조회 0건일 때만 완료다.
-  **영향범위**: `lib/supabase-storage.ts:78-98,101-114,139-182`의 세 버킷과 요청별 보상 삭제. 상품·외부 사진은 제외한다.
+- [x] T010 [P] 사진 정리와 수동 재시도를 연결한다 — `lib/withdrawal-photos.ts` `lib/supabase-storage.ts` `lib/account-withdrawal.ts` `lib/withdrawal-photos.test.ts` `scripts/withdrawal.ts` (depends on T007, T009) `category:ultrabrain`
+  **What to do**: 확정 직후 `cleanWithdrawnPhotos(userId)`를 부르고 결과를 `cleanupPending`으로 알린다. 탈퇴 사건이 DB에 있는 회원만 다루고 글·리뷰·프로필 버킷의 정확한 `회원 id/` 아래를 페이지별로 모은 뒤 지운다. 재시도는 `node scripts/withdrawal.ts photos`가 같은 함수를 부른다(기본은 인원수만 보이고 `--apply`가 있어야 바꾼다. 승인 뒤 추가).
+  **Must DO**: 지운 뒤 다시 조회해 0건일 때만 완료다. 버킷 하나가 실패해도 나머지는 시도한다. 요청 3초, 전체 10초를 넘기면 미정리로 끝낸다. 프로필 버킷 설정이 없으면 미정리다.
+  **Must NOT do**: 살아 있는 회원의 사진, 상품·외부 사진을 지우지 않는다. 로그에 회원 id·주소·Storage 응답 본문을 남기지 않는다. 별도 표와 상시 작업을 만들지 않는다.
+  **References**: `lib/supabase-storage.ts`의 세 버킷과 삭제 함수, Supabase Storage의 목록·삭제 요청 형식(공식 저장소의 listObjects·deleteObjects route, 확인 2026-12-30).
+  **QA**: `npm test -- lib/withdrawal-photos.test.ts lib/account-withdrawal.test.ts` 종료 0. 여러 페이지, 중간 실패, 늦은 업로드, 비슷한 id의 타인, 재실행, 살아 있는 회원, 이상한 파일 이름.
 
-- [ ] T011 [P] 백업 복원 후 탈퇴 재적용 절차를 쓴다 — `docs/work-plans/operations-runbook.md` (depends on T007, T009) `category:writing`
-  **Goal**: 복원 전 최신 탈퇴 사건의 내부 식별자·시각·문서 연결을 복원 대상 밖의 암호화 자료로 확보한다. 복원본보다 최신인 별도 자료와 대조하고 누락 구간이 있으면 서비스 재개를 보류한다.
-  **DoD 방향**: Neon이 합성 백업과 이후 사건으로 격리 복원을 두 번 모의한다. 복원본에 남은 옛 회원 id에만 같은 삭제 정책을 다시 적용하고 원래 시각을 유지한다. 주문·결제는 최신 원장과 먼저 대조하고 불명확하면 중단한다. 복원본에 없는 id를 이메일로 대신 찾지 않는다. 재가입자 영향·중복 사건·재고 중복 반환·남은 사진은 0건이다.
-  **영향범위**: 복원 전 접근 차단, 재적용·세션 폐기·사진 재시도, 보존 자료 대조와 재개 조건. 실제 자료와 식별자는 문서에 넣지 않는다.
+- [x] T011 백업 복원 후 탈퇴 재적용 절차를 쓴다 — `docs/work-plans/operations-runbook.md` `lib/withdrawal-replay.ts` `lib/withdrawal-replay.integration.test.ts` `scripts/withdrawal.ts` (depends on T007, T009, T010) `category:writing`
+  **What to do**: 운영 문서에 접근 차단 → 탈퇴 사건 확보 → 누락 구간 확인 → 주문·결제 원장 대조 → 다시 적용 → 사진 정리 → 재개 순서를 적는다. 절차를 실행할 `export`·`replay` 명령을 만든다(승인 뒤 추가).
+  **Must DO**: 사건 파일은 회원 내부 id와 원래 탈퇴 시각만 담는다. 문서 연결은 담지 않고 복원본에 있는 그 회원의 최신 동의 문서를 쓴다(백업 뒤에 생긴 문서는 복원본에 없어 연결할 수 없다. 승인 뒤 고침). 옛 회원 id에만 `applyWithdrawal`을 원래 시각으로 적용한다. 진행 중 주문이 있는 회원은 남기고 종료 코드 1로 알린다.
+  **Must NOT do**: 이메일로 대신 찾지 않는다. 복원본에서 새로 뽑은 사건으로 대체하지 않는다. 문서에 실제 자료·식별자를 넣지 않는다. 운영에서 대표 승인 없이 실행하지 않는다.
+  **References**: `docs/work-plans/operations-runbook.md` F절, `docs/work-plans/offsite-backup.md` T018, `lib/withdrawal-policy.ts`.
+  **QA**: 버리는 DB에서 백업 → 탈퇴 → 복원 → 재적용 2회를 두 번 모의한다. 원본과 같은 상태, 재적용 2회째 변화 0건, 재고 반환 1회, 남은 탈퇴자 사진 0건, 타인 사진 유지. 백업 뒤 가입·탈퇴한 회원의 사진도 0건이다. 주문 기능 표시가 구조와 다르면 변경 없이 거절한다. `RUN_ORDER_LIFECYCLE_INTEGRATION=1`과 Test Strategy의 DB 주소로 `npm test -- lib/withdrawal-replay.integration.test.ts --no-file-parallelism`을 두 구조에서 각각 돌려 재가입자 영향 0건과 막힌 주문을 확인한다. 건너뛴 시험이 있으면 통과로 세지 않는다.
 
 **Checkpoint**: 사진 실패와 탈퇴 성공을 구분하고 복원 모의 검증이 통과한다. 승인 대기 중에도 API와 설정 화면은 열리지 않는다.
 
@@ -312,7 +316,7 @@ goal_source: "사용자 결정 — docs/work-plans/roadmap.md 「이어지는 �
 | T008 | T004, T005, T006, T007 | 쓰기 경로와 보호 규칙 대조 |
 | T009 | T007, T008 | 전체 경로의 경합 검증 |
 | T010 | T007, T009 | 확정된 탈퇴 사건 재사용 |
-| T011 | T007, T009 | 검증한 보존·재적용 기준 |
+| T011 | T007, T009, T010 | 검증한 보존·재적용 기준 |
 | T012 | T001, T010, T011 | 승인 시안과 후처리 계약 |
 | T013 | T001, T010, T011 | 같은 계약의 화면 구현 |
 
@@ -331,7 +335,7 @@ Phase 1
 └── T009 실제 DB 검증 (deps: T007, T008)
 Phase 2
 ├── T010 [P] 사진 (deps: T007, T009)
-└── T011 [P] 복원 (deps: T007, T009)
+└── T011 복원 (deps: T007, T009, T010)
 Phase 3
 ├── T012 [P] 요청 (deps: T001, T010, T011)
 └── T013 [P] 화면 (deps: T001, T010, T011)

@@ -10,7 +10,7 @@ import * as policy from "./withdrawal-policy";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), member: vi.fn(), withdrawn: vi.fn(), admin: vi.fn(),
-  consume: vi.fn(), settle: vi.fn(), tag: vi.fn(), path: vi.fn(), log: vi.fn(),
+  consume: vi.fn(), settle: vi.fn(), tag: vi.fn(), path: vi.fn(), log: vi.fn(), clean: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -22,13 +22,14 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/admin", () => ({ isAdmin: mocks.admin }));
 vi.mock("@/lib/rate-limit", () => ({ consumeSharedRateLimit: mocks.consume, DAY_MS: 86400000 }));
 vi.mock("@/lib/withdrawal-orders", () => ({ settleOrdersForWithdrawal: mocks.settle }));
+vi.mock("@/lib/withdrawal-photos", () => ({ cleanWithdrawnPhotos: mocks.clean }));
 vi.mock("next/cache", () => ({ revalidateTag: mocks.tag, revalidatePath: mocks.path }));
 vi.mock("@/lib/server-log", () => ({ logServerError: mocks.log }));
 
 const userId = "member";
 const member = { email: "A_%@Example.test", passwordHash: null };
 let request: WithdrawalRequest;
-const success = { ok: true, value: { userId } };
+const success = { ok: true, value: { userId, cleanupPending: false } };
 const apply = vi.spyOn(policy, "applyWithdrawal");
 const commit = vi.fn();
 const rollback = vi.fn();
@@ -67,6 +68,7 @@ beforeEach(() => {
   mocks.withdrawn.mockResolvedValue(null);
   mocks.consume.mockResolvedValue({ allowed: true });
   mocks.settle.mockResolvedValue({ ok: true });
+  mocks.clean.mockResolvedValue({ ok: true });
   tx.$queryRaw.mockResolvedValue([{ id: userId }]);
   tx.user.findUnique.mockResolvedValue(member);
   tx.userConsent.findMany.mockResolvedValue([]);
@@ -124,6 +126,8 @@ describe("withdrawAccount", () => {
     expect(tx.userConsent.create).toHaveBeenCalledBefore(commit);
     expect(commit).toHaveBeenCalledBefore(mocks.tag);
     expect(commit).toHaveBeenCalledBefore(mocks.path);
+    expect(commit).toHaveBeenCalledBefore(mocks.clean);
+    expect(mocks.clean).toHaveBeenCalledExactlyOnceWith(userId);
     expect(mocks.tag).toHaveBeenCalledExactlyOnceWith("products", { expire: 0 });
     expect(mocks.path.mock.calls.map(([path]) => path).sort()).toEqual(["/product/a", "/product/b", "/product/c"]);
   });
@@ -189,6 +193,14 @@ describe("withdrawAccount", () => {
     expect(commit).not.toHaveBeenCalled();
     expect(mocks.tag).not.toHaveBeenCalled();
     expect(mocks.path).not.toHaveBeenCalled();
+    expect(mocks.clean).not.toHaveBeenCalled();
+  });
+
+  it("확정 뒤 사진 정리가 실패해도 탈퇴는 성공하고 미정리로 알린다", async () => {
+    mocks.clean.mockResolvedValue({ ok: false });
+    expect(await withdrawAccount(request)).toEqual({ ok: true, value: { userId, cleanupPending: true } });
+    expect(commit).toHaveBeenCalledBefore(mocks.clean);
+    expect(rollback).not.toHaveBeenCalled();
   });
 
   it.each(["ORDER_IN_PROGRESS", "ACCOUNT_CHANGED"])("%s 거절은 확정하지 않는다", async (error) => {
