@@ -9,7 +9,6 @@ const { productCreate, productFindMany, productFindFirst, productQueryRaw } = vi
 }));
 
 // prisma.product mock — 실 DB 접근 금지
-// $queryRaw: searchProducts가 태그드 템플릿으로 호출하므로 prisma 최상위에 배치
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     product: {
@@ -21,9 +20,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-// unstable_cache: 캐시 래핑을 제거하고 fn을 그대로 호출되게 pass-through
+const cacheOptions = vi.hoisted(() => new Map<unknown, unknown>());
 vi.mock("next/cache", () => ({
-  unstable_cache: (fn: (...args: unknown[]) => unknown) => fn,
+  unstable_cache: (fn: () => unknown, key: string[], options: unknown) => {
+    cacheOptions.set(fn, { key, options });
+    return fn;
+  },
   revalidateTag: vi.fn(),
 }));
 
@@ -31,7 +33,7 @@ vi.mock("@vercel/functions", () => ({ waitUntil: vi.fn() }));
 
 import { waitUntil } from "@vercel/functions";
 import {
-  createProduct, getAllProducts, getCachedProductRows, getHotProductIds, getProductById, searchProducts,
+  createProduct, getAllProducts, getCachedProductRows, getHotProductIds, getPopularProductIds, getProductById, searchProducts,
 } from "@/lib/products";
 import type { CreateProductInput } from "@/types";
 
@@ -297,11 +299,55 @@ function makePrismaRow(overrides: {
 }
 
 describe("searchProducts", () => {
-  // $queryRaw는 태그드 템플릿으로 호출됨: prisma.$queryRaw`...${pattern}...`
-  // mock.calls[0]은 [TemplateStringsArray, ...values] 형태 — values에서 pattern을 검증
+  function query() {
+    return productQueryRaw.mock.calls[0][0] as { text: string; values: string[] };
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
+    productQueryRaw.mockResolvedValue([]);
+  });
+
+  it("혼합 검색은 활성 상품의 각 필드와 개별 태그에서 낱말을 모두 찾는다", async () => {
+    await searchProducts("A 후디".normalize("NFD"));
+
+    expect(productQueryRaw).toHaveBeenCalledTimes(1);
+    const { text, values } = query();
+    expect(text.trim().replace(/\s+/g, " ")).toBe(
+      'SELECT * FROM "Product" WHERE "isActive" = true ' +
+      "AND EXISTS ( SELECT 1 FROM unnest(ARRAY[name, brand, category] || tags) AS fields(value) " +
+      "WHERE value ILIKE $1 ESCAPE '\\' ) " +
+      "AND EXISTS ( SELECT 1 FROM unnest(ARRAY[name, brand, category] || tags) AS fields(value) " +
+      "WHERE value ILIKE $2 ESCAPE '\\' OR value ~* $3 ) " +
+      'ORDER BY "createdAt" ASC'
+    );
+    expect(values).toEqual(["%A%", "%후디%", "(^|[^A-Za-z0-9_가-힣])hoodie($|[^A-Za-z0-9_가-힣])"]);
+  });
+
+  it.each([
+    ["모자", "hat", "Bucket Hat", "Chat", "HatBox"],
+    ["hoodie", "후디", "기모-후디 (봄)", "기모후디", "후디집업"],
+    ["hat", "모자", "모자", "a모자", "모자2"],
+  ])("직접 입력한 %s만 부분 일치하고 확장어 %s는 양쪽 경계를 검사한다", async (input, word, match, left, right) => {
+    await searchProducts(input);
+    const { values } = query();
+    expect(values).toEqual([`%${input}%`, `(^|[^A-Za-z0-9_가-힣])${word}($|[^A-Za-z0-9_가-힣])`]);
+    const boundary = new RegExp(values[1], "i");
+    expect(match).toMatch(boundary);
+    expect(left).not.toMatch(boundary);
+    expect(right).not.toMatch(boundary);
+  });
+
+  it.each([
+    ["a.*", "%a.*%"],
+    ["a\\b", "%a\\\\b%"],
+    ["o'neil", "%o'neil%"],
+    ["후디 a b c d e f g h", "%후디 a b c d e f g h%"],
+  ])("원문 %s는 부분 일치 값 하나로만 묶는다", async (input, pattern) => {
+    await searchProducts(input);
+    expect(query().text).not.toContain(input);
+    expect(query().text).not.toContain("~*");
+    expect(query().values).toEqual([pattern]);
   });
 
   it("Happy: 2자 이상 쿼리 → $queryRaw 호출됨, toAppProduct 매핑 결과에 id/isHot/tags 포함", async () => {
@@ -327,14 +373,7 @@ describe("searchProducts", () => {
 
     await searchProducts("denim");
 
-    // 태그드 템플릿 호출: mock.calls[0] = [TemplateStringsArray, value1, ...]
-    // value 인자 중 하나가 %denim%을 포함하는지 확인
-    const callArgs = productQueryRaw.mock.calls[0] as unknown[];
-    const values = callArgs.slice(1); // 첫 번째 인자(TemplateStringsArray) 제외
-    const hasPattern = values.some(
-      (v) => typeof v === "string" && v.includes("denim")
-    );
-    expect(hasPattern).toBe(true);
+    expect(query().values).toContain("%denim%");
   });
 
   it("최소 글자수: 1자 쿼리 → $queryRaw 미호출, [] 반환", async () => {
@@ -358,13 +397,7 @@ describe("searchProducts", () => {
     await searchProducts("  denim ");
 
     expect(productQueryRaw).toHaveBeenCalledTimes(1);
-    // trim 후 패턴에 "denim" 포함 확인
-    const callArgs = productQueryRaw.mock.calls[0] as unknown[];
-    const values = callArgs.slice(1);
-    const hasPattern = values.some(
-      (v) => typeof v === "string" && v.includes("denim")
-    );
-    expect(hasPattern).toBe(true);
+    expect(query().values).toContain("%denim%");
   });
 
   it("상한 초과: 101자 쿼리 → $queryRaw 미호출, [] 반환", async () => {
@@ -389,17 +422,7 @@ describe("searchProducts", () => {
 
     await searchProducts("50%");
 
-    // 태그드 템플릿 호출: mock.calls[0] = [TemplateStringsArray, value1, ...]
-    // values 중 pattern 문자열을 찾아 이스케이프 확인
-    const callArgs = productQueryRaw.mock.calls[0] as unknown[];
-    const values = callArgs.slice(1); // TemplateStringsArray 제외
-    const boundPattern = values.find(
-      (v) => typeof v === "string" && v.includes("50")
-    ) as string | undefined;
-    expect(boundPattern).toBeDefined();
-    // "50%" → escaped: "50\%" → pattern: "%50\%%"
-    // 바인딩 문자열에 백슬래시+%가 연속으로 포함되어야 함(리터럴 %)
-    expect(boundPattern).toContain("50\\%");
+    expect(query().values).toEqual(["%50\\%%"]);
   });
 
   it("이스케이프: 'a_b' 검색 시 바인딩 pattern에 'a\\_b'가 포함됨(_ 와일드카드로 해석 안 됨)", async () => {
@@ -408,14 +431,7 @@ describe("searchProducts", () => {
 
     await searchProducts("a_b");
 
-    const callArgs = productQueryRaw.mock.calls[0] as unknown[];
-    const values = callArgs.slice(1);
-    const boundPattern = values.find(
-      (v) => typeof v === "string" && v.includes("a")
-    ) as string | undefined;
-    expect(boundPattern).toBeDefined();
-    // "a_b" → escaped: "a\_b" → pattern: "%a\_b%"
-    expect(boundPattern).toContain("a\\_b");
+    expect(query().values).toEqual(["%a\\_b%"]);
   });
 
   it("tags 검색: $queryRaw 호출됨 + 행의 tags 배열이 결과에 그대로 매핑됨", async () => {
@@ -431,6 +447,7 @@ describe("searchProducts", () => {
 
 describe.each([
   { name: "getHotProductIds", read: getHotProductIds },
+  { name: "getPopularProductIds", read: getPopularProductIds },
   { name: "getCachedProductRows", read: getCachedProductRows },
 ])("$name — 캐시 갱신", ({ read }) => {
   beforeEach(() => {
@@ -461,7 +478,7 @@ describe.each([
     const rows = [makePrismaRow({ id: "b" }), makePrismaRow({ id: "a" })];
     resolve(rows);
 
-    if (read === getHotProductIds) {
+    if (read === getHotProductIds || read === getPopularProductIds) {
       await expect(result).resolves.toEqual(["b", "a"]);
     } else {
       await expect(result).resolves.toBe(rows);
@@ -500,6 +517,22 @@ describe.each([
   });
 });
 
+it("활성 상품의 실제 찜 수가 같으면 조회 수, 등록일 순으로 정렬한 ID만 한 번 조회한다", async ({ onTestFinished }) => {
+  vi.clearAllMocks();
+  onTestFinished(() => { productFindMany.mockReset(); });
+  productFindMany.mockResolvedValueOnce([{ id: "wished" }, { id: "viewed" }, { id: "newer" }, { id: "older" }]);
+  await expect(getPopularProductIds()).resolves.toEqual(["wished", "viewed", "newer", "older"]);
+  expect(productFindMany).toHaveBeenCalledTimes(1);
+  expect(productFindMany).toHaveBeenCalledWith({
+    where: { isActive: true },
+    orderBy: [{ wishlistItems: { _count: "desc" } }, { viewCount: "desc" }, { createdAt: "desc" }],
+    select: { id: true },
+  });
+  expect(cacheOptions.get(getPopularProductIds)).toEqual({
+    key: ["popular-product-ids"], options: { revalidate: 1800, tags: ["popular-products"] },
+  });
+});
+
 describe("getAllProducts — isHot 파생 검증", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -527,6 +560,7 @@ describe("getAllProducts — isHot 파생 검증", () => {
 
     const products = await getAllProducts();
 
+    expect(products.map((p) => p.id)).toEqual(allRows.map((row) => row.id));
     // 상위 4개(p1~p4)만 isHot:true
     expect(products.find((p) => p.id === "p1")?.isHot).toBe(true);
     expect(products.find((p) => p.id === "p2")?.isHot).toBe(true);

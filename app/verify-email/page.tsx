@@ -9,6 +9,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { VerifyEmailForm } from "@/components/signup/VerifyEmailForm";
 import { CheckCircle } from "lucide-react";
 import { VERIFICATION_CODE_LENGTH } from "@/lib/auth-constants";
+import { buildLoginUrl } from "@/lib/login-url";
+import { setVerifiedEmail } from "@/lib/verified-email";
 import type { AuthApiResponse } from "@/types";
 
 const EMPTY_CODES = Array.from({ length: VERIFICATION_CODE_LENGTH }, () => "");
@@ -18,6 +20,8 @@ export default function VerifyEmailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get("email") || "";
+  const search = searchParams.toString();
+  const signupUrl = buildLoginUrl("/verify-email", search).replace("/login", "/signup");
 
   const [codes, setCodes] = useState<string[]>(EMPTY_CODES);
   const [error, setError] = useState<AuthMessageKey | "">("");
@@ -25,8 +29,11 @@ export default function VerifyEmailPage() {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [success, setSuccess] = useState(false);
+  const [restart, setRestart] = useState(false);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  // loading은 다음 렌더부터 보이므로 연속 제출은 ref로 막는다.
+  const verifyLock = useRef(false);
 
   // 재발송 쿨다운 타이머
   useEffect(() => {
@@ -36,11 +43,40 @@ export default function VerifyEmailPage() {
   }, [resendCooldown]);
 
   useEffect(() => {
-    if (!email) router.replace("/signup");
-  }, [email, router]);
+    if (!email) router.replace(signupUrl);
+  }, [email, router, signupUrl]);
+
+  useEffect(() => {
+    if (!restart) return;
+    const timer = setTimeout(() => router.replace(signupUrl), 2000);
+    return () => clearTimeout(timer);
+  }, [restart, router, signupUrl]);
+
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => {
+      const loginUrl = buildLoginUrl("/verify-email", search);
+      setVerifiedEmail(email);
+      router.replace(loginUrl + (loginUrl.includes("?") ? "&" : "?") + "verified=1");
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [success, email, router, search]);
+
+  const fillCode = (digits: string) => {
+    if (!digits) return;
+    setCodes(EMPTY_CODES.map((_, index) => digits[index] ?? ""));
+    setError("");
+    inputRefs.current[Math.min(digits.length, VERIFICATION_CODE_LENGTH - 1)]?.focus();
+    if (digits.length === VERIFICATION_CODE_LENGTH) void handleVerify(digits);
+  };
 
   const handleCodeChange = (index: number, value: string) => {
-    const digit = value.replace(/\D/g, "").slice(-1);
+    const digits = value.replace(/\D/g, "");
+    if (index === 0 && digits.length === VERIFICATION_CODE_LENGTH) {
+      fillCode(digits);
+      return;
+    }
+    const digit = digits.slice(-1);
     const newCodes = [...codes];
     newCodes[index] = digit;
     setCodes(newCodes);
@@ -76,29 +112,22 @@ export default function VerifyEmailPage() {
       .getData("text")
       .replace(/\D/g, "")
       .slice(0, VERIFICATION_CODE_LENGTH);
-    if (!pasted) return;
-    const newCodes = [...EMPTY_CODES];
-    for (let i = 0; i < VERIFICATION_CODE_LENGTH; i += 1) {
-      newCodes[i] = pasted[i] || "";
-    }
-    setCodes(newCodes);
-    inputRefs.current[Math.min(pasted.length, VERIFICATION_CODE_LENGTH - 1)]?.focus();
-
-    if (pasted.length === VERIFICATION_CODE_LENGTH) {
-      handleVerify(pasted);
-    }
+    fillCode(pasted);
   };
 
   const handleVerify = async (codeOverride?: string) => {
+    if (verifyLock.current) return;
     const code = codeOverride ?? codes.join("");
     if (code.length < VERIFICATION_CODE_LENGTH) {
       setError("incompleteCode");
       return;
     }
 
+    verifyLock.current = true;
     setLoading(true);
     setError("");
 
+    let verified = false;
     try {
       const res = await fetch("/api/auth/verify", {
         method: "POST",
@@ -111,7 +140,7 @@ export default function VerifyEmailPage() {
       if (!res.ok || !data.success) {
         setError(data.success ? "verifyFailed" : authErrorKey(data.error, "verifyFailed"));
         if (!data.success && data.tooManyAttempts) {
-          setTimeout(() => router.replace("/signup"), 2000);
+          setRestart(true);
         }
         if (!data.success && data.expired) {
           setCodes([...EMPTY_CODES]);
@@ -119,14 +148,12 @@ export default function VerifyEmailPage() {
         return;
       }
 
+      verified = true;
       setSuccess(true);
-
-      setTimeout(() => {
-        router.replace(`/login?verified=1&email=${encodeURIComponent(email)}`);
-      }, 1800);
     } catch {
       setError("connection");
     } finally {
+      verifyLock.current = verified;
       setLoading(false);
     }
   };
@@ -148,7 +175,7 @@ export default function VerifyEmailPage() {
       if (!res.ok || !data.success) {
         setError(data.success ? "resendFailed" : authErrorKey(data.error, "resendFailed"));
         if (!data.success && data.tooManyAttempts) {
-          setTimeout(() => router.replace("/signup"), 2000);
+          setRestart(true);
         }
         return;
       }

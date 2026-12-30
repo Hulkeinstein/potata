@@ -2,7 +2,7 @@
 
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { authMessages } from "@/lib/i18n/auth-messages";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +10,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, ArrowRight, X } from "lucide-react";
 import { getSession, signIn, useSession } from "next-auth/react";
 import { parseSafeReturnTo } from "@/lib/onboarding";
+import { buildLoginUrl } from "@/lib/login-url";
+import { takeVerifiedEmail } from "@/lib/verified-email";
 
 export default function LoginPage() {
     return <Suspense><LoginContent /></Suspense>;
@@ -20,15 +22,23 @@ function LoginContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const requestedReturnTo = searchParams.get("callbackUrl");
+    const verified = searchParams.get("verified") === "1";
+    const signupUrl = buildLoginUrl("/login", searchParams.toString()).replace("/login", "/signup");
     const loginDestination = requestedReturnTo
         ? `/onboarding/profile?returnTo=${encodeURIComponent(parseSafeReturnTo(requestedReturnTo))}`
         : "/onboarding/profile";
     const { status } = useSession();
-    const [showEmailForm, setShowEmailForm] = useState(false);
+    const [showEmailForm, setShowEmailForm] = useState(verified);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState<"invalidCredentials" | "">("");
     const [isLoading, setIsLoading] = useState(false);
+
+    const fillVerifiedEmail = useCallback((input: HTMLInputElement | null) => {
+        if (!input || !verified) return;
+        const verifiedEmail = takeVerifiedEmail();
+        if (verifiedEmail) setEmail(verifiedEmail);
+    }, [verified]);
 
     useEffect(() => {
         if (status !== "authenticated") return;
@@ -159,6 +169,7 @@ function LoginContent() {
                                 </div>
 
                                 <form onSubmit={handleLogin} className="space-y-4">
+                                    {verified && <p role="status" className="text-sm text-brand-neon">{t.verifiedLogin}</p>}
                                     {error && (
                                         <p className="text-red-400 text-xs text-center bg-red-400/10 rounded-lg px-3 py-2">
                                             {error && t[error]}
@@ -167,6 +178,7 @@ function LoginContent() {
                                     <div className="space-y-1">
                                         <label className="text-xs text-zinc-400 font-medium ml-1">{t.email}</label>
                                         <input
+                                            ref={fillVerifiedEmail}
                                             type="email"
                                             value={email}
                                             onChange={(e) => setEmail(e.target.value)}
@@ -204,7 +216,7 @@ function LoginContent() {
 
                     <div className="text-center mt-4">
                         <span className="text-xs text-zinc-400">{t.noAccount}</span>
-                        <Link href="/signup" className="text-xs text-zinc-400 hover:text-white underline decoration-zinc-700">
+                        <Link href={signupUrl} className="text-xs text-zinc-400 hover:text-white underline decoration-zinc-700">
                             {t.signup}
                         </Link>
                     </div>

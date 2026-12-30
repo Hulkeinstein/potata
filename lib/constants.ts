@@ -27,7 +27,7 @@ export const NAV_LINKS = [
   { href: '/shop', label: 'SHOP' },
   { href: '/what-to-wear', label: 'OOTD' },
   { href: '/for-you', label: 'FOR YOU' },
-  { href: '/ranking', label: 'RANKING' },
+  { href: '/ranking', label: 'Popular items' },
   { href: '/brands', label: 'BRANDS' },
 ] as const;
 
@@ -40,14 +40,6 @@ export const CATEGORIES = [
   'Dress',
   'Acc',
   'Shoes',
-] as const;
-
-// 랭킹 탭
-export const RANKING_TABS = [
-  'Real-time',
-  'Daily',
-  'Weekly',
-  'Monthly',
 ] as const;
 
 // 스타일 태그

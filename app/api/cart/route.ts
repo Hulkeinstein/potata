@@ -64,6 +64,10 @@ export async function PUT(req: NextRequest) {
     const parsedBody = await readJsonBody<Partial<CartSyncRequest>>(req);
     if (!parsedBody.ok) return requestBodyErrorResponse(parsedBody.error);
     const body = parsedBody.value;
+    // 다른 탭에서 회원이 바뀌었을 수 있어 화면의 회원과 로그인한 회원이 같은지 확인한다.
+    if (body.ownerId !== undefined && body.ownerId !== userId) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
     if (!Array.isArray(body.items)) {
       return NextResponse.json(
         { success: false, error: "items 배열이 필요합니다." },

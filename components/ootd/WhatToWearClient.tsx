@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 
 import { useRouter } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { useSession } from "next-auth/react";
 import { Plus, ImageIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -60,7 +61,7 @@ export function WhatToWearClient({ products }: { products: Product[] }) {
   const requireLogin = (): boolean => {
     if (status !== "authenticated") {
       if (confirm(t.login)) {
-        router.push("/login");
+        router.push(buildLoginUrl(window.location.pathname, window.location.search));
       }
       return false;
     }

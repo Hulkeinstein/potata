@@ -1,12 +1,14 @@
-// HOT 배지(조회수 상위 4개) 30분 주기 반영 — getHotProductIds(1800s) 캐시 재읽기 위해 페이지 ISR
+// 인기 순위 캐시의 갱신 주기에 맞춰 페이지를 다시 생성한다.
 export const revalidate = 1800;
 
-import { getAllProducts } from "@/lib/products";
+import { getAllProducts, getPopularProductIds } from "@/lib/products";
 import { RankingContent } from "./RankingContent";
 
 export default async function RankingPage() {
-    const products = await getAllProducts();
-    // price 내림차순 정렬 (랭킹 기준)
-    const sortedProducts = [...products].sort((a, b) => b.price - a.price);
+    const [products, ids] = await Promise.all([getAllProducts(), getPopularProductIds()]);
+    const ranks = new Map(ids.map((id, index) => [id, index]));
+    const sortedProducts = products.toSorted((a, b) =>
+        (ranks.get(a.id) ?? ids.length) - (ranks.get(b.id) ?? ids.length)
+    );
     return <RankingContent products={sortedProducts} />;
 }

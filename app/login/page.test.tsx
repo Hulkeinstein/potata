@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import VerifyEmailPage from "../verify-email/page";
 import LoginPage from "./page";
 
 const { signInMock, getSessionMock, pushMock, replaceMock, navigation } = vi.hoisted(() => ({ signInMock: vi.fn(), getSessionMock: vi.fn(), pushMock: vi.fn(), replaceMock: vi.fn(), navigation: { query: "", status: "unauthenticated" } }));
@@ -26,6 +28,8 @@ vi.mock("next/link", () => ({
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { readonly children: React.ReactNode }) => <>{children}</>,
   motion: {
+    input: ({ onPaste, value }: React.InputHTMLAttributes<HTMLInputElement>) => <input onPaste={onPaste} value={value} readOnly />,
+    p: "p",
     div: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div {...props}>{children}</div>,
   },
 }));
@@ -76,6 +80,64 @@ describe("LoginPage", () => {
 
     expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href")).toBe("/signup");
   });
+
+  it("인증 직후에만 이메일을 채우고 다시 열어도 안내와 로그인 폼을 보여 준다", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+    try {
+      navigation.query = "email=member%40example.com";
+      const verification = render(<VerifyEmailPage />);
+      await act(async () => {
+        fireEvent.paste(screen.getAllByRole("textbox")[0]!, { clipboardData: { getData: () => "12345678" } });
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1800); });
+      verification.unmount();
+      expect(replaceMock).toHaveBeenCalledWith("/login?verified=1");
+      navigation.query = "verified=1";
+      const login = render(<StrictMode><LoginPage /></StrictMode>);
+      expect(screen.getByRole("status").textContent).toContain("이메일 인증이 완료되었습니다");
+      expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("member@example.com");
+      login.unmount();
+      language.locale = "en";
+      render(<LoginPage />);
+      expect(screen.getByRole("status").textContent).toContain("Email verified");
+      expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("");
+      expect(signInMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("직접 붙인 인증 표시와 이메일로 로그인하거나 이메일을 채우지 않는다", () => {
+    navigation.query = "verified=1&email=other%40example.com";
+    render(<LoginPage />);
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("");
+    expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
+    expect(signInMock).not.toHaveBeenCalled();
+    expect(getSessionMock).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "/search?q=hoodie&page=2", "https://example.invalid", "//example.invalid", "/\\example.invalid"])(
+    "회원가입 링크와 이메일·Google 로그인에 안전한 복귀 주소만 넘긴다 (%s)", async (callbackUrl) => {
+      const query = callbackUrl.startsWith("/search") ? "callbackUrl=" + encodeURIComponent(callbackUrl) : "";
+      const destination = callbackUrl
+        ? "/onboarding/profile?returnTo=" + encodeURIComponent(query ? callbackUrl : "/")
+        : "/onboarding/profile";
+      navigation.query = callbackUrl ? new URLSearchParams({ callbackUrl }).toString() : "";
+      signInMock.mockResolvedValue({ ok: true, error: null });
+      render(<LoginPage />);
+      expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href")).toBe(query ? "/signup?" + query : "/signup");
+      fireEvent.click(screen.getByRole("button", { name: /Google로 계속하기/ }));
+      expect(signInMock).toHaveBeenCalledWith("google", { callbackUrl: destination }, { prompt: "select_account" });
+      fireEvent.click(screen.getByRole("button", { name: "이메일로 로그인" }));
+      fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith(destination));
+    },
+  );
 
   it("credentials 로그인 성공 후 checkout 복귀 경로를 온보딩에 전달한다", async () => {
     navigation.query = "callbackUrl=%2Fcheckout";

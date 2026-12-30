@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 
 describe("benefits pilot isolation", () => {
   it("checkout·order·cart에 쿠폰과 포인트 계산을 연결하지 않는다", () => {
-    const sources = ["app/checkout/page.tsx", "app/api/orders/route.ts", "app/api/cart/route.ts", "lib/order-service.ts", "lib/payment-service.ts"].map((path) => readFileSync(path, "utf8")).join("\n").toLowerCase();
+    const checkout = readFileSync("app/checkout/CheckoutClient.tsx", "utf8");
+    expect(checkout).toContain("<form");
+    const others = ["app/api/orders/route.ts", "app/api/cart/route.ts", "lib/order-service.ts", "lib/payment-service.ts"].map((path) => readFileSync(path, "utf8"));
+    const sources = [checkout, ...others].join("\n").toLowerCase();
     expect(sources).not.toContain("couponcampaign");
     expect(sources).not.toContain("pointledger");
     expect(sources).not.toContain("/api/users/me/benefits");

@@ -9,6 +9,7 @@
  */
 import { render, screen, fireEvent } from "@testing-library/react";
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import { SearchOverlay } from "./SearchOverlay";
 
 // --- framer-motion mock (AnimatePresence/motion이 jsdom에서 exit 애니메이션 지연 방지) ---
@@ -49,31 +50,10 @@ vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/"),
 }));
 
-// --- next/link mock (RECENT_BRANDS의 <Link> 렌더 대비) ---
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    onClick,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    href: string;
-    onClick?: () => void;
-    [key: string]: unknown;
-  }) => (
-    <a href={href} onClick={onClick} {...rest}>
-      {children}
-    </a>
-  ),
-}));
-
 // --- lucide-react mock (jsdom에서 SVG 렌더 단순화) ---
 vi.mock("lucide-react", () => ({
   Search: () => <svg data-testid="icon-search" />,
   X: () => <svg data-testid="icon-x" />,
-  TrendingUp: () => <svg data-testid="icon-trending" />,
-  Store: () => <svg data-testid="icon-store" />,
 }));
 
 beforeEach(() => {
@@ -90,12 +70,26 @@ function renderOpen(onClose = vi.fn()) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe("SearchOverlay", () => {
-  it("Popular Now 항목을 실제 검색 경로에 연결한다", () => {
-    const { onClose } = renderOpen();
-    const link = screen.getByRole("link", { name: /Cargo Pants/ });
-    expect(link.getAttribute("href")).toBe("/search?q=Cargo%20Pants");
-    fireEvent.click(link);
-    expect(onClose).toHaveBeenCalledTimes(1);
+  it.each([
+    ["en", ["All Products", "CATEGORY", "BRANDS"]],
+    ["ko", ["전체 상품", "카테고리", "브랜드"]],
+  ] as const)("%s 검색 창에서 고정 추천 없이 각 링크를 누르면 한 번 닫힌다", (locale, labels) => {
+    const onClose = vi.fn();
+    render(
+      <LanguageProvider initialLocale={locale}>
+        <SearchOverlay isOpen onClose={onClose} />
+      </LanguageProvider>
+    );
+    expect(screen.queryAllByText(/Popular Now|Trending Brands|인기 검색어|인기 브랜드/)).toHaveLength(0);
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+    ["/shop", "/category", "/brands"].forEach((href, index) => {
+      const link = screen.getByRole("link", { name: labels[index] });
+      expect(link.getAttribute("href")).toBe(href);
+      link.addEventListener("click", event => event.preventDefault());
+      fireEvent.click(link);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      onClose.mockClear();
+    });
   });
 
   // 케이스 ①: Happy path — 2자 이상 검색어 → router.push + onClose

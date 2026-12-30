@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND } from "./constants";
+import { discoveryMessages } from "./i18n/discovery-messages";
 
 /**
  * SEO 메타데이터 생성 유틸리티
@@ -72,8 +73,8 @@ export const PAGE_METADATA = {
     description: "Explore premium Korean fashion brands. From Matin Kim to Andersson Bell, discover Seoul's finest.",
   },
   ranking: {
-    title: "Ranking",
-    description: "See what's trending. Real-time rankings of the most popular Korean fashion items.",
+    title: discoveryMessages.en.ranking,
+    description: discoveryMessages.en.rankingNote,
   },
   forYou: {
     title: "For You",

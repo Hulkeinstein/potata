@@ -1,14 +1,20 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Navbar } from "./Navbar";
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 
 const { calls, signOutMock } = vi.hoisted(() => { const calls: string[] = []; return { calls, signOutMock: vi.fn(async () => { calls.push("signOut"); }) }; });
+const push = vi.hoisted(() => vi.fn());
+const session = vi.hoisted(() => ({ status: "authenticated" }));
 vi.mock("next-auth/react", () => ({
-  useSession: () => ({ data: { user: { name: "Mirim" } }, status: "authenticated" }),
+  useSession: () => ({ data: session.status === "authenticated" ? { user: { name: "Mirim" } } : null, status: session.status }),
   signOut: signOutMock,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh: vi.fn() }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("@/store/cart-store", () => ({ useCartStore: () => ({ toggleCart: vi.fn(), items: [] }), clearCartForSignOut: () => { calls.push("clearCart"); } }));
 vi.mock("@/components/search/SearchOverlay", () => ({ SearchOverlay: () => null }));
 vi.mock("@/components/cart/CartDrawer", () => ({ CartDrawer: () => null }));
@@ -51,6 +57,28 @@ describe("Navbar notification badge", () => {
 
     expect(await screen.findByRole("link", { name: "알림" })).toBeTruthy();
     expect(screen.queryByText("0")).toBeNull();
+  });
+});
+
+describe("Navbar 로그인", () => {
+  afterEach(() => {
+    session.status = "authenticated";
+    push.mockClear();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it.each([
+    ["/", "/login"],
+    ["/search?q=hoodie&page=2", "/login?callbackUrl=%2Fsearch%3Fq%3Dhoodie%26page%3D2"],
+    ["/verify-email?email=guest%40example.com&callbackUrl=%2Fshop", "/login?callbackUrl=%2Fshop"],
+  ])("%s에서 프로필 링크와 모바일 로그인 버튼이 같은 주소로 보낸다", (path, expected) => {
+    session.status = "unauthenticated";
+    window.history.replaceState(null, "", path);
+    render(<Navbar />);
+    expect(screen.getByRole("link", { name: "User profile" }).getAttribute("href")).toBe(expected);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
+    expect(push).toHaveBeenCalledWith(expected);
   });
 });
 

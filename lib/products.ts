@@ -13,7 +13,8 @@ import { unstable_cache } from "next/cache";
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
 import type { Product, ProductCategory, CreateProductInput } from "@/types";
-import type { Product as PrismaProduct, ProductVariant as PrismaProductVariant } from "@prisma/client";
+import { Prisma, type Product as PrismaProduct, type ProductVariant as PrismaProductVariant } from "@prisma/client";
+import { getSearchTerms } from "@/lib/search-terms";
 import { parseSizeGuide } from "@/lib/size-guide";
 import type { SizeGuide } from "@/lib/size-guide";
 import { getProductInventoryStatus } from "@/lib/inventory";
@@ -54,6 +55,24 @@ export const getHotProductIds = unstable_cache(
   },
   ["hot-product-ids"],
   { revalidate: 1800, tags: ["hot-products"] }
+);
+
+// 찜과 조회 수가 바뀌어도 상품 목록과 HOT 배지는 각자 갱신 주기를 유지한다.
+export const getPopularProductIds = unstable_cache(
+  async (): Promise<string[]> => {
+    const rows = await keepProductQueryAlive(prisma.product.findMany({
+      where: { isActive: true },
+      orderBy: [
+        { wishlistItems: { _count: "desc" } },
+        { viewCount: "desc" },
+        { createdAt: "desc" },
+      ],
+      select: { id: true },
+    }));
+    return rows.map((r) => r.id);
+  },
+  ["popular-product-ids"],
+  { revalidate: 1800, tags: ["popular-products"] }
 );
 
 /**
@@ -140,29 +159,29 @@ export async function getProductById(id: string): Promise<Product | null> {
   return row ? toAppProduct(row) : null;
 }
 
-/**
- * 상품 검색 — name/brand/category 부분일치(대소문자 무시).
- * 동적 쿼리이므로 unstable_cache 미사용(getProductById 선례). 2자 미만은 DB 미접근.
- */
 export async function searchProducts(q: string): Promise<Product[]> {
-  const term = q.trim();
-  // 과대 입력 풀스캔 방어(Tier2 M1): 2자 미만 또는 100자 초과 → DB 미접근
-  if (term.length < 2 || term.length > 100) return [];
-  // NOTE: ILIKE는 Unicode 정규화를 하지 않음 — 입력/저장이 NFC라고 가정(NFD 혼용 시 부분매칭 실패 가능, 향후 normalize 검토).
-  // LIKE 와일드카드(%, _, \)를 값에서 이스케이프 → 사용자 입력이 패턴으로 해석되지 않게(Zero Trust)
-  const escaped = term.replace(/[\\%_]/g, (c) => `\\${c}`);
-  const pattern = `%${escaped}%`;
-  // $queryRaw 태그드 템플릿: ${pattern}은 prepared-statement 파라미터로 바인딩(injection 안전).
-  // 테이블/컬럼은 camelCase(@map 없음) → 쌍따옴표 quoting 필수. unnest(tags)로 배열 부분매칭.
-  const rows = await prisma.$queryRaw<ProductWithVariants[]>`
+  const terms = getSearchTerms(q);
+  if (!terms.length) return [];
+
+  const conditions = terms.map(({ original, synonyms }) => {
+    const pattern = `%${original.replace(/[\\%_]/g, "\\$&")}%`;
+    const matches = [Prisma.sql`value ILIKE ${pattern} ESCAPE '\\'`];
+    for (const synonym of synonyms) {
+      const word = synonym.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // DB 로케일에 따라 한글이 낱말 문자에서 빠질 수 있어 양쪽 경계를 직접 지정한다.
+      const boundary = `(^|[^A-Za-z0-9_가-힣])${word}($|[^A-Za-z0-9_가-힣])`;
+      matches.push(Prisma.sql`value ~* ${boundary}`);
+    }
+    return Prisma.sql`EXISTS (
+      SELECT 1 FROM unnest(ARRAY[name, brand, category] || tags) AS fields(value)
+      WHERE ${Prisma.join(matches, " OR ")}
+    )`;
+  });
+  const rows = await prisma.$queryRaw<ProductWithVariants[]>(Prisma.sql`
     SELECT * FROM "Product"
-    WHERE "isActive" = true
-      AND (name ILIKE ${pattern} ESCAPE '\\'
-       OR brand ILIKE ${pattern} ESCAPE '\\'
-       OR category ILIKE ${pattern} ESCAPE '\\'
-       OR EXISTS (SELECT 1 FROM unnest(tags) AS t WHERE t ILIKE ${pattern} ESCAPE '\\'))
+    WHERE "isActive" = true AND ${Prisma.join(conditions, " AND ")}
     ORDER BY "createdAt" ASC
-  `;
+  `);
   // hotIds 미전달 → isHot false (검색 결과는 HOT 배지 불필요)
   return rows.map((r) => toAppProduct(r));
 }

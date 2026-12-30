@@ -1,8 +1,8 @@
 import type { Locale } from './locale';
 const en = {
   categories: 'Product categories', sort: 'Sort by:', newest: 'Newest', allProducts: 'All Products', loadMore: 'Load More', empty: 'No products found in this category.',
-  search: 'Search', enterQuery: 'Enter a search term.', results: 'results', noResults: 'No results for', closeSearch: 'Close search', searchPlaceholder: 'Search brands, items...', searchProducts: 'Search products', popularNow: 'Popular Now', trendingBrands: 'Trending Brands',
-  ranking: 'Real-time Ranking', updated: 'Updated', rankingNote: 'Products ranked by the current catalog order.', hot: 'HOT', featuredBrands: 'Featured Brands', brandProducts: 'View brand products', trending: 'Trending Now', popular: 'Popular',
+  search: 'Search', enterQuery: 'Enter a search term.', results: 'results', noResults: 'No results for', closeSearch: 'Close search', searchPlaceholder: 'Search brands, items...', searchProducts: 'Search products',
+  ranking: 'Popular items', rankingNote: 'Ranked by most wishlist saves, then most views, then newest arrivals.', featuredBrands: 'Featured Brands', brandProducts: 'View brand products', trending: 'Trending Now', popular: 'Popular',
   forSarah: 'For Sarah', analysisNote: 'Analysis based on your recent style.', analysis: 'Analysis', aiAnalysis: 'AI ANALYSIS', love: 'You love', style: 'Minimal & Chic', vibes: 'vibes.', viewed: 'Based on 12 viewed items', recommended: 'Recommended Items',
   explore: 'Explore the latest', trends: 'trends', shop: 'Shop', collection: 'collection',
 } as const;
@@ -11,8 +11,8 @@ export const discoveryMessages = {
   en,
   ko: {
     categories: '상품 카테고리', sort: '정렬:', newest: '신상품순', allProducts: '전체 상품', loadMore: '더 보기', empty: '이 카테고리의 상품이 없습니다.',
-    search: '검색', enterQuery: '검색어를 입력하세요.', results: '건의 검색 결과', noResults: '검색 결과가 없습니다:', closeSearch: '검색 닫기', searchPlaceholder: '브랜드, 상품 검색...', searchProducts: '상품 검색', popularNow: '인기 검색어', trendingBrands: '인기 브랜드',
-    ranking: '실시간 랭킹', updated: '업데이트', rankingNote: '현재 카탈로그 순서로 표시한 상품입니다.', hot: '인기', featuredBrands: '주목할 브랜드', brandProducts: '브랜드 상품 보기', trending: '지금 주목할 상품', popular: '인기순',
+    search: '검색', enterQuery: '검색어를 입력하세요.', results: '건의 검색 결과', noResults: '검색 결과가 없습니다:', closeSearch: '검색 닫기', searchPlaceholder: '브랜드, 상품 검색...', searchProducts: '상품 검색',
+    ranking: '인기 상품', rankingNote: '찜 수가 많은 순으로 보여 드려요. 동점이면 조회 수가 많은 순, 등록일이 최신인 순으로 정해요.', featuredBrands: '주목할 브랜드', brandProducts: '브랜드 상품 보기', trending: '지금 주목할 상품', popular: '인기순',
     forSarah: 'Sarah를 위한 추천', analysisNote: '최근 스타일을 바탕으로 한 분석입니다.', analysis: '스타일 분석', aiAnalysis: 'AI 분석', love: '선호하는 스타일은', style: '미니멀 & 시크', vibes: '입니다.', viewed: '조회한 12개 상품 기준', recommended: '추천 상품',
     explore: '최신 트렌드 둘러보기:', trends: '', shop: '상품 보기:', collection: '컬렉션',
   },

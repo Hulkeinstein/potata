@@ -4,6 +4,7 @@ import { useAccountMessage } from "@/components/mypage/AccountText";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { sharedMessages } from "@/lib/i18n/shared-messages";
 import { afterNextPaint, handleOnboardingRequired } from "@/lib/onboarding-required";
@@ -44,7 +45,7 @@ export default function FollowButton({
     // 비로그인 — confirm 후 /login 유도
     if (status !== "authenticated") {
       if (confirm(t("로그인이 필요한 서비스입니다. 로그인 페이지로 이동하시겠습니까?"))) {
-        router.push("/login");
+        router.push(buildLoginUrl(window.location.pathname, window.location.search));
       }
       return;
     }
@@ -78,6 +79,7 @@ export default function FollowButton({
         // 서버 응답으로 정정 (count 정합)
         setFollowing(json.data.following);
         setCount(json.data.followerCount);
+        router.refresh();
       }
     } catch {
       // 실패 시 롤백

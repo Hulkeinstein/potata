@@ -57,7 +57,8 @@ export async function GET(
 ) {
   try {
     const { id: productId } = await params;
-    const viewerId = (await auth())?.user?.id;
+    const viewer = (await auth())?.user;
+    const viewerId = viewer?.id;
 
     // 그 사이 지워졌거나 이 상품의 리뷰가 아니면 첫 페이지를 돌려준다. 화면이 중복을 뺀다.
     const cursor = new URL(request.url).searchParams.get("cursor");
@@ -94,7 +95,15 @@ export async function GET(
       ...(start ? {} : { myReview: own ? toReview(own) : null }),
     };
 
-    // myReview가 보는 사람마다 다르다.
+    if (viewerId && !cursor && !own) {
+      // 구매 조회가 실패해도 공개 목록은 그대로 보여 준다.
+      data.canReview = isAdmin(viewer.email) || await hasPurchasedProduct(viewerId, productId).catch((error) => {
+        logServerWarn("[reviews GET] eligibility lookup failed", error);
+        return undefined;
+      });
+    }
+
+    // 본인 리뷰와 작성 자격은 보는 사람마다 다르다.
     return NextResponse.json({ success: true, data }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logServerError("[reviews GET] error:", error);

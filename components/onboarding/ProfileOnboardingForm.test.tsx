@@ -1,20 +1,122 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import MyPage from "@/app/mypage/page";
 import ProfileOnboardingPage from "@/app/onboarding/profile/page";
 import { ProfileOnboardingForm } from "./ProfileOnboardingForm";
 
 const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 const sessionUpdate = vi.hoisted(() => vi.fn());
+const user = { name: "New member" };
 const router = { replace, refresh };
 vi.mock("@/components/providers/LanguageProvider", () => ({ useLanguage: () => ({ locale: "ko" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("next-auth/react", () => ({ useSession: () => ({ update: sessionUpdate }) }));
+vi.mock("next-auth/react", () => ({ useSession: () => ({ update: sessionUpdate, data: { user }, status: "authenticated" }) }));
 
 const profile = { success: true, data: { name: "Mina", handle: null, onboardingCompletedAt: null, settings: { preferredSize: null, aiCoordinatorEnabled: true, heightCm: null, weightKg: null } } };
 const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 describe("ProfileOnboardingForm", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); sessionUpdate.mockReset(); user.name = "New member"; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function submitProfile(success = true) {
+    const saveResult = vi.fn(async () => ({ success }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => profile })
+      .mockResolvedValueOnce({ ok: success, json: saveResult });
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<ProfileOnboardingForm returnTo="/mypage" />);
+    fireEvent.change(await screen.findByLabelText("표시 이름"), { target: { value: "하늘" } });
+    fireEvent.change(screen.getByLabelText("핸들"), { target: { value: "mina_2026" } });
+    fireEvent.click(screen.getByLabelText("이용약관 동의 (필수)"));
+    fireEvent.click(screen.getByLabelText("개인정보 처리방침 동의 (필수)"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "프로필 완성하기" })); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+    const savedName = JSON.parse(fetchMock.mock.calls[1][1].body).name;
+    expect(savedName).toBe("하늘");
+    return { ...view, fetchMock, saveResult, savedName };
+  }
+
+  it("저장한 이름을 로그인 정보에 반영한 뒤 마이페이지에 표시한다", async () => {
+    const pending = Promise.withResolvers<void>();
+    sessionUpdate.mockImplementationOnce(async () => { await pending.promise; user.name = savedName; });
+    const { saveResult, savedName, rerender } = await submitProfile();
+    expect(sessionUpdate).toHaveBeenCalledExactlyOnceWith({ refreshProfile: true });
+    expect(saveResult).toHaveBeenCalledBefore(sessionUpdate);
+    expect(replace).not.toHaveBeenCalled();
+    await act(async () => { pending.resolve(); });
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/mypage");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    rerender(<MyPage />);
+    expect(screen.getByRole("heading", { name: /하늘/ })).toBeTruthy();
+  });
+
+  it("화면이 바뀌기 전에 연달아 눌러도 한 번만 저장한다", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ ...profile, data: { ...profile.data, handle: "mina_2026" } }) })
+      .mockResolvedValue({ ok: false, json: async () => ({ success: false }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ProfileOnboardingForm returnTo="/mypage" />);
+    await screen.findByLabelText("표시 이름");
+    fireEvent.click(screen.getByLabelText("이용약관 동의 (필수)"));
+    fireEvent.click(screen.getByLabelText("개인정보 처리방침 동의 (필수)"));
+    const save = screen.getByRole("button", { name: "프로필 완성하기" });
+    await act(async () => { save.click(); save.click(); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { save.click(); });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("저장이 거절되면 로그인 정보를 갱신하거나 이동하지 않는다", async () => {
+    await submitProfile(false);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(sessionUpdate).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("로그인 정보 갱신이 실패해도 저장 오류 없이 즉시 이동한다", async () => {
+    sessionUpdate.mockRejectedValueOnce(new TypeError("offline"));
+    await submitProfile();
+    expect(sessionUpdate).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/mypage");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("갱신을 5초만 기다리고 늦은 응답이 와도 한 번만 이동한다", async () => {
+    const pending = Promise.withResolvers<void>();
+    sessionUpdate.mockReturnValueOnce(pending.promise);
+    const { fetchMock } = await submitProfile();
+    await act(() => vi.advanceTimersByTimeAsync(4999));
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/mypage");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { pending.resolve(); });
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(sessionUpdate).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("갱신 도중 화면을 닫으면 타이머를 해제하고 응답이 와도 이동하지 않는다", async () => {
+    const pending = Promise.withResolvers<void>();
+    sessionUpdate.mockReturnValueOnce(pending.promise);
+    const { unmount } = await submitProfile();
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { pending.resolve(); });
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
 
   it("renders a fixed @ adornment outside the stored handle input", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => profile }));

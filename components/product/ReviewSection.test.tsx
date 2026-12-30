@@ -23,7 +23,8 @@ vi.mock("next-auth/react", () => ({
 // --- next/navigation mock (내부 Link 등 대비) ---
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => ({ push: vi.fn() })),
-  usePathname: vi.fn(() => "/"),
+  usePathname: vi.fn(() => "/product/p1"),
+  useSearchParams: vi.fn(() => new URLSearchParams("color=navy&size=M")),
 }));
 
 // --- next/image mock (리뷰 이미지 썸네일 렌더 대비) ---
@@ -61,7 +62,7 @@ const MOCK_REVIEWS = [
   },
 ];
 
-const makeGetResponse = (reviews: typeof MOCK_REVIEWS) => ({
+const makeGetResponse = (reviews: typeof MOCK_REVIEWS, extra: { canReview?: boolean; nextCursor?: string } = {}) => ({
   ok: true,
   json: async () => ({
     success: true,
@@ -71,6 +72,7 @@ const makeGetResponse = (reviews: typeof MOCK_REVIEWS) => ({
         ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
         : null,
       reviewCount: reviews.length,
+      ...extra,
     },
   }),
 });
@@ -94,11 +96,11 @@ const makePostResponse = () => ({
 });
 
 // 세션 helper
-const setAuth = (authenticated: boolean) => {
+const setAuth = (authenticated: boolean, id = "u1") => {
   (useSession as ReturnType<typeof vi.fn>).mockReturnValue(
     authenticated
       ? {
-          data: { user: { id: "u1", name: "Kim", email: "kim@test.com" } },
+          data: { user: { id, name: "Kim", email: "kim@test.com" } },
           status: "authenticated",
         }
       : { data: null, status: "unauthenticated" },
@@ -116,6 +118,39 @@ beforeEach(() => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe("ReviewSection", () => {
+  it("미결제 회원은 더 보기 뒤에도 작성 단추 대신 결제 안내를 본다", async () => {
+    setAuth(true, "me");
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(makeGetResponse(MOCK_REVIEWS.slice(0, 1), { canReview: false, nextCursor: "r1" }))
+      .mockResolvedValueOnce(makeGetResponse(MOCK_REVIEWS.slice(1)));
+    render(<ReviewSection productId="p1" />);
+    const more = await screen.findByRole("button", { name: "더 보기" });
+    expect(screen.queryByText("리뷰 작성하기")).toBeNull();
+    fireEvent.click(more);
+    expect(await screen.findByText("Very nice.")).toBeTruthy();
+    expect(screen.getByText("결제가 끝난 상품만 리뷰를 쓸 수 있습니다")).toBeTruthy();
+    expect(screen.queryByText("리뷰 작성하기")).toBeNull();
+  });
+
+  it("계정이나 상품이 바뀌면 열린 폼과 이전 판정을 버리고 자격이 생략되면 작성을 허용한다", async () => {
+    setAuth(true);
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(makeGetResponse([], { canReview: true }))
+      .mockResolvedValueOnce(makeGetResponse([], { canReview: false }))
+      .mockResolvedValueOnce(makeGetResponse([]));
+    const { rerender } = render(<ReviewSection productId="p1" />);
+    await screen.findByText("아직 리뷰가 없습니다.");
+    fireEvent.click(screen.getByText("리뷰 작성하기"));
+    setAuth(true, "u2");
+    rerender(<LanguageProvider initialLocale="ko"><ReviewSection productId="p1" /></LanguageProvider>);
+    expect(await screen.findByText("결제가 끝난 상품만 리뷰를 쓸 수 있습니다")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(<LanguageProvider initialLocale="ko"><ReviewSection productId="p2" /></LanguageProvider>);
+    expect(screen.queryByText("결제가 끝난 상품만 리뷰를 쓸 수 있습니다")).toBeNull();
+    await screen.findByText("아직 리뷰가 없습니다.");
+    expect(screen.getByText("리뷰 작성하기")).toBeTruthy();
+  });
+
   // 케이스 ①: reviews 다건 → 목록 렌더
   it("reviews 2건 GET → 작성자명/코멘트 렌더", async () => {
     setAuth(false);
@@ -174,6 +209,7 @@ describe("ReviewSection", () => {
     // 로그인 링크
     const loginLink = screen.queryByRole("link", { name: "로그인" });
     expect(loginLink).not.toBeNull();
+    expect(loginLink?.getAttribute("href")).toBe("/login?callbackUrl=%2Fproduct%2Fp1%3Fcolor%3Dnavy%26size%3DM");
   });
 
   // 케이스 ④: 로그인 → "리뷰 작성하기" 버튼으로 폼 열기 + 별점 클릭 + 제출 → POST fetch 호출

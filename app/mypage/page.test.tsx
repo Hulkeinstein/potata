@@ -58,12 +58,13 @@ describe("MyPage — 로그인 화면으로 보내기 전 확인", () => {
   const reply = (status: number, body: string) => new Response(body, { status, headers: { "content-type": "application/json" } });
   const NOTICE = "We couldn't check your sign-in for a moment";
   beforeEach(() => { session.status = "unauthenticated"; replaceMock.mockClear(); pushMock.mockClear(); fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
-  afterEach(() => { session.status = "authenticated"; vi.unstubAllGlobals(); });
+  afterEach(() => { session.status = "authenticated"; vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
   it("서버가 200과 null을 주면 로그인 화면으로 보낸다", async () => {
+    window.history.replaceState(null, "", "/mypage?from=shop");
     fetchMock.mockResolvedValue(reply(200, "null"));
     render(<MyPage />);
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/login"));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/login?callbackUrl=%2Fmypage%3Ffrom%3Dshop"));
     expect(fetchMock.mock.calls).toEqual([["/api/auth/session", { cache: "no-store" }]]);
     expect(screen.queryByText(NOTICE)).toBeNull();
   });

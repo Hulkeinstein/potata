@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { ShoppingBag, Menu, User, Sparkles, X, Search, Heart } from "lucide-react";
@@ -20,6 +21,7 @@ export function Navbar() {
     const navLabels = { '/category': text.category, '/shop': text.shop, '/what-to-wear': text.ootd, '/for-you': text.forYou, '/ranking': text.ranking, '/brands': text.brands };
     const { data: session, status } = useSession();
     const router = useRouter();
+    const loginUrl = buildLoginUrl(usePathname() ?? "/", useSearchParams()?.toString() ?? "");
     const { toggleCart, items: cartItems } = useCartStore();
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -33,7 +35,7 @@ export function Navbar() {
             return;
         }
 
-        router.push("/login");
+        router.push(buildLoginUrl(window.location.pathname, window.location.search));
     };
 
     const toggleMobileMenu = () => setIsMobileMenuOpen((prev) => !prev);
@@ -110,7 +112,7 @@ export function Navbar() {
                             )}
 
                             <Link
-                                href={isLoggedIn ? "/mypage" : "/login"}
+                                href={isLoggedIn ? "/mypage" : loginUrl}
                                 className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors"
                                 aria-label={text.profile}
                             >

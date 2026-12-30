@@ -22,6 +22,10 @@ describe('checkout retry persistence', () => {
     const key = await getCheckoutAttemptKey({ ...request, items: [{ productId: '1', quantity: 2 }] }, 'buyer-1');
     expect(await getCheckoutAttemptKey({ ...request, items: [{ productId: '1', quantity: 1 }, { productId: '1', quantity: 1 }], shippingAddress: { ...request.shippingAddress, phone: '+971 50 123 4567', recipientName: ' Test Buyer ' } }, 'buyer-1')).toBe(key);
   });
+  it('같은 번호의 국내 표기와 국제 표기에 같은 재시도 키를 쓴다', async () => {
+    const local = { ...request, shippingAddress: { ...request.shippingAddress, phone: '0501234567' } };
+    expect(await getCheckoutAttemptKey(local, 'buyer-1')).toBe(await getCheckoutAttemptKey(request, 'buyer-1'));
+  });
   it('keeps different accounts retry state separate', async () => {
     expect(await getCheckoutAttemptKey(request, 'buyer-1')).not.toBe(await getCheckoutAttemptKey(request, 'buyer-2'));
   });

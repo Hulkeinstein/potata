@@ -2,25 +2,42 @@
 
 import { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, X, TrendingUp, Store } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { discoveryMessages } from '@/lib/i18n/discovery-messages';
+import { sharedMessages } from '@/lib/i18n/shared-messages';
 
 interface SearchOverlayProps {
     isOpen: boolean;
     onClose: () => void;
 }
 
-const POPULAR_SEARCHES = [
-    "Wide Denim", "Crop Hoodie", "Matin Kim", "Oversized Blazer", "Cargo Pants"
-];
+export function SearchLinks({ onClose }: { onClose?: () => void }) {
+    const { locale } = useLanguage();
+    const links = [
+        { href: "/shop", label: discoveryMessages[locale].allProducts },
+        { href: "/category", label: sharedMessages[locale].category },
+        { href: "/brands", label: sharedMessages[locale].brands },
+    ];
 
-const RECENT_BRANDS = [
-    "ANDERSSON BELL", "Thug Club", "Matin Kim", "Acne Studios", "Gentle Monster"
-];
+    return (
+        <div className="flex flex-wrap justify-center gap-3">
+            {links.map(({ href, label }) => (
+                <Link
+                    key={href}
+                    href={href}
+                    prefetch={false}
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-full bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 hover:border-brand-neon hover:text-white transition-all text-sm"
+                >
+                    {label}
+                </Link>
+            ))}
+        </div>
+    );
+}
 
 export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
     const { locale } = useLanguage();
@@ -104,52 +121,9 @@ export function SearchOverlay({ isOpen, onClose }: SearchOverlayProps) {
                         initial={{ y: 20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         transition={{ delay: 0.2 }}
-                        className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-12"
+                        className="w-full max-w-3xl"
                     >
-                        {/* Popular Searches */}
-                        <div>
-                            <div className="flex items-center gap-2 text-brand-neon mb-6">
-                                <TrendingUp className="w-5 h-5" />
-                                <h3 className="text-sm font-bold uppercase tracking-wider">{t.popularNow}</h3>
-                            </div>
-                            <ul className="space-y-4">
-                                {POPULAR_SEARCHES.map((term, index) => (
-                                    <li key={term}>
-                                      <Link href={`/search?q=${encodeURIComponent(term)}`} onClick={onClose} className="group flex items-center gap-4">
-                                        <span className={cn(
-                                            "text-lg font-bold w-6 text-center",
-                                            index < 3 ? "text-white" : "text-gray-400"
-                                        )}>
-                                            {index + 1}
-                                        </span>
-                                        <span className="text-xl text-gray-400 group-hover:text-white group-hover:translate-x-1 transition-all">
-                                            {term}
-                                        </span>
-                                      </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-
-                        {/* Recent Brands */}
-                        <div>
-                            <div className="flex items-center gap-2 text-purple-400 mb-6">
-                                <Store className="w-5 h-5" />
-                                <h3 className="text-sm font-bold uppercase tracking-wider">{t.trendingBrands}</h3>
-                            </div>
-                            <div className="flex flex-wrap gap-3">
-                                {RECENT_BRANDS.map((brand) => (
-                                    <Link
-                                        key={brand}
-                                        href={`/search?q=${encodeURIComponent(brand)}`}
-                                        className="px-4 py-2 rounded-full bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 hover:border-brand-neon hover:text-white transition-all text-sm"
-                                        onClick={onClose}
-                                    >
-                                        {brand}
-                                    </Link>
-                                ))}
-                            </div>
-                        </div>
+                        <SearchLinks onClose={onClose} />
                     </motion.div>
                 </motion.div>
             )}

@@ -1,7 +1,26 @@
 # Potata Master Roadmap
 
-> 마지막 업데이트: 2026-12-30
+> 마지막 업데이트: 2026-12-31
 > 기준: main `8a9e3e1`(PR #92), 12월 25일 운영 배포와 읽기 전용 smoke 7/7 확인. 원문 증빙 파일이 있는 최신 운영 배포는 12월 1일 `3cb5aa4`(PR #77) 배포분(smoke 7/7·DB health 200)이며, main에 병합되지 않은 원격 보관 branch `docs/archive-commerce-production-evidence-20261202`에만 있다. main에 들어 있는 최신 증빙은 11월 30일 `767b0d8`(PR #74)이다. 신규 거래 DB migration과 판매 활성화는 운영 미적용이다. 아래 과거 기록은 당시 범위다.
+
+## 12월 30일 화면 점검 45건 — 묶음과 순서
+
+[점검 문서](../research/feature-check-2026-12-30.md)의 고장 12건, 불편 24건, 없는 기능 9건을 묶었다. 증상과 사진은 그 문서에만 둔다. 시작 근거가 「고장 수리」인 것은 기존 고장 수리의 자율 처리(2026-12-30 사용자 결정, 공통 규칙 ADR 0008)이고, 순서는 지휘 창이 정했다.
+
+| 순서 | 묶음 | 번호 | 출처 | 상태 |
+| --- | --- | --- | --- | --- |
+| 1 | 고객이 바로 겪는 고장: 전화번호, 배송 주소, 가입 직후, 랭킹, 검색, 리뷰 | A1 A2 A3 A4 A6 A8 A9 A10 B2, 같은 파일에서 함께 닫히는 B13 B20 | 고장 수리 · 근거 위치는 아래 | 고침과 검증을 마침 · 병합 전 운영 확인을 기다림 · [계획](shopping-flow-faults.md) · [인계](handoff/2026-12-31-shopping-flow-faults.md) |
+| 2 | 글과 댓글 신고, OOTD 글 더 보기와 크게 보기 | C6 A7 B5 | 지휘 창이 정한 다음 후보 · 새 화면 | 시안을 먼저 만든다. 승인 전에는 구현하지 않는다 |
+| 사용자 결정 | 결제와 주문 뒤의 일, 배송·반품 안내 | C1 C5 C9 B11 B15 | [판매 시작 체크리스트](sales-launch-checklist.md) | 지휘 창이 여쭙는다 |
+| 사용자 결정 | 확정된 약관·개인정보 문서, 아랍어 | C2 C8 | 위와 같음 · 법률 확인 필요 | 지휘 창이 여쭙는다 |
+| 다음 1 | 회원 탈퇴 | C4 | 사용자 결정(계획 승인) · PR #113 | 서버 쪽은 만들었다. 화면 시안과 세 기본값(남긴 글의 삭제, 결제 전 주문의 자동 취소, 유예 없는 삭제)을 승인받아 이 PC에서 화면을 만든다. commit까지만 하고 병합은 따로 여쭌다. 탈퇴를 여는 배포 전에 새 주문 DB 구조를 먼저 적용한다 |
+| 다음 2 | 마이페이지 정리: 메뉴와 설정의 이름·순서·글, 주문과 알림의 시각, 알림에서 그 글로 가기, 관리자 메뉴 | B3 B12 B24, B10의 시각 부분, 마이페이지 점검 | 사용자 결정(시안 승인, 지휘 창이 전함 2026-12-31) | 탈퇴 화면과 한 창에서 차례로 이 PC에서 만든다. 저장된 키와 몸무게의 삭제, 이름 바꾸기, 고객 문의 연락처는 승인에 없어 따로 여쭌다 |
+| 답 대기 | 비밀번호 재설정 메일, 로그인 거절 안내 | C3 C7 | PR #104 · PR #107 | 새로 만들지 않는다 |
+| Medusa 전환 때 | 관리자 상품 수정 | B16 | [전환 계획](medusa-integration.md) | 없어질 화면이라 따로 고치지 않는다 |
+
+순서를 정하지 않은 후보(AI 후보 · 점검 문서): 고객 화면 A5 A11 B1 B4 B6 B7 B8 B9 B10(상품 사진·링크·짧은 번호) B14 B19 B21 B22 B23, 관리자 화면 A12 B17 B18. 검증에서 나온 후보(AI 후보): 옷 이름의 영어 복수형 검색, 로그인 뒤 돌아갈 주소의 판단을 한 곳으로 모으기.
+
+1번 묶음의 근거 위치: `app/ranking/page.tsx`, `components/search/SearchOverlay.tsx`, `lib/products.ts`의 `searchProducts`, `lib/order-contract.ts`의 `normalizeShippingAddress`, `app/checkout/page.tsx`, `app/verify-email/page.tsx`, `components/onboarding/ProfileOnboardingForm.tsx`, `components/common/HeartButton.tsx`, `components/ootd/WhatToWearClient.tsx`, `components/profile/FollowButton.tsx`, `components/product/ReviewSection.tsx`.
 
 ## 12월 30일 Vercel 없이 사이트 돌려 보기 — PC 확인 완료
 
@@ -517,6 +536,11 @@ Potata는 **고객 English/한국어 전환·언어별 상품 설명·브랜드 
 - 결제 성공·실패·만료·전액 환불 상태 전이
 - 쿠폰 사용·포인트 사용·재고 예약·주문 확정의 순서
 - 수수료·세금·정산·환불 정책
+
+결제 회사를 연결할 때 반드시 함께 한다(지휘 창이 전한 결정, 2026-12-30):
+
+- 기한이 지난 결제는 결제 회사에 물어 취소나 실패를 확정하고, 답이 없는 것은 관리자 결제 검토 목록에 보인다. 시간만 보고 끝내지 않는다.
+- 기한이 지난 주문을 정리하는 작업을 정해진 시각에 돌도록 등록한다([주문 예약 운영](order-reservation-operations.md)).
 
 ### 4. 실제 서비스 준비 — External waitlist
 

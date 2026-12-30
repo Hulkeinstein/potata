@@ -3,6 +3,8 @@ import { useAccountMessage, useAccountDateLocale } from "@/components/mypage/Acc
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { buildLoginUrl } from "@/lib/login-url";
 import { Pencil, Trash2, MessageSquare } from "lucide-react";
 import { LoadMore } from "@/components/product/LoadMore";
 import { useLanguage } from "@/components/providers/LanguageProvider";
@@ -20,6 +22,7 @@ export function QASection({ productId }: QASectionProps) {
   const dateLocale = useAccountDateLocale();
   const { data: session, status } = useSession();
   const isLoggedIn = status === "authenticated" && !!session?.user?.id;
+  const loginUrl = buildLoginUrl(usePathname() ?? "/", useSearchParams()?.toString() ?? "");
 
   // 목록 상태
   const [data, setData] = useState<QuestionListResponse | null>(null);
@@ -432,7 +435,7 @@ export function QASection({ productId }: QASectionProps) {
         status !== "loading" && (
           <div className="bg-zinc-900/20 border border-white/5 rounded-xl px-5 py-4 text-sm text-zinc-400">
             {t("문의를 작성하려면")}{" "}
-            <a href="/login" className="text-brand-neon hover:underline">{t("로그인")}</a>{t("이 필요합니다.")}</div>
+            <a href={loginUrl} className="text-brand-neon hover:underline">{t("로그인")}</a>{t("이 필요합니다.")}</div>
         )
       )}
 

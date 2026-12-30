@@ -12,6 +12,12 @@ describe('commerce and fallback message contracts', () => {
     expect(removeCartLabel('ko', 'Original Product')).toBe('Original Product 삭제');
     expect(removeCartLabel('en', 'Original Product')).toBe('Remove Original Product');
   });
+  it.each(['ko', 'en'] as const)('%s로 로그인과 두 전화번호 표기를 안내한다', locale => {
+    const text = getCommerceMessages(locale);
+    expect(text.phoneHint).toMatch(/0501234567.*\+971501234567/);
+    expect(text.login).toBe(locale === 'ko' ? '로그인' : 'Log in');
+    expect(text.loginHint).toMatch(locale === 'ko' ? /로그인.*배송/ : /log in.*delivery/i);
+  });
   it('has complete nonempty fallback keys', () => {
     expect(Object.keys(getShellMessages('en')).sort()).toEqual(Object.keys(getShellMessages('ko')).sort());
     for (const value of Object.values(getShellMessages('ko'))) expect(value.trim()).not.toBe('');
