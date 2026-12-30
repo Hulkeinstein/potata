@@ -29,7 +29,8 @@ export function Footer() {
             </div>
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pt-8 border-t border-white/10 text-center text-xs text-gray-400">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <span>© 2024 POTATA. {text.rights}</span>
+                  {/* 서버와 브라우저의 시간대가 달라도 같은 연도를 그리도록 UTC를 쓴다. */}
+                  <span>© {new Date().getUTCFullYear()} POTATA. {text.rights}</span>
                   <LanguageSelect />
                 </div>
             </div>
